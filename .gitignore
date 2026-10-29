@@ -1,0 +1,26 @@
+# 비밀값: 실제 값은 각자 .env에만 두고, 공유는 .env.example로 한다
+.env
+.env.*
+!.env.example
+
+# 운영 데이터: bind mount 대상 폴더라 저장소에 들어오면 안 된다
+data/
+backups/
+
+# 빌드 산출물
+build/
+out/
+target/
+dist/
+.gradle/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
