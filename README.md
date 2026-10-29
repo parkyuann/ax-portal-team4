@@ -14,6 +14,8 @@
 
 ## 실행
 
+프론트엔드 로컬 실행은 [frontend/README.md](frontend/README.md)를 참고합니다.
+
 TODO: Compose 구성 후 작성 (`docker compose up -d`)
 
 ## 환경변수
