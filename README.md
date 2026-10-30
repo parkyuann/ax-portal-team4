@@ -43,7 +43,20 @@ ax-portal-team4/
 
 프론트엔드 로컬 실행은 [frontend/README.md](frontend/README.md)를 참고합니다.
 
-TODO: Compose 구성 후 작성 (`docker compose up -d`)
+### 전체 실행 (Docker Compose)
+
+```bash
+cp .env.example .env        # POSTGRES_PASSWORD를 반드시 채운다
+docker compose up -d --build
+docker compose ps           # db, backend가 healthy인지 확인
+curl http://localhost:8080/actuator/health   # {"status":"UP"}
+```
+
+- 로컬에서는 `compose.override.yaml`이 자동으로 합쳐져 `127.0.0.1`에 8080(백엔드), 5432(DB) 포트가 열립니다.
+- 운영 장비에서는 포트를 열지 않도록 override 없이 실행합니다: `docker compose -f compose.yaml up -d --build`
+- DB 파일은 `./data/postgres`에 저장됩니다. 컨테이너를 지워도 남습니다.
+
+현재 Compose에는 `db`, `backend`만 있습니다. 프론트엔드, NLP, 접속 프록시는 이후 추가합니다.
 
 ## 환경변수
 
