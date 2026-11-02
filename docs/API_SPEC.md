@@ -1,0 +1,1471 @@
+# IT Lab AX 포털 API 명세서
+
+버전 **0.3.0** · 수정일 **2026-10-30** · 상태 **계약 초안**
+
+웹 포털의 인증, 사용자, 과정, 할 일, 문서, 물어보기 및 외부 연동 API를 정의합니다. 요청·응답 형식과 권한, 오류 처리 및 업무 규칙을 설명합니다.
+
+[API 사용 가이드](API_USAGE.md)
+
+## 목차
+
+- 1. 공통 규칙
+- 2. 인증 Auth
+- 3. 사용자 Users
+- 4. 사업·분류 Lists
+- 5. 과정 Courses
+- 6. 템플릿 Templates
+- 7. 할 일 Tasks
+- 8. 홈·처리 기록 Home
+- 9. 가져오기·내보내기 Import / Export
+- 10. 문서 Documents
+- 11. 물어보기 Ask
+- 12. 지식 관리 Knowledge
+- 13. 공휴일·감사·토큰 Operations
+- 14. 외부 연동 Integration
+- 15. 공통 모델
+- 16. 업무 규칙
+- 17. 미확정 계약
+
+## 1. 공통 규칙
+
+### 1.1 경로·타입·응답
+
+- 외부 경로 = BASE_PATH + 아래에 표기한 /api 경로. /api를 두 번 붙이지 않습니다. 예: BASE_PATH=/portal → /portal/api/me. BASE_PATH는 빈 문자열도 허용하고 FE asset/router·프록시·인증 callback에 동일 적용.
+- JSON UTF-8, 필드 camelCase. ID는 내부 DB 형태와 관계없이 불투명한 string. CSV 가져오기는 snake_case 열 이름을 사용하고 API DTO에서 변환합니다.
+- DB bigint ID는 손실 없는 10진수 문자열로 직렬화합니다. JavaScript Number로 변환하지 않습니다. B-1/C-1/T-1 등은 문서 설명용 가상 ID입니다. DB의 NULL 목록(tags·shift_reasons·changes·errors·warnings)은 API에서 빈 배열로 정규화합니다.
+- date = YYYY-MM-DD, 시각 = RFC3339 오프셋 포함(예: 2026-10-29T09:30:00+09:00). 마감/주기는 KST의 날짜 타입; null은 마감 없음/값 없음. 표시 날짜를 UTC 변환해 하루 이동시키지 않음.
+- 성공은 DTO를 직접 반환하며 `{ data: ... }`로 감싸지 않습니다. 목록은 `Page<T>`. 201 생성, 200 조회/변경/액션, 204는 본문 없음. 파일·302 redirect는 JSON envelope 예외.
+- PATCH는 누락=유지, 명시 null=허용 필드만 해제. 정의되지 않은 필드/잘못된 enum은 422. writable 필드는 각 Write/Patch 모델만 허용하며 서버 계산값·id·권한 값을 일반 쓰기에서 받지 않음.
+- query page=1, size=20(최대100), q=공백 제거 후 최대200자, sort=필드:asc|desc. 목록별 허용 sort: 과정 startDate/endDate/name/updatedAt, 할 일 dueDate/updatedAt, 기록 createdAt. 기본 할 일 dueDate:asc(null 마지막), 과정 updatedAt:desc, 기록 createdAt:desc; 동일 값은 id 보조 정렬.
+- from/to 날짜 필터는 양 끝 포함·from≤to. TSK 목록은 dueDate, HOM/로그는 createdAt KST 날짜 기준; 시각 필터인 연동 INT02만 RFC3339. 목록 허용 deadlineState는 OVERDUE/DUE_SOON/WITHIN_7_DAYS/NORMAL/NO_DUE.
+- businessId는 보안 권한이 아니라 필터. 서버는 사용자/역할/조직/영역/사업 범위를 교차 검사. 클라이언트가 바꿔도 범위 확대 불가.
+- 요청/응답 X-Request-Id로 문제 추적. 일반 본문/검색 로그에 비밀값 저장 금지. ID 예시 B-1/C-1/T-1은 가상.
+- 제안 문자열 길이: 이름/제목200, code/key100, 메모/답변/해결 설명5000, 이메일254, 예시 질문1000. 공백만 있는 필수 문자열 거부. 잠정 제한값은 17절을 따릅니다.
+
+### 1.2 인증·권한·CSRF
+
+브라우저는 HttpOnly·Secure·SameSite=Lax 세션 쿠키를 사용하는 제안입니다. FE에 세션 비밀 토큰을 반환하거나 localStorage에 보관하지 않습니다. /auth/config는 세션에 연결된 CSRF 토큰을 반환하고 FE는 상태 변경에 X-CSRF-Token을 보냅니다. 시험 로그인도 CSRF 검사, OAuth callback은 state/nonce 검증을 사용합니다. 동일 출처 프록시를 기본으로 하고 교차 출처라면 허용 origin과 credentials를 명시합니다.
+
+| 주체 | 조회 | 쓰기 |
+| --- | --- | --- |
+| PENDING | /me, /auth/config·logout | 업무 API403 APPROVAL_REQUIRED |
+| 담당자 ASSIGNEE | 배정 과정, 담당 영역(허용 정책상 전체 영역 열람 가능) | 자기 담당 할 일 완료/취소만 |
+| 리더 LEADER / ORG_UNIT | 해당 조직 과정·할 일 | 해당 조직 완료 건 확인, 해당 조직 담당자 승인 |
+| 리더 LEADER / AREA | 모든 조직 중 지정 영역의 할 일 | 지정 영역 확인, 해당 영역 담당자 승인 |
+| 관리자 ADMIN | 전체 | 설정·과정·템플릿·사용자·토큰·문서·지식 관리 |
+| 서비스 토큰 READ | integration 경로 중 허용 사업만 | 일반 API/완료/관리자 API 호출 불가 |
+
+한 사람의 여러 역할은 서로 다른 roleAssignmentId로 관리합니다. 공개 조직은 모든 리더에게 조회만 허용하고 처리 확인 권한은 해당 조직 리더/관리자에게만 있습니다. 화면 숨김과 별개로 모든 서버 요청/파일 다운로드에서 검사합니다. 열람 전용 VIEWER는 활성화된 환경에서만 사용하며 쓰기 요청은 허용하지 않습니다.
+
+### 1.3 오류·동시성·재시도
+
+오류 형식:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "입력값을 확인해 주세요.",
+    "fields": [
+      {
+        "field": "endDate",
+        "code": "DATE_ORDER",
+        "message": "종료일은 시작일 이후여야 합니다."
+      }
+    ],
+    "requestId": "req-example",
+    "retryable": false
+  }
+}
+```
+
+| HTTP | 코드 예 | FE 처리 |
+| --- | --- | --- |
+| 400 | INVALID_QUERY, INVALID_CURSOR | 검색/요청 조건 수정 |
+| 401 | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE | 세션 재로그인 또는 서비스 토큰 교체 |
+| 403 | FORBIDDEN, APPROVAL_REQUIRED, USER_INACTIVE, CSRF_INVALID | 권한/승인 안내; 재시도 반복 금지 |
+| 404 | NOT_FOUND | 삭제/접근 불가 안내 |
+| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, INVALID_TASK_STATE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT | 최신값 재조회 후 재확인 |
+| 413 | FILE_TOO_LARGE | 파일 제한 안내 |
+| 415 | UNSUPPORTED_MEDIA_TYPE | CSV/PDF/JSON 형식 안내 |
+| 422 | VALIDATION_ERROR, PERSONAL_DATA_DETECTED, IMPORT_HAS_ERRORS | 필드/행/민감정보 안내 |
+| 429 | RATE_LIMITED | Retry-After 이후 재시도 |
+| 502/503 | HOLIDAY_PROVIDER_UNAVAILABLE, INDEX_UPDATE_FAILED, SERVICE_UNAVAILABLE | retryable 및 서버 상태에 따라 재시도 |
+| 500 | INTERNAL_ERROR | requestId 안내, 내부 예외·스택 숨김 |
+
+각 endpoint에 별도 표시가 없어도 인증401/권한403/조회404/입력422/서버500이 적용됩니다. 존재 여부를 숨겨야 하는 리소스의 404 적용 범위는 17절을 따릅니다.
+
+수정 모델 version은 정수≥1. 충돌 시409 및 error.fields에 현재 version만 제공(권한 허용 범위), FE가 최신 리소스 재조회. 완료/취소/단건 확인/일괄 확인/가져오기 apply는 Idempotency-Key(UUID 권장, 최대128자)를 필수로 제안합니다. 사용자+경로+키를 유일 키로 저장하고 요청 해시를 대조하며 24시간 결과 보존; 같은 키 다른 본문409 IDEMPOTENCY_KEY_REUSED, 진행 중409 REQUEST_IN_PROGRESS. 동시 요청은 DB 조건부 갱신으로 한 건만 상태 전이. FE는 전송한 액션 재시도에 같은 키를 쓰고 새 사용자 액션은 새 키를 만듭니다. 단건 액션의 멱등성 적용 상태는 17절을 따릅니다.
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "size": 20,
+  "totalElements": 0,
+  "totalPages": 0
+}
+```
+
+`Page<T>`의 items는 T[], 나머지는 non-negative integer(단 page≥1,size≥1). 임의 대량 rows를 한 응답에 반환하지 않습니다.
+
+
+## 2. 인증 Auth
+
+### GET /api/auth/config
+
+- **API ID:** AUTH01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 공개 |
+| 요청 | 없음 |
+| 성공 응답 | 200 {mode:TEST\|GOOGLE, csrfToken:string} |
+
+비밀값 반환 금지. 시험 로그인 UI는 mode=TEST일 때만 노출.
+
+### POST /api/auth/test-login
+
+- **API ID:** AUTH02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 공개+CSRF |
+| 요청 | {email:string, password:string} |
+| 성공 응답 | 200 UserContext + 세션 쿠키 |
+
+AUTH_MODE=test에서만 활성. 비밀번호는 환경변수 대조. 미등록 이메일은 PENDING 생성; 비활성 403 USER_INACTIVE; 실패 401 INVALID_CREDENTIALS. Google 모드에서 404.
+
+### GET /api/auth/google/start
+
+- **API ID:** AUTH03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 공개 |
+| 요청 | query returnTo?:string(허용 내부 경로) |
+| 성공 응답 | 302 Google 인증 화면 |
+
+state·nonce·PKCE 검증, open redirect 방지. TEST 모드 미노출.
+
+### GET /api/auth/google/callback
+
+- **API ID:** AUTH04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | OAuth state |
+| 요청 | query code:string, state:string |
+| 성공 응답 | 302 내부 화면 + 세션 쿠키 |
+
+서버에서 Google 토큰·검증된 이메일·허용 도메인 검사. 실패는 내부 오류 화면으로 이동, 토큰 URL 노출 금지. GOOGLE 모드에서만 사용합니다.
+
+### POST /api/auth/logout
+
+- **API ID:** AUTH05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 세션+CSRF |
+| 요청 | {} |
+| 성공 응답 | 204 |
+
+서버 세션 폐기·쿠키 삭제. 이미 만료된 세션도 204.
+
+### GET /api/me
+
+- **API ID:** AUTH06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 로그인(대기 포함) |
+| 요청 | 없음 |
+| 성공 응답 | 200 UserContext |
+
+PENDING은 본인 상태 조회만 가능. 활성 역할은 roleAssignmentId로 구별.
+
+### PATCH /api/me/context
+
+- **API ID:** AUTH07
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 활성 세션+CSRF |
+| 요청 | {businessId:ID, roleAssignmentId:ID} |
+| 성공 응답 | 200 UserContext |
+
+본인에게 허용된 사업/역할만. 컨텍스트는 세션에 저장하되 각 요청 사업 필터와 다시 대조. 변경 후 FE 캐시 초기화.
+
+## 3. 사용자 Users
+
+### GET /api/users
+
+- **API ID:** USR01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자/범위 리더 |
+| 요청 | query status?,q?,orgUnitId?,areaId?,page?,size? |
+| 성공 응답 | 200 `Page<User>` |
+
+리더에게 허용된 승인·조회 범위만. 관리자 화면이 아닌 리더 승인 화면에서도 사용.
+
+### GET /api/users/{userId}
+
+- **API ID:** USR02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자/범위 리더 |
+| 요청 | path userId:ID |
+| 성공 응답 | 200 User |
+
+열람 범위 서버 검사. 부적절한 개인정보 필드 제외.
+
+### POST /api/users/{userId}/approve
+
+- **API ID:** USR03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자/범위 리더+CSRF |
+| 요청 | {roles:RoleAssignmentInput[], orgUnitId:ID\|null, areaIds:ID[], version:int} |
+| 성공 응답 | 200 User |
+
+리더는 자기 조직/영역의 담당자만 승인 가능. 이미 승인/버전 충돌 409. 승인 감사 로그.
+
+### PATCH /api/admin/users/{userId}
+
+- **API ID:** USR04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {status?:ACTIVE\|INACTIVE, orgUnitId?:ID\|null, areaIds?:ID[], roles?:RoleAssignmentInput[], version:int} |
+| 성공 응답 | 200 User |
+
+복수 역할/리더 범위 설정. 역할 임의 상승 차단 및 변경 로그. 리더는 이 API 사용 불가.
+
+
+## 4. 사업·분류 Lists
+
+### GET /api/businesses
+
+- **API ID:** LST01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 활성 세션 |
+| 요청 | 없음 |
+| 성공 응답 | 200 {items:Business[]} |
+
+접근 가능한 사업만 반환.
+
+### GET /api/lists/{kind}
+
+- **API ID:** LST02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 활성 세션 |
+| 요청 | path kind=areas\|org-units\|document-types; query businessId:ID, active? |
+| 성공 응답 | 200 {items:Lookup[]} |
+
+분류를 하드코딩하지 않음. org-units에 isPublic, areas에 allowCrossAreaRead 포함.
+
+### POST /api/admin/businesses
+
+- **API ID:** LST03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | BusinessWrite |
+| 성공 응답 | 201 Business |
+
+쓰기 스키마는 15절 공통 모델 참조. 삭제 대신 active=false. 참조 중인 데이터의 사업 경계와 code 유일성을 검사합니다.
+
+### PATCH /api/admin/businesses/{id}
+
+- **API ID:** LST04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | BusinessPatch + version |
+| 성공 응답 | 200 Business |
+
+쓰기 스키마는 15절 공통 모델 참조. 삭제 대신 active=false. 참조 중인 데이터의 사업 경계와 code 유일성을 검사합니다.
+
+### POST /api/admin/lists/{kind}
+
+- **API ID:** LST05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | LookupWrite |
+| 성공 응답 | 201 Lookup |
+
+쓰기 스키마는 15절 공통 모델 참조. 삭제 대신 active=false. 참조 중인 데이터의 사업 경계와 code 유일성을 검사합니다.
+
+### PATCH /api/admin/lists/{kind}/{id}
+
+- **API ID:** LST06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | LookupPatch + version |
+| 성공 응답 | 200 Lookup |
+
+쓰기 스키마는 15절 공통 모델 참조. 삭제 대신 active=false. 참조 중인 데이터의 사업 경계와 code 유일성을 검사합니다.
+
+
+## 5. 과정 Courses
+
+### GET /api/courses
+
+- **API ID:** CRS01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 활성 세션 |
+| 요청 | query businessId:ID,q?,orgUnitId?,areaId?,status?:UPCOMING\|ONGOING\|ENDED,page?,size?,sort? |
+| 성공 응답 | 200 `Page<Course>` |
+
+권한 범위 내 과정; 외부 키는 businessId 내 유일.
+
+### GET /api/courses/{courseId}
+
+- **API ID:** CRS02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 범위 내 조회 |
+| 요청 | path courseId:ID |
+| 성공 응답 | 200 Course |
+
+ID 직접 접근도 검사. 공개 조직의 조회 허용과 수정/확인 권한은 분리.
+
+### POST /api/admin/courses
+
+- **API ID:** CRS03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | CourseWrite |
+| 성공 응답 | 201 {course:Course, generatedTaskCount:int} |
+
+과정·월 주기 할 일 생성은 한 트랜잭션. 외부 키 충돌 409 EXTERNAL_KEY_EXISTS.
+
+### PATCH /api/admin/courses/{courseId}
+
+- **API ID:** CRS04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | CoursePatch + {version:int} |
+| 성공 응답 | 200 {course:Course, recalculatedCount:int, preservedCompletedCount:int} |
+
+미완료 마감만 재계산·완료 유지·변경 이력. 반복 주기 증감 처리의 미확정 항목은 17절을 따릅니다.
+
+## 6. 템플릿 Templates
+
+### GET /api/admin/templates
+
+- **API ID:** TPL01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query businessId:ID,q?,active?,page?,size? |
+| 성공 응답 | 200 `Page<TaskTemplate>` |
+
+관리자 템플릿 목록.
+
+### GET /api/admin/templates/{id}
+
+- **API ID:** TPL02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | path id:ID |
+| 성공 응답 | 200 TaskTemplate |
+
+수정 폼 초기값.
+
+### POST /api/admin/templates
+
+- **API ID:** TPL03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | TemplateWrite |
+| 성공 응답 | 201 TaskTemplate |
+
+START/END/CYCLE_END/ALWAYS 기준. 업무 이름/문구는 관리자가 입력.
+
+### PATCH /api/admin/templates/{id}
+
+- **API ID:** TPL04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | TemplatePatch + {version:int} |
+| 성공 응답 | 200 TaskTemplate |
+
+변경은 이후 등록하는 과정부터 반영합니다. 기존 과정에 일괄 적용하는 API는 포함하지 않습니다.
+
+
+## 7. 할 일 Tasks
+
+### GET /api/tasks/my
+
+- **API ID:** TSK01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 담당자 |
+| 요청 | query businessId:ID,courseId?,status?:TODO\|DONE,deadlineState?,scope?:ASSIGNED_AREAS\|ALL_AREAS(기본 ASSIGNED_AREAS),q?,from?,to?,page?,size?,sort? |
+| 성공 응답 | 200 `Page<Task>` |
+
+배정 과정과 담당 영역 기준. 담당 영역 외 열람은 별도 scope=ALL_AREAS 요청 시 서버 정책 재검사, 완료 권한 확대 없음.
+
+### GET /api/courses/{courseId}/tasks
+
+- **API ID:** TSK02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 범위 내 조회 |
+| 요청 | query areaId?,status?,q?,page?,size?,sort? |
+| 성공 응답 | 200 `Page<Task>` |
+
+조회 범위 및 business 경계 검사. 마감 없는 ALWAYS 항목도 포함.
+
+### GET /api/tasks/{taskId}
+
+- **API ID:** TSK03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 범위 내 조회 |
+| 요청 | path taskId:ID |
+| 성공 응답 | 200 {task:Task, logs:CompletionLog[]} |
+
+삭제 없는 완료/취소/확인 이력과 원래 날짜·당김 사유 반환.
+
+### POST /api/tasks/{taskId}/complete
+
+- **API ID:** TSK04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 해당 담당자+CSRF |
+| 요청 | {memo:string, version:int}; header Idempotency-Key:string |
+| 성공 응답 | 200 Task |
+
+미완료에서만 완료 전이. 다른 요청 동시 완료 409 ALREADY_COMPLETED; 같은 키 재시도는 최초 응답 반환. 기록 1건.
+
+### POST /api/tasks/{taskId}/cancel
+
+- **API ID:** TSK05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 해당 담당자+CSRF |
+| 요청 | {version:int}; header Idempotency-Key:string |
+| 성공 응답 | 200 Task |
+
+본인 담당 범위 내 취소 제안. 완료 취소 시 리더 확인 해제·취소 기록·새 일정 마감 재계산. 이미 미완료 409 INVALID_TASK_STATE.
+
+### POST /api/tasks/{taskId}/review
+
+- **API ID:** TSK06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 확인 권한 리더/관리자+CSRF |
+| 요청 | {version:int}; header Idempotency-Key:string |
+| 성공 응답 | 200 Task |
+
+완료 및 needsReview=true 항목만. 이미 확인 409 ALREADY_REVIEWED. 전체 공개 조직은 타 리더 조회만 허용, 확인 금지.
+
+## 8. 홈·처리 기록 Home
+
+### GET /api/home/assignee
+
+- **API ID:** HOM01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 담당자 |
+| 요청 | query businessId:ID |
+| 성공 응답 | 200 {counts:{overdue:int,dueSoon:int,dueWithin7Days:int,noDue:int}, courses:CourseSummary[]} |
+
+할 일 전체는 TSK01로 페이지 조회; 카운트는 전체 허용 범위를 집계.
+
+### GET /api/home/leader
+
+- **API ID:** HOM02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 리더/관리자 |
+| 요청 | query businessId:ID,orgUnitId?,areaId?,from?:date,to?:date |
+| 성공 응답 | 200 {counts:LeaderCounts,courseProgress:CourseProgress[],hasMore:boolean,weeklyOverdue:WeeklyPoint[]} |
+
+기본 최근8주; 추이 정의는 주말 종료 시점 미완료·초과 건수 스냅샷 제안. 기간 최대52주·과정 진행률은 최대100개 및 hasMore로 별도 목록 유도.
+
+### GET /api/completion-logs
+
+- **API ID:** HOM03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 리더/관리자 |
+| 요청 | query businessId:ID,courseId?,action?:COMPLETE\|CANCEL\|REVIEW,reviewState?:PENDING\|REVIEWED,from?,to?,page?,size? |
+| 성공 응답 | 200 `Page<CompletionLog>` |
+
+서버 권한 범위 내 기록 피드. 최신순. reviewState는 COMPLETE 이력에만 적용하며, PENDING은 needsReview=true인 미확인 완료, REVIEWED는 확인된 완료입니다. 다른 action과 함께 지정하면 422로 거부하는 제안입니다.
+
+### POST /api/tasks/reviews/bulk
+
+- **API ID:** HOM04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 확인 권한 리더/관리자+CSRF |
+| 요청 | {items:[{taskId:ID,version:int}]} (1~100); header Idempotency-Key:string |
+| 성공 응답 | 200 {results:[{taskId:ID,success:boolean,task:Task\|null,error:ErrorDetail\|null}]} |
+
+각 항목은 TSK06과 동일하게 완료 및 needsReview=true를 검사. 항목별 권한·상태 확인, 부분 성공 허용; 실패 항목 코드 표시. 전체 요청 인증 실패 401/403. 이미 확인된 건 기록 추가하지 않음. 같은 키·본문 재전송은 최초 results 전체를 반환합니다. 실패 항목만 다시 처리하는 새 요청에는 새 키와 최신 version을 사용합니다.
+
+
+## 9. 가져오기·내보내기 Import / Export
+
+### POST /api/admin/courses/import?dryRun=true
+
+- **API ID:** IMP01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | multipart file:CSV (제안 최대10MB/10000행) |
+| 성공 응답 | 201 ImportJob(PREVIEW) |
+
+UTF-8 BOM·열 이름·가변 영역·세미콜론 공동 담당. 원본 포맷 보존; body businessId로 덮어쓰지 않음. 임시 파일/미리보기만 저장, 업무 데이터는 미변경.
+
+### GET /api/admin/imports/{jobId}
+
+- **API ID:** IMP02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query page?,size?,rowStatus? |
+| 성공 응답 | 200 {job:ImportJob,rows:`Page<ImportRow>`} |
+
+본인 job 또는 관리자 정책 범위. 오류/경고 사유와 파일에 없는 과정은 별도 missingCoursesCount/조회 결과로 제공, 삭제 없음.
+
+### POST /api/admin/imports/{jobId}/apply
+
+- **API ID:** IMP03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {skipErrorRows:boolean, previewRevision:string}; Idempotency-Key |
+| 성공 응답 | 200 ImportJob(APPLIED) |
+
+오류 줄 있으면 skipErrorRows=true 필요. 미리보기 후 DB/설정 변경 시 409 PREVIEW_STALE. 적용 전 상태 재검증·원자 적용, 감사 로그1건+과정별 변경. 중복 apply는 기존 결과 반환.
+
+### POST /api/admin/imports/{jobId}/cancel
+
+- **API ID:** IMP04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {} |
+| 성공 응답 | 200 ImportJob(CANCELLED) |
+
+PREVIEW만 취소; 취소 재요청 동일 결과. APPLIED는409, 되돌리기 아님.
+
+### GET /api/admin/export
+
+- **API ID:** IMP05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query kind:templates\|lists\|settings\|intents\|qa, businessId?:ID |
+| 성공 응답 | 200 파일(정형 데이터) |
+
+제안 JSON 묶음 formatVersion=1 + kind + exportedAt + records. 원본 CSV 시드 입력 포맷은 그대로 지원. 비밀값·세션·토큰·개인정보 제외; Content-Disposition attachment.
+
+### POST /api/admin/import?dryRun=true
+
+- **API ID:** IMP06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | query kind:templates\|lists\|settings\|intents\|qa; multipart file |
+| 성공 응답 | 201 ImportJob(PREVIEW) |
+
+CSV/JSON 또는 export 포맷 검증. 엔터티 key/code로 참조 재연결·중복 판정; 적용은 IMP03. kind별 상세 입력 스키마는 17절의 미확정 항목입니다.
+
+
+## 10. 문서 Documents
+
+### GET /api/documents
+
+- **API ID:** DOC01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 활성 세션 |
+| 요청 | query businessId:ID,q?,typeId?,page?,size? |
+| 성공 응답 | 200 `Page<Document>` |
+
+권한 사업 문서만.
+
+### GET /api/documents/{documentId}
+
+- **API ID:** DOC02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 범위 내 조회 |
+| 요청 | path documentId:ID |
+| 성공 응답 | 200 Document |
+
+파일 경로 직접 노출 금지.
+
+### GET /api/documents/{documentId}/file
+
+- **API ID:** DOC03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 범위 내 조회 |
+| 요청 | header Range?:bytes=... |
+| 성공 응답 | 200 application/pdf 또는 206 |
+
+유효하지 않은 Range는 416. PDF byte range 지원·Content-Disposition inline, 사설 파일 직접 공개 금지. LINK 문서는 409 NOT_FILE_DOCUMENT; 외부 URL은 메타데이터에서 안전한 HTTPS 링크로 열기.
+
+### POST /api/admin/documents
+
+- **API ID:** DOC04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | multipart title:string,typeId:ID,businessId:ID,effectiveDate:date, sourceType:FILE\|LINK, file?:PDF,url?:HTTPS |
+| 성공 응답 | 201 Document |
+
+FILE/LINK 중 해당 값 하나만 필수. PDF MIME+서명 검사, 최대20MB 제안. 색인은 QUEUED 후 비동기; 외부 URL 서버 임의 fetch 금지.
+
+### PATCH /api/admin/documents/{documentId}
+
+- **API ID:** DOC05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {title?,typeId?,effectiveDate?,active?,version:int} |
+| 성공 응답 | 200 Document |
+
+메타데이터/비활성화 변경 및 감사 로그. 파일 교체·문서 버전 관리 API는 포함하지 않습니다.
+
+## 11. 물어보기 Ask
+
+### POST /api/ask
+
+- **API ID:** ASK01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 활성 세션+CSRF |
+| 요청 | {businessId:ID, question:string(1~1000)} |
+| 성공 응답 | 200 AskResult; 422 PERSONAL_DATA_DETECTED |
+
+로컬 분류·검색, Q&A/후보/문서/화면 경로/없음 분기. 개인정보 패턴은 저장 전 차단, 원문 로그 금지. 확신도 값은0~1; 검색/참조도 권한 필터.
+
+### POST /api/ask/{logId}/selection
+
+- **API ID:** ASK02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 질문 작성자+CSRF |
+| 요청 | {intentId:ID} |
+| 성공 응답 | 200 AskResult |
+
+서버가 해당 로그에 제공한 후보만 선택 가능. 다른 로그 접근 차단. 등록 답변 재검증 후 반환.
+
+### POST /api/ask/{logId}/no-answer
+
+- **API ID:** ASK03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 질문 작성자+CSRF |
+| 요청 | {} |
+| 성공 응답 | 200 {id:ID,noAnswer:true} |
+
+중복 호출은 동일 결과, 새로운 질문 로그 생성 금지.
+
+
+## 12. 지식 관리 Knowledge
+
+### GET /api/admin/intents
+
+- **API ID:** NLP01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query businessId:ID,q?,page?,size? |
+| 성공 응답 | 200 `Page<Intent>` |
+
+targetType QA|DOC|SCREEN; SCREEN은 내부 허용 경로만.
+
+### POST /api/admin/intents
+
+- **API ID:** NLP02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | IntentWrite |
+| 성공 응답 | 201 Intent |
+
+중복 key 409. targetType에 맞는 targetKey 검증.
+
+### PATCH /api/admin/intents/{id}
+
+- **API ID:** NLP03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | IntentPatch + {version:int} |
+| 성공 응답 | 200 Intent |
+
+비활성화 포함; 변경 즉시 검색 갱신.
+
+### GET /api/admin/intents/{id}/examples
+
+- **API ID:** NLP04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query page?,size? |
+| 성공 응답 | 200 `Page<IntentExample>` |
+
+의도 예시 질문 목록.
+
+### POST /api/admin/intents/{id}/examples
+
+- **API ID:** NLP05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {question:string(1~1000)} |
+| 성공 응답 | 201 IntentExample |
+
+등록 성공은 검색 가능까지 반영된 상태; 인덱스 실패503 INDEX_UPDATE_FAILED, 성공으로 표시하지 않음.
+
+### PATCH /api/admin/examples/{id}
+
+- **API ID:** NLP06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {question?:string,active?:boolean,version:int} |
+| 성공 응답 | 200 IntentExample |
+
+물리 삭제 대신 비활성화·이력; 색인 즉시 갱신.
+
+### GET /api/admin/qa
+
+- **API ID:** NLP07
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query businessId:ID,q?,page?,size? |
+| 성공 응답 | 200 `Page<QA>` |
+
+지식 답변 목록.
+
+### POST /api/admin/qa
+
+- **API ID:** NLP08
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | QAWrite |
+| 성공 응답 | 201 QA |
+
+근거 문서는 같은 사업/허용 범위 검증, 즉시 검색 반영.
+
+### PATCH /api/admin/qa/{id}
+
+- **API ID:** NLP09
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | QAPatch + {version:int} |
+| 성공 응답 | 200 QA |
+
+수정/비활성화 및 감사 기록, 즉시 검색 반영.
+
+### GET /api/admin/question-logs
+
+- **API ID:** NLP10
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query businessId:ID,noAnswer?,status?:OPEN\|RESOLVED,page?,size? |
+| 성공 응답 | 200 `Page<QuestionLog>` |
+
+개인정보 차단 원문은 저장/반환하지 않음.
+
+### PATCH /api/admin/question-logs/{id}
+
+- **API ID:** NLP11
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {status:OPEN\|RESOLVED,resolution?:string,linkedIntentId?:ID,version:int} |
+| 성공 응답 | 200 QuestionLog |
+
+지식 보완은 NLP05/NLP08 호출 후 연결. 자동으로 질문을 학습 데이터에 넣지 않음.
+
+
+## 13. 공휴일·감사·토큰 Operations
+
+### GET /api/admin/holidays
+
+- **API ID:** OPS01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query year:int(2000~2100),month?:int(1~12) |
+| 성공 응답 | 200 {items:Holiday[]} |
+
+API 및 수동 출처 표시.
+
+### POST /api/admin/holidays
+
+- **API ID:** OPS02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {date:date,name:string} |
+| 성공 응답 | 201 Holiday |
+
+회사 휴무일 수동 등록, 동일 날짜 출처 중복 처리. 기존 미완료 마감의 재계산 정책은 17절을 따릅니다.
+
+### DELETE /api/admin/holidays/{id}
+
+- **API ID:** OPS03
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | path id:ID |
+| 성공 응답 | 204 |
+
+수동 회사 휴무일만 제거·감사 기록; API 공휴일 삭제 거부409.
+
+### POST /api/admin/holidays/refresh
+
+- **API ID:** OPS04
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {year:int} |
+| 성공 응답 | 200 {added:int,updated:int,unchanged:int} |
+
+서버 공휴일 API 갱신, 외부 실패502 HOLIDAY_PROVIDER_UNAVAILABLE; 자동 주기는 서버 설정/스케줄러.
+
+### GET /api/admin/audit-logs
+
+- **API ID:** OPS05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query businessId?,action?,targetType?,targetId?,from?,to?,page?,size? |
+| 성공 응답 | 200 `Page<AuditLog>` |
+
+토큰/비밀번호/원본 개인정보·웹훅 URL 로그 제외. append-only.
+
+### GET /api/admin/api-clients
+
+- **API ID:** OPS06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 |
+| 요청 | query page?,size? |
+| 성공 응답 | 200 `Page<ApiClient>` |
+
+원문/해시 모두 응답에서 제외.
+
+### POST /api/admin/api-clients
+
+- **API ID:** OPS07
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | {name:string,scope:READ,businessIds:ID[]} |
+| 성공 응답 | 201 {client:ApiClient,token:string} |
+
+원문 이때만 표시, DB에는 해시만. Cache-Control no-store; 쓰기 scope 발급은 이번 필수 범위 제외.
+
+### DELETE /api/admin/api-clients/{id}
+
+- **API ID:** OPS08
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | path id:ID |
+| 성공 응답 | 204 |
+
+폐기 처리, 기존 토큰 즉시401. 반복 폐기204.
+
+## 14. 외부 연동 Integration
+
+### GET /api/integration/courses/{externalKey}/summary
+
+- **API ID:** INT01
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 서비스 Bearer 전용 |
+| 요청 | query businessId:ID (필수) |
+| 성공 응답 | 200 IntegrationSummary |
+
+외부 키는 URL encode, 사업 내 유일하므로 businessId 필수. 사람 세션은401; 토큰 허용 사업 확인. 이름/메모 제외.
+
+### GET /api/integration/courses/summary
+
+- **API ID:** INT02
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 서비스 Bearer 전용 |
+| 요청 | query businessId:ID,from?:RFC3339,cursor?:string,limit?:int(1~100) |
+| 성공 응답 | 200 {items:IntegrationSummary[],nextCursor:string\|null,asOf:RFC3339} |
+
+from은 lastActivityAt 변경 시각 포함 기준, 안정적(lastActivityAt,id) 커서. 서비스 토큰은 일반 API 접근 거부401 WRONG_AUTH_TYPE. 구체 경로 /summary를 동적 경로보다 먼저 등록.
+
+
+## 15. 공통 모델
+
+`ID`는 string, `date`는 YYYY-MM-DD, `RFC3339`는 오프셋을 포함한 시각입니다. `?`는 생략 가능, `|`는 대안 타입, `[]`는 배열입니다. Write는 기본값이 없는 필드가 필수이며 Patch는 version만 필수입니다. JSONValue는 JSON 값 전체를 뜻합니다.
+
+### Business
+
+```text
+id:ID
+ code:string
+ name:string
+ active:boolean
+ order:int
+ version:int
+```
+
+BusinessWrite=code,name,active?,order?; Patch는 code 제외 선택 필드+version. 활성 기본true, order기본0.
+
+### Lookup
+
+```text
+id:ID
+ businessId:ID
+ code:string
+ name:string
+ active:boolean
+ order:int
+ version:int; 조직:isPublic:boolean; 영역:allowCrossAreaRead:boolean
+```
+
+LookupWrite=businessId,code,name,active?,order?,isPublic?(조직만),allowCrossAreaRead?(영역만). Patch는 businessId/code 제외. document-types도 같은 기본 필드.
+
+### RoleAssignment
+
+```text
+id:ID
+ role:ASSIGNEE|LEADER|ADMIN|VIEWER
+ scopeType:ORG_UNIT|AREA|GLOBAL
+ scopeId:ID|null
+```
+
+Input은 id 제외. ADMIN은 GLOBAL/null; LEADER는 ORG_UNIT/AREA+scopeId; ASSIGNEE는 ORG_UNIT+scopeId 제안. 담당 영역은 User.areaIds·과정 배정으로 검사. VIEWER는 활성화된 환경에서만 사용합니다.
+
+### User
+
+```text
+id:ID
+name:string
+email:string
+status:PENDING|ACTIVE|INACTIVE
+orgUnitId:ID|null
+areaIds:ID[]
+roles:RoleAssignment[]
+version:int
+```
+
+CSV 역할 값은 API enum으로 변환합니다. PENDING roles=[] 허용.
+
+### UserContext
+
+```text
+user:User
+ availableBusinesses:Business[]
+ activeBusinessId:ID|null
+ activeRoleAssignmentId:ID|null
+ permissions:string[]
+```
+
+permissions 예: course:read, task:complete, task:review, user:approve. FE 표시용이며 서버 권한 대체 아님.
+
+### Course
+
+```text
+id:ID
+businessId:ID
+externalKey:string
+name:string
+startDate:date
+endDate:date
+capacity:int
+lengthType:LONG|SHORT
+orgUnitId:ID
+assignees:AssigneeGroup[]
+version:int
+updatedAt:RFC3339
+lastImportedAt:RFC3339|null
+```
+
+CourseWrite=businessId,externalKey,name,startDate,endDate,capacity,lengthType,orgUnitId,assignees. AssigneeGroup={areaId:ID,userIds:ID[]}. capacity≥0,startDate≤endDate. 담당 누락은빈배열, 공동 담당 허용; 입력 user는 활성·허용 범위 검사.
+
+### CoursePatch
+
+```text
+name?:string
+startDate?:date
+endDate?:date
+capacity?:int
+lengthType?:LONG|SHORT
+orgUnitId?:ID
+assignees?:AssigneeGroup[]
+version:int
+```
+
+businessId/externalKey 변경 제외. assignees 지정 시 전체 영역 배정 스냅샷 교체; 생략 유지. 한 배열 내 areaId 중복422.
+
+### TaskTemplate
+
+```text
+id:ID
+businessId:ID
+key:string
+name:string
+stage:string
+areaId:ID
+tags:string[]
+base:START|END|CYCLE_END|ALWAYS
+offset:int
+offsetLong:int|null
+offsetShort:int|null
+performer:string|null
+system:string|null
+documentId:ID|null
+needsReview:boolean
+active:boolean
+version:int
+```
+
+TemplateWrite=id/version 제외 나머지 필수(옵션 offsetLong/Short/documentId/performer/system은 null, tags는 [], active는 true 기본). TemplatePatch는 businessId/key 제외 선택 필드+version. performer/system은 최대 200자, stage는 최대 100자이며 명시 null로 해제 가능합니다. ALWAYS는 날짜null·offset0 및 조건별offset null 제안. 정수 offset 제한 -3660~3660 제안.
+
+### Task
+
+```text
+id:ID
+businessId:ID
+courseId:ID
+courseName:string
+templateId:ID
+templateName:string
+title:string
+areaId:ID
+assigneeIds:ID[]
+cycleNo:int
+cycleStart:date|null
+cycleEnd:date|null
+baseDate:date|null
+offset:int
+rawDate:date|null
+dueDate:date|null
+shiftReasons:string[]
+status:TODO|DONE
+deadlineState:OVERDUE|DUE_SOON|WITHIN_7_DAYS|NORMAL|NO_DUE
+needsReview:boolean
+completedBy:ID|null
+completedAt:RFC3339|null
+reviewedBy:ID|null
+reviewedAt:RFC3339|null
+documentId:ID|null
+version:int
+updatedAt:RFC3339
+permissions:{canComplete:boolean,canCancel:boolean,canReview:boolean}
+```
+
+title은 tasks.title의 생성 시점 제목이며 할 일 화면의 표시 기준입니다. templateName은 현재 템플릿 이름을 조인한 값으로, 템플릿 이름 변경 후 title과 다를 수 있습니다. needsReview/documentId/offset도 tasks에 복사한 값을 사용하며 최신 템플릿 값으로 덮어쓰지 않습니다. assigneeIds는 task_assignees에서 조회합니다. cycleNo는 월주기1부터, 그외0. shiftReasons=SATURDAY/SUNDAY/PUBLIC_HOLIDAY/COMPANY_HOLIDAY 배열. 완료 시 deadlineState는 NORMAL(마감없음 NO_DUE); 완료 이력은 원 마감 스냅샷 보존. deadlineState/permissions는 요청 시점에 계산하는 DTO 필드입니다.
+
+### CompletionLog
+
+```text
+id:ID
+taskId:ID
+courseId:ID
+taskTitle:string
+action:COMPLETE|CANCEL|REVIEW
+actor:{id:ID,name:string}
+createdAt:RFC3339
+memo:string|null
+rawDate:date|null
+dueDate:date|null
+reviewedAt:RFC3339|null
+```
+
+rawDate/dueDate는 completion_logs의 이벤트 스냅샷입니다. taskTitle은 tasks.title, actor는 actor_id로 users를 조인한 현재 이름이며 이름 변경 전 스냅샷을 보장하지 않습니다. reviewedAt은 로그 저장 컬럼이 아닌 파생값으로 COMPLETE 이벤트에만 적용하고 CANCEL/REVIEW 이벤트에는 null입니다. COMPLETE 이후 다음 CANCEL/COMPLETE 전까지의 REVIEW로 계산하며, 완료 취소 후에는 해당 완료의 현재 확인 상태를 null로 투영합니다. tasks.reviewed_at을 과거 모든 로그에 복사하지 않습니다. 이벤트는 할 일별 순서에 따라 완료 회차와 연결합니다. 원본 이력은 수정·삭제하지 않습니다.
+
+### CourseSummary / CourseProgress
+
+```text
+CourseSummary={id:ID,name:string,total:int,done:int,overdue:int}; CourseProgress={courseId:ID,courseName:string,total:int,done:int,awaitingReview:int,progressRate:number(0~1)}
+```
+
+분모0이면 progressRate=0. LeaderCounts={total:int,done:int,overdue:int,dueSoon:int,awaitingReview:int}; WeeklyPoint={weekStart:date,weekEnd:date,overdue:int}. 카운트는 권한 필터 동일 적용.
+
+### ImportJob
+
+```text
+id:ID
+kind:COURSES|TEMPLATES|LISTS|SETTINGS|INTENTS|QA
+status:PREVIEW|APPLIED|CANCELLED|EXPIRED
+fileName:string
+createdBy:ID
+createdAt:RFC3339
+expiresAt:RFC3339
+previewRevision:string
+counts:{added:int,changed:int,unchanged:int,error:int,warning:int}
+missingCoursesCount:int
+appliedAt:RFC3339|null
+```
+
+counts는 입력 행 기준,warning은 다른 분류와 중첩 가능. preview TTL24시간 제안, 만료 적용409. IMP02 rows는 별도 페이지 조회.
+
+### ImportRow
+
+```text
+rowNumber:int|null
+status:ADD|CHANGE|UNCHANGED|ERROR|MISSING
+key:string|null
+changes:[{field:string,before:JSONValue,after:JSONValue}]
+errors:[{field:string,code:string,message:string}]
+warnings:[{field:string,code:string,message:string}]
+```
+
+CSV 헤더 다음 첫 데이터 rowNumber=2. MISSING은 원본 파일에 행이 없으므로 rowNumber=null. 파일에 없는 기존 과정은 입력 행 counts에 합산하지 않고 IMP02의 rowStatus=MISSING 조회 시 별도 rows 반환(status=MISSING 확장) 및missingCoursesCount 표시.
+
+### Document
+
+```text
+id:ID
+businessId:ID
+title:string
+typeId:ID
+effectiveDate:date
+sourceType:FILE|LINK
+url:string|null
+fileName:string|null
+fileSize:int|null
+pageCount:int|null
+indexStatus:QUEUED|PROCESSING|READY|NO_TEXT|FAILED
+active:boolean
+version:int
+createdAt:RFC3339
+```
+
+파일 접근은 DOC03; 링크는 추출하지 않고 안내용. NO_TEXT 문서는검색제외. 문서 버전 번호가 아니라 동시 수정용 version.
+
+### Intent
+
+```text
+id:ID
+businessId:ID
+key:string
+name:string
+targetType:QA|DOC|SCREEN
+targetKey:string
+active:boolean
+version:int
+```
+
+IntentWrite=id/version 제외, active기본true. Patch는 businessId/key 제외. targetKey는 QA일 때 같은 사업의 qa_key를 해석해 target_qa_id에 저장하고, DOC일 때 문서 ID 문자열을 해석해 target_document_id에 저장하며, SCREEN일 때 허용 내부 경로를 target_screen_path에 저장합니다. 읽기는 역변환합니다. 타입에 해당하는 대상 하나만 채우고 나머지 대상 컬럼은 null이어야 합니다. targetType 변경 시 새 targetKey를 함께 보내야 합니다. CSV의 문서 제목은 가져오기 단계에서만 같은 사업 문서 ID로 해석하며, 누락·동명이면 행 오류입니다. SCREEN 경로는 최대 500자입니다.
+
+### IntentExample
+
+```text
+id:ID
+intentId:ID
+question:string
+active:boolean
+version:int
+```
+
+question 1~1000. 중복 예시는409.
+
+### QA
+
+```text
+id:ID
+businessId:ID
+key:string
+question:string
+answer:string
+documentId:ID|null
+page:int|null
+active:boolean
+version:int
+```
+
+QAWrite=id/version 제외. question은 1~1000자. page는1이상·해당 문서 실제 쪽수 이하, 문서 없으면null. Patch는 businessId/key 제외 선택필드+version. DB의 qa_key/page_no를 API key/page로 매핑합니다.
+
+### AskResult
+
+```text
+logId:ID
+resultType:ANSWER|CANDIDATES|DOCUMENTS|SCREEN|NO_ANSWER
+confidence:number(0~1)
+intentId:ID|null
+answer:{qaId:ID,text:string}|null
+candidates:[{intentId:ID,name:string,score:number}]
+citations:Citation[]
+screenPath:string|null
+```
+
+항상 위 키 존재, 해당 없음은null/[]; 후보최대3. Citation={documentId:ID,title:string,page:int,excerpt:string}. SCREEN은외부 URL 금지;문서 결과는 answer없이 citations 제공. 1차 생성형 LLM 없음.
+
+### QuestionLog
+
+```text
+id:ID
+businessId:ID
+question:string
+resultType:ANSWER|CANDIDATES|DOCUMENTS|SCREEN|NO_ANSWER
+intentId:ID|null
+noAnswer:boolean
+selectedIntentId:ID|null
+status:OPEN|RESOLVED
+resolution:string|null
+linkedIntentId:ID|null
+createdAt:RFC3339
+version:int
+```
+
+DB result_type은 QA_ANSWER→ANSWER, DOCUMENT_EXCERPT→DOCUMENTS, SCREEN_LINK→SCREEN, CANDIDATES→CANDIDATES, NO_EVIDENCE→NO_ANSWER로 변환합니다. AskResult와 QuestionLog 모두 같은 API enum을 사용합니다. 민감정보 탐지 질문은 로그 자체 미생성이며 PRIVACY_WARNING 결과 로그를 만들지 않고 422 PERSONAL_DATA_DETECTED로 반환합니다. 후보는 question_log_candidates.rank_no 순서로 최대 3개, score는 검색 점수이며 정답 확률이 아닙니다.
+
+### Holiday
+
+```text
+id:ID
+date:date
+name:string
+source:API|MANUAL
+```
+
+자동 갱신과 수동 회사휴무일 합집합으로 영업일 판정.
+
+### AuditLog
+
+```text
+id:ID
+businessId:ID|null
+action:string
+targetType:string
+targetId:ID
+actorId:ID|null
+createdAt:RFC3339
+changes:[{field:string,before:JSONValue,after:JSONValue}]
+```
+
+actorId=null은 시스템 작업입니다. 민감값 마스킹. DB changes=null은 API에서 []로 반환합니다. 삭제/수정 API 없음.
+
+### ApiClient
+
+```text
+id:ID
+name:string
+scope:READ
+businessIds:ID[]
+createdBy:ID
+createdAt:RFC3339
+lastUsedAt:RFC3339|null
+revokedAt:RFC3339|null
+```
+
+해시·토큰은 일반 응답 제외.
+
+### IntegrationSummary
+
+```text
+externalKey:string
+total:int
+done:int
+overdue:int
+dueSoon:int
+awaitingReview:int
+nextDue:{title:string,dueDate:date,rawDate:date,shiftReason:string}|null
+lastActivityAt:RFC3339
+```
+
+사람 이름·메모 제외. nextDue는 미완료이며 마감 있는 가장 빠른 항목,없으면null. nextDue.title은 tasks.title을 사용합니다. lastActivityAt은 DB 저장 컬럼이 아니므로 과정·할 일 변경 및 완료/취소/확인 이력의 최신 시각으로 계산합니다. 집계·커서가 관련 변경을 일관되게 반영해야 합니다.
+
+### ErrorDetail
+
+```text
+code:string
+message:string
+fields:[{field:string,code:string,message:string}]
+requestId:string
+retryable:boolean
+```
+
+일반 오류는 {error:ErrorDetail}, bulk 항목은 error에 ErrorDetail|null.
+
+## 16. 업무 규칙
+
+- 생성: 사업 템플릿별 할 일; CYCLE_END는 주기별 생성, ALWAYS는 마감 없음. LONG/SHORT 개별 offset이 null이면 기본 offset.
+- 마감: 기준일+달력 일수 offset 후 토·일·공휴일·회사휴무일이면 전 영업일로 계속 당김. 원래 날짜와 사유 반환.
+- 월 주기: 시작일의 한 달 뒤 같은 날짜 전날, 없으면 다음 달 말일. 다음 주기는 직전 종료일+1. 마지막은 과정 종료일로 절단. 주기는 당기지 않고 할 일 마감만 당김.
+- 일정 변경: 미완료 마감만 재계산, 완료 건 원 마감·처리 기록 유지. 취소하면 최신 일정 기준 마감 적용 및 리더 확인 해제.
+- 가져오기: 사업+외부키 upsert·중복 생성 금지, 미배정 경고, 빠진 과정 삭제 금지, 오류 행 선택 제외. 가져오기·설정 이관은 감사 로그를 남깁니다.
+- 권한: 조직1 리더의 조직2 접근 차단(공개 조회 예외), 영역2 리더의 영역1 확인 차단.
+- 알림: 기한 지남 매 영업일, 임박 N영업일 해당일1회, 7일 안 마감 화면 표시. 수신자별 하루 묶음 및 중복키(대상,단계,수신자,날짜). 발송 기록·재시작 누락 실행 보충은 내부 scheduler/provider 책임이며 일반 사용자 발송 API 없음.
+- NLP: 유료 외부 API 없음·로컬 실행, 등록 Q&A/검색 구절만 반환. 지식 저장 성공 응답 후 검색 즉시 반영, 스캔 PDF는 NO_TEXT·검색 제외.
+- 자동 생성 문서/스키마: 제안 /api/docs 및 /api/openapi.json 모두 관리자 인증. 운영 프록시 우회 경로에도 동일 적용. 이 문서는 설계 계약이며 자동 생성 OpenAPI를 대체하지 않습니다.
+
+## 17. 미확정 계약
+
+아래 항목은 배포 환경의 API 설정·스키마와 함께 확인해야 합니다. 본문의 잠정값을 모든 환경에 동일하게 적용되는 값으로 간주하지 않습니다.
+
+| 항목 | 현재 계약과 확인 사항 |
+| --- | --- |
+| 인증 | TEST/GOOGLE 사용 여부는 /auth/config.mode로 확인합니다. 세션 만료 시간·교차 출처 허용·CSRF 갱신 정책은 환경별 설정을 따릅니다. |
+| 단건 멱등성 | 완료·취소·확인 요청에 Idempotency-Key를 전송합니다. 단건 요청의 결과 보존·재시도 보장 적용 여부는 배포 API에서 확인해야 합니다. |
+| 일정 변경 | 완료 기록은 유지합니다. 과정 기간 축소·재확장 시 미완료 주기의 비활성·복원 방식은 미확정입니다. |
+| 배정 변경 | 과정 담당자 변경이 기존 할 일의 담당자에게 반영되는 범위와 완료 기록 보존 정책은 미확정입니다. |
+| 공휴일·집계 | 공휴일 변경의 기존 미완료 마감 반영, 주별 초과 건수의 스냅샷 시점 및 진행률 분모는 미확정입니다. |
+| 가져오기 | kind별 상세 CSV/JSON 스키마·참조 매핑은 미확정입니다. 정의되지 않은 형식을 추측하여 전송하지 않습니다. |
+| 제한값 | 문자열 길이, PDF 20MB, CSV 10MB·1만 행, 미리보기·멱등 결과 24시간은 잠정값입니다. |
+| 오류·토큰 | 접근 불가 리소스의 404 적용 범위, 요청 속도 제한 및 서비스 토큰 만료 정책은 환경별로 확인해야 합니다. |
+| 검색 | 분류 임계값과 SCREEN 허용 경로는 설정에 따릅니다. 후보는 최대 3개이며 검색 점수는 정답 확률이 아닙니다. |
+
+
