@@ -1,0 +1,105 @@
+# 테스트, 빌드, 의존성 취약점 검사를 자동으로 실행해 문제 있는 변경을 리뷰 전에 발견한다
+name: CI
+
+on:
+  # 같은 저장소 브랜치의 push 결과는 PR에도 표시되므로 pull_request를 함께 걸지 않는다 (중복 실행 방지)
+  push:
+    # 문서만 바뀐 push는 실행 시간을 쓰지 않는다
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+
+# 같은 브랜치에 새 push가 오면 이전 실행을 취소한다 (org가 나눠 쓰는 Actions 사용량 절약)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# 코드 읽기 권한만 준다. 외부 action이 변조되어도 저장소를 바꾸지 못하게 하기 위해
+permissions:
+  contents: read
+
+# 외부 action은 commit SHA로 고정한다. 태그는 다른 commit으로 옮겨질 수 있다
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    # 운영과 같은 시간대로 실행해 날짜 계산 차이를 막는다
+    env:
+      TZ: Asia/Seoul
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      db:
+        # 운영과 같은 이미지로 검증한다 (마이그레이션이 vector 확장을 쓸 수 있으므로)
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: portal
+          POSTGRES_USER: portal
+          # 잡이 끝나면 사라지는 DB라 비밀번호 없이 접속한다. 저장소에 비밀번호를 두지 않기 위해
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        # DB가 연결을 받을 수 있을 때까지 다음 단계를 기다리게 한다
+        options: >-
+          --health-cmd "pg_isready -U portal -d portal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            backend/*.gradle
+            backend/gradle/wrapper/gradle-wrapper.properties
+      # contextLoads가 앱을 실제로 띄워 DB 연결, Flyway, 스키마 검증까지 함께 확인한다
+      - run: ./gradlew test --no-daemon
+      # 테스트 실패 원인을 Actions 로그에서 바로 보기 위해 결과 파일을 출력한다
+      - if: failure()
+        run: cat build/test-results/test/*.xml
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # package.json engines와 같은 버전을 쓴다
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # lock 파일 그대로 설치해 팀원과 같은 의존성으로 빌드한다
+      - run: npm ci
+      - run: npm run build
+      # 운영에 들어가는 의존성만 검사한다. HIGH 이상이면 실패시킨다
+      - run: npm audit --omit=dev --audit-level=high
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t ax-portal-backend:ci backend
+      # Trivy는 build.gradle을 읽지 못하므로 빌드된 이미지 안의 jar와 OS 패키지를 검사한다
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ax-portal-backend:ci
+          version: v0.76.1
+          severity: HIGH,CRITICAL
+          # 아직 수정 버전이 없는 취약점으로 CI가 계속 막히지 않게 한다
+          ignore-unfixed: true
+          exit-code: "1"
+
+  # 운영 장비가 Apple Silicon이라 arm64 이미지 빌드를 네이티브 러너로 검증한다
+  # 작업 브랜치마다 돌리면 Actions 사용량이 커서 dev와 main에 들어온 코드만 검증한다
+  image-arm64:
+    if: github.ref_name == 'dev' || github.ref_name == 'main'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t ax-portal-backend:ci backend

@@ -10,7 +10,7 @@
 
 AI 공통 지침은 [AGENTS.md](AGENTS.md)에 있으며, Claude는 [CLAUDE.md](CLAUDE.md)에서 이를 참조합니다.
 AI는 커밋을 만들지 않습니다. 커밋 메시지는 제안할 수 있습니다.
-현재 실행·CI 설정은 준비 전이므로 검증할 수 없는 항목은 PR에 이유를 적고, CI 구성 후 통과 여부를 확인합니다.
+CI는 [ci.yml](.github/workflows/ci.yml)에 있고 push마다 실행됩니다. 문서만 바뀐 push는 실행하지 않으며, CI로 검증할 수 없는 항목은 PR에 이유를 적습니다.
 
 ## 브랜치와 병합
 
