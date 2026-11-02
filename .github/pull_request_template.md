@@ -18,7 +18,7 @@ Closes #
 
 ## 작업 브랜치
 
-- base: main
+- base: dev (`dev` → `main` 반영 PR만 main)
 - compare:
 
 ## PR 유형
