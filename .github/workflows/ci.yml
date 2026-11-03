@@ -76,19 +76,25 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # lock 파일 그대로 설치해 팀원과 같은 의존성으로 빌드한다
       - run: npm ci
+      - run: npm test
       - run: npm run build
       # 운영에 들어가는 의존성만 검사한다. HIGH 이상이면 실패시킨다
       - run: npm audit --omit=dev --audit-level=high
 
   image:
     runs-on: ubuntu-24.04
+    strategy:
+      # 한 이미지가 실패해도 다른 이미지의 검사 결과까지 확인한다
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t ax-portal-backend:ci backend
+      - run: docker build -t ax-portal-${{ matrix.service }}:ci ${{ matrix.service }}
       # Trivy는 build.gradle을 읽지 못하므로 빌드된 이미지 안의 jar와 OS 패키지를 검사한다
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ax-portal-backend:ci
+          image-ref: ax-portal-${{ matrix.service }}:ci
           version: v0.76.1
           severity: HIGH,CRITICAL
           # 아직 수정 버전이 없는 취약점으로 CI가 계속 막히지 않게 한다
@@ -100,6 +106,10 @@ jobs:
   image-arm64:
     if: github.ref_name == 'dev' || github.ref_name == 'main'
     runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t ax-portal-backend:ci backend
+      - run: docker build -t ax-portal-${{ matrix.service }}:ci ${{ matrix.service }}
