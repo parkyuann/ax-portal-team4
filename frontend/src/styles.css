@@ -5,8 +5,11 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: Pretendard, 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
 }
+
+.starter-description { margin-top: 24px; }
+.starter-status { margin: 16px 0 0; }
 
 * {
   box-sizing: border-box;
