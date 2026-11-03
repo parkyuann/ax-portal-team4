@@ -52,14 +52,7 @@ docker compose ps           # db, backend, frontend가 healthy인지 확인
 curl http://localhost:8080/actuator/health   # {"status":"UP"}
 ```
 
-<<<<<<< Updated upstream
-- 로컬에서는 `compose.override.yaml`이 자동으로 합쳐져 `127.0.0.1`에 8080(백엔드), 5432(DB) 포트가 열립니다.
-- 운영 장비에서는 포트를 열지 않도록 override 없이 실행합니다: `docker compose -f compose.yaml up -d --build`
-- DB 파일은 `./data/postgres`, 업로드 파일은 `./data/uploads`에 저장됩니다. 컨테이너를 지워도 남습니다.
-- Linux에서는 첫 실행 전에 업로드 폴더 권한을 맞춥니다. 백엔드는 UID 10001로 실행됩니다: `mkdir -p data/uploads && sudo chown 10001:10001 data/uploads`
-=======
 웹 화면은 <http://localhost:3000>에서 엽니다.
->>>>>>> Stashed changes
 
 - 로컬에서는 `compose.override.yaml`이 자동으로 합쳐져 `127.0.0.1`에 3000(웹), 8080(백엔드), 5432(DB) 포트가 열립니다.
 - 운영 장비에서는 포트를 열지 않도록 override 없이 실행합니다: `docker compose -f compose.yaml up -d --build`
@@ -78,32 +71,19 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | 이름                  | 필수 | 설명                                          | 기본값              |
 | --------------------- | ---- | --------------------------------------------- | ------------------- |
 | `POSTGRES_PASSWORD`   | 예   | DB 비밀번호. 비어 있으면 기동 거부            | (비밀값, 각자 설정) |
-<<<<<<< Updated upstream
-| `AUTH_MODE`           | 예   | 로그인 방식. `test`일 때만 시험용 로그인 활성 | 없음                |
-=======
 | `AUTH_MODE`           | 예   | 로그인 방식. `demo`일 때만 데모 로그인 활성   | 없음                |
->>>>>>> Stashed changes
 | `POSTGRES_DB`         | 아니요 | DB 이름                                     | `portal`            |
 | `POSTGRES_USER`       | 아니요 | DB 사용자                                   | `portal`            |
 | `TZ`                  | 아니요 | 시간대                                      | `Asia/Seoul`        |
 | `BASE_PATH`           | 아니요 | 앱이 붙는 경로                              | (빈 값 = 루트)      |
-<<<<<<< Updated upstream
-| `TEST_LOGIN_PASSWORD` | 아니요 | 시험용 로그인 공통 비밀번호                 | (비밀값, 각자 설정) |
-=======
->>>>>>> Stashed changes
 | `ALERT_WEBHOOK_URL`   | 아니요 | 메신저 알림 웹훅 URL                        | (비밀값, 각자 설정) |
 | `HOLIDAY_API_KEY`     | 아니요 | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
 | `DB_MEM_LIMIT`        | 아니요 | DB 컨테이너 메모리 상한                     | `1g`                |
 | `BACKEND_MEM_LIMIT`   | 아니요 | 백엔드 컨테이너 메모리 상한                 | `1g`                |
-<<<<<<< Updated upstream
-| `DB_PORT`             | 아니요 | 로컬 전용 DB 포트 (override에서만 사용)     | `5432`              |
-| `BACKEND_PORT`        | 아니요 | 로컬 전용 백엔드 포트 (override에서만 사용) | `8080`              |
-=======
 | `FRONTEND_MEM_LIMIT`  | 아니요 | 프론트 컨테이너 메모리 상한                 | `128m`              |
 | `DB_PORT`             | 아니요 | 로컬 전용 DB 포트 (override에서만 사용)     | `5432`              |
 | `BACKEND_PORT`        | 아니요 | 로컬 전용 백엔드 포트 (override에서만 사용) | `8080`              |
 | `FRONTEND_PORT`       | 아니요 | 로컬 전용 웹 포트 (override에서만 사용)     | `3000`              |
->>>>>>> Stashed changes
 
 ## API 문서
 
