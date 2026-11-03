@@ -32,9 +32,14 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-portal}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD를 .env에 설정하세요}
       TZ: ${TZ:-Asia/Seoul}
+<<<<<<< Updated upstream
       # 로그인 방식은 운영자가 명시하게 한다. 기본값으로 시험 로그인이 켜지는 사고를 막기 위해
       AUTH_MODE: ${AUTH_MODE:?AUTH_MODE를 .env에 설정하세요}
       TEST_LOGIN_PASSWORD: ${TEST_LOGIN_PASSWORD:-}
+=======
+      # 로그인 방식은 운영자가 명시하게 한다. 기본값으로 데모 로그인이 켜지는 사고를 막기 위해
+      AUTH_MODE: ${AUTH_MODE:?AUTH_MODE를 .env에 설정하세요}
+>>>>>>> Stashed changes
       HOLIDAY_API_KEY: ${HOLIDAY_API_KEY:-}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       BASE_PATH: ${BASE_PATH:-}
@@ -47,14 +52,36 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      # actuator health는 DB 연결 상태까지 포함한다
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      # actuator health는 DB 연결 상태까지 포함한다. $$는 컨테이너 셸이 BASE_PATH를 읽게 한다
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080$${BASE_PATH}/actuator/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
       # JVM 기동 시간 동안은 실패로 세지 않는다
       start_period: 60s
     mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # 경로가 번들에 고정되므로 값을 바꾸면 --build로 다시 빌드해야 한다
+        BASE_PATH: ${BASE_PATH:-}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Seoul}
+      BASE_PATH: ${BASE_PATH:-}
+    depends_on:
+      # /api를 넘길 backend가 준비된 뒤 시작한다
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # nginx가 앱 경로에서 화면을 내주는지 확인한다
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080$${BASE_PATH}/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: ${FRONTEND_MEM_LIMIT:-128m}
 
 networks:
   default:
