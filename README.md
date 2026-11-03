@@ -46,7 +46,7 @@ ax-portal-team4/
 ### 전체 실행 (Docker Compose)
 
 ```bash
-cp .env.example .env        # POSTGRES_PASSWORD를 반드시 채운다
+cp .env.example .env        # POSTGRES_PASSWORD, AUTH_MODE를 반드시 채운다
 docker compose up -d --build
 docker compose ps           # db, backend가 healthy인지 확인
 curl http://localhost:8080/actuator/health   # {"status":"UP"}
@@ -54,7 +54,8 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 
 - 로컬에서는 `compose.override.yaml`이 자동으로 합쳐져 `127.0.0.1`에 8080(백엔드), 5432(DB) 포트가 열립니다.
 - 운영 장비에서는 포트를 열지 않도록 override 없이 실행합니다: `docker compose -f compose.yaml up -d --build`
-- DB 파일은 `./data/postgres`에 저장됩니다. 컨테이너를 지워도 남습니다.
+- DB 파일은 `./data/postgres`, 업로드 파일은 `./data/uploads`에 저장됩니다. 컨테이너를 지워도 남습니다.
+- Linux에서는 첫 실행 전에 업로드 폴더 권한을 맞춥니다. 백엔드는 UID 10001로 실행됩니다: `mkdir -p data/uploads && sudo chown 10001:10001 data/uploads`
 
 현재 Compose에는 `db`, `backend`만 있습니다. 프론트엔드, NLP, 접속 프록시는 이후 추가합니다.
 
@@ -62,14 +63,21 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 
 `.env.example`을 `.env`로 복사해서 사용합니다.
 
-| 이름                  | 설명                                          | 기본값              |
-| --------------------- | --------------------------------------------- | ------------------- |
-| `TZ`                  | 시간대                                        | `Asia/Seoul`        |
-| `BASE_PATH`           | 앱이 붙는 경로                                | (빈 값 = 루트)      |
-| `AUTH_MODE`           | 로그인 방식. `test`일 때만 시험용 로그인 활성 | `test`              |
-| `TEST_LOGIN_PASSWORD` | 시험용 로그인 공통 비밀번호                   | (비밀값, 각자 설정) |
-| `ALERT_WEBHOOK_URL`   | 메신저 알림 웹훅 URL                          | (비밀값, 각자 설정) |
-| `HOLIDAY_API_KEY`     | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
+| 이름                  | 필수 | 설명                                          | 기본값              |
+| --------------------- | ---- | --------------------------------------------- | ------------------- |
+| `POSTGRES_PASSWORD`   | 예   | DB 비밀번호. 비어 있으면 기동 거부            | (비밀값, 각자 설정) |
+| `AUTH_MODE`           | 예   | 로그인 방식. `test`일 때만 시험용 로그인 활성 | 없음                |
+| `POSTGRES_DB`         | 아니요 | DB 이름                                     | `portal`            |
+| `POSTGRES_USER`       | 아니요 | DB 사용자                                   | `portal`            |
+| `TZ`                  | 아니요 | 시간대                                      | `Asia/Seoul`        |
+| `BASE_PATH`           | 아니요 | 앱이 붙는 경로                              | (빈 값 = 루트)      |
+| `TEST_LOGIN_PASSWORD` | 아니요 | 시험용 로그인 공통 비밀번호                 | (비밀값, 각자 설정) |
+| `ALERT_WEBHOOK_URL`   | 아니요 | 메신저 알림 웹훅 URL                        | (비밀값, 각자 설정) |
+| `HOLIDAY_API_KEY`     | 아니요 | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
+| `DB_MEM_LIMIT`        | 아니요 | DB 컨테이너 메모리 상한                     | `1g`                |
+| `BACKEND_MEM_LIMIT`   | 아니요 | 백엔드 컨테이너 메모리 상한                 | `1g`                |
+| `DB_PORT`             | 아니요 | 로컬 전용 DB 포트 (override에서만 사용)     | `5432`              |
+| `BACKEND_PORT`        | 아니요 | 로컬 전용 백엔드 포트 (override에서만 사용) | `8080`              |
 
 ## API 문서
 
