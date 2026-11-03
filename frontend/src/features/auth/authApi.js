@@ -1,0 +1,84 @@
+const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
+export const paths = { login: `${base}/login`, approval: `${base}/approval`, api: `${base}/api` };
+let csrfToken;
+
+export function createAuthPayload(values) {
+  return { email: values.email.trim(), name: values.name.trim() };
+}
+
+export class ApiError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+
+export async function request(path, { method = 'GET', body, signal } = {}) {
+  const headers = new Headers({ Accept: 'application/json' });
+  if (method !== 'GET') {
+    if (!csrfToken) throw new ApiError(0, 'CSRF_MISSING', '인증 설정을 다시 확인해 주세요.');
+    headers.set('X-CSRF-Token', csrfToken);
+    headers.set('Content-Type', 'application/json');
+  }
+  let response;
+  try {
+    response = await fetch(paths.api + path, { method, headers, credentials: 'same-origin', cache: 'no-store', signal,
+      body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new ApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없습니다. 네트워크와 서버 상태를 확인해 주세요.');
+  }
+  if (response.status === 204) return undefined;
+  let result;
+  try { result = await response.json(); }
+  catch { throw new ApiError(response.status, 'INVALID_RESPONSE', '인증 서버 연결을 확인해 주세요. 올바른 응답을 받지 못했습니다.'); }
+  if (!response.ok) {
+    const messages = {
+      USER_INACTIVE: '이용이 중지된 계정입니다. 관리자에게 문의해 주세요.',
+      INVALID_CREDENTIALS: '가입한 이메일과 이름을 확인해 주세요.',
+      EMPLOYEE_NOT_FOUND: '등록된 사용자 정보를 찾을 수 없습니다. 이메일과 이름을 확인하거나 관리자에게 문의해 주세요.',
+      SESSION_EXPIRED: '로그인이 만료되었습니다. 다시 로그인해 주세요.',
+      CSRF_INVALID: '인증 정보가 만료되었습니다. 다시 시도해 주세요.',
+      EMAIL_ALREADY_EXISTS: '이미 가입된 이메일입니다. 로그인하거나 관리자에게 문의해 주세요.',
+      REGISTRATION_CLOSED: '현재 회원가입을 받지 않습니다. 관리자에게 문의해 주세요.',
+      VALIDATION_ERROR: '입력값을 확인해 주세요. 선택한 조직으로 신청할 수 있는지 다시 확인해 주세요.',
+      INVALID_APPLICATION_STATE: '가입 상태가 변경되었습니다. 상태를 다시 확인해 주세요.',
+      VERSION_CONFLICT: '가입 정보가 변경되었습니다. 최신 상태를 확인해 주세요.',
+    };
+    throw new ApiError(response.status, result?.error?.code, messages[result?.error?.code] || '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  }
+  return result;
+}
+
+export const authApi = {
+  async config(signal) {
+    const config = await request('/auth/config', { signal });
+    if (config?.mode !== 'DEMO' || typeof config.csrfToken !== 'string' || !config.csrfToken) {
+      throw new ApiError(0, 'INVALID_CONFIG', '인증 설정을 확인할 수 없습니다. 관리자에게 문의해 주세요.');
+    }
+    csrfToken = config.csrfToken;
+    return config;
+  },
+  me: (signal) => request('/me', { signal }),
+  logout: () => request('/auth/logout', { method: 'POST', body: {} }),
+  login: (body) => request('/auth/login', { method: 'POST', body }),
+  application: (signal) => request('/me/application', { signal }),
+  organizations: (signal) => request('/me/application/org-units', { signal }),
+  reapply: (body) => request('/me/application/reapply', { method: 'POST', body }),
+};
+
+export function getDestination(context) {
+  const user = context?.user;
+  if (!user || !['PENDING', 'ACTIVE', 'INACTIVE', 'REJECTED'].includes(user.status)) {
+    throw new ApiError(0, 'INVALID_USER', '가입 상태를 확인할 수 없습니다. 관리자에게 문의해 주세요.');
+  }
+  if (user.status === 'ACTIVE' && !user.roles?.length) return 'UNASSIGNED';
+  return user.status === 'ACTIVE' ? 'WORKSPACE' : user.status;
+}
+
+export async function loginWithApplication(values) {
+  await authApi.config();
+  const context = await authApi.login(createAuthPayload(values));
+  getDestination(context);
+  await authApi.config();
+  const application = ['PENDING', 'REJECTED'].includes(context.user.status)
+    ? await authApi.application() : null;
+  return { context, application };
+}
