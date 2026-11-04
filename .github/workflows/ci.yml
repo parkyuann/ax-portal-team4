@@ -91,11 +91,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t ax-portal-${{ matrix.service }}:ci ${{ matrix.service }}
+      # trivy-action 내부 설치는 고정되지 않은 최신 설치 스크립트를 받아 써서 외부 변경에 깨진다(#26)
+      # GitHub 릴리스에서 고정 버전을 직접 받고 체크섬으로 검증한다. 버전을 올릴 때는 두 값을 함께 바꾼다
+      - name: Trivy 설치
+        env:
+          TRIVY_VERSION: "0.76.1"
+          TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP/trivy" trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
       # Trivy는 build.gradle을 읽지 못하므로 빌드된 이미지 안의 jar와 OS 패키지를 검사한다
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ax-portal-${{ matrix.service }}:ci
-          version: v0.76.1
+          # 위 단계에서 설치한 trivy를 쓴다
+          skip-setup-trivy: true
           severity: HIGH,CRITICAL
           # 아직 수정 버전이 없는 취약점으로 CI가 계속 막히지 않게 한다
           ignore-unfixed: true
