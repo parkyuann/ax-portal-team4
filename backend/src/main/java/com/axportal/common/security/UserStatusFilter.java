@@ -1,0 +1,56 @@
+package com.axportal.common.security;
+
+import com.axportal.common.error.ErrorCode;
+import com.axportal.user.UserRepository;
+import com.axportal.user.domain.User;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * 요청마다 사용자 상태를 DB에서 확인한다.
+ * 세션에 상태를 담아두면 승인이나 비활성화가 다음 로그인까지 반영되지 않으므로,
+ * 매번 현재 값을 읽어 판단한다.
+ */
+@RequiredArgsConstructor
+public class UserStatusFilter extends OncePerRequestFilter {
+
+    /** 승인 대기자도 쓸 수 있어야 하는 경로. */
+    private static final Set<String> EXEMPT_PATHS = Set.of(
+            "/api/me",
+            "/api/auth/logout");
+
+    private final UserRepository userRepository;
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+
+        if (authentication != null
+                && authentication.getPrincipal() instanceof UserPrincipal principal
+                && !EXEMPT_PATHS.contains(path)) {
+
+            User user = userRepository.findById(principal.userId())
+                    .orElseThrow(() -> new StatusAccessDeniedException(ErrorCode.UNAUTHENTICATED));
+
+            switch (user.getStatus()) {
+                case PENDING -> throw new StatusAccessDeniedException(ErrorCode.APPROVAL_REQUIRED);
+                case INACTIVE -> throw new StatusAccessDeniedException(ErrorCode.USER_INACTIVE);
+                case ACTIVE -> { /* 통과 */ }
+            }
+        }
+
+        filterChain.doFilter(request, response);
+    }
+}
