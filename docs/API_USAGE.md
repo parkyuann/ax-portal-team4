@@ -89,19 +89,19 @@ async function refreshAuthConfig() {
 }
 ```
 
-이 함수는 JSON API 전용입니다. PDF·export 파일·OAuth redirect에는 아래 별도 방식을 사용합니다. 네트워크 실패나 잘못된 응답을 자동으로 재전송하지 않습니다. 세션 만료·CSRF 갱신 등 환경별 적용 조건은 API 명세 17절을 확인합니다.
+이 함수는 JSON API 전용입니다. PDF·export 파일에는 아래 별도 방식을 사용합니다. 네트워크 실패나 잘못된 응답을 자동으로 재전송하지 않습니다. 세션 만료·CSRF 갱신 등 환경별 적용 조건은 API 명세 17절을 확인합니다.
 
 ## 3. 로그인·사용자 컨텍스트
 
 ```js
 const config = await refreshAuthConfig();
 
-if (config.mode === 'TEST') {
-  const context = await api('/auth/test-login', {
+if (config.mode === 'DEMO') {
+  const context = await api('/auth/login', {
     method: 'POST',
     body: {
       email: 'user1@example.com',
-      password: enteredPassword, // 로그인 폼 입력값
+      name: enteredName, // 로그인 폼 입력값
     },
   });
   // context.user.status === 'PENDING'이면 승인 대기 화면 표시
@@ -109,7 +109,9 @@ if (config.mode === 'TEST') {
 }
 ```
 
-GOOGLE 모드는 fetch 대신 브라우저에서 apiBase + '/auth/google/start'로 이동합니다. /auth/config.mode가 GOOGLE인 환경에서만 사용합니다. 비밀번호를 코드나 로그에 저장하지 않습니다.
+현재 데모는 이메일·이름 로그인입니다. 비밀번호를 입력·전송·저장하지 않습니다. 본래 운영 방식은 Google 로그인이며 DEMO API는 서버가 데모 모드에서만 허용해야 합니다. 로그인 화면은 백엔드 없이 표시되고 제출 시 API를 호출합니다. 직접 /approval 진입 시에는 서버 세션을 검사합니다.
+
+별도 회원가입 API/화면은 없습니다. POST /auth/login에 {email,name}만 보내면 서버가 DB 정보를 조회합니다. 최초 사용자는 자동으로 PENDING 신청을 생성하고 기존 사용자는 기존 상태를 보존합니다. GET /me/application의 조직·요청 역할·신청 시각을 자동 표시합니다. ACTIVE+역할 보유는 승인 완료 상태, PENDING/REJECTED는 /approval로 이동합니다. DB 일치 정보가 없으면 가입 폼으로 보내지 않고 오류를 안내합니다. 서버 미구현 계약입니다.
 
 ```js
 const context = await api('/me');
@@ -128,7 +130,24 @@ await api('/auth/logout', { method: 'POST', body: {} });
 csrfToken = null; // 204: JSON 파싱하지 않음
 ```
 
-PENDING은 /me·인증 설정·로그아웃만 사용합니다. permissions는 UI 표시용이고 서버 권한 검사를 대신하지 않습니다.
+PENDING은 /me·인증 설정·로그아웃·본인 가입 신청 조회를 사용합니다. REJECTED는 본인 신청·재신청 가능 조직 조회와 재신청만 추가 허용합니다. permissions는 UI 표시용이고 서버 권한 검사를 대신하지 않습니다.
+
+### W02 가입 거절·재신청 (API 계약 0.4.0)
+
+서버 미구현 계약입니다. W02는 /me의 PENDING과 REJECTED를 구분해 한 상태만 렌더링합니다. INACTIVE는 이용 중지이며 재신청 화면으로 취급하지 않습니다.
+
+```js
+const application = await api('/me/application');
+const organizations = await api('/me/application/org-units'); // REJECTED만
+await refreshAuthConfig();
+await api('/me/application/reapply', {
+  method: 'POST',
+  body: { orgUnitId: selectedOrgUnitId, version: application.version },
+});
+const context = await api('/me'); // 성공한 경우에만 상태 재조회
+```
+
+409는 최신 상태 재조회 후 확인, 401은 로그인으로 복귀, 422는 입력값 확인으로 처리합니다. 임의 사용자 ID나 역할을 전송하지 않습니다. 승인자의 거절 API는 POST /users/{userId}/reject이며 본인 재신청 API와 권한이 다릅니다. 상세 필드·이력 보존·서버 검증 규칙은 API_SPEC.md의 AUTH08~AUTH10·USR05를 따릅니다.
 
 ## 4. 과정·할 일 조회
 

@@ -17,7 +17,8 @@ FROM eclipse-temurin:21-jre-noble
 WORKDIR /app
 
 # root가 아닌 전용 사용자로 실행한다 (컨테이너 탈출 시 피해 축소)
-RUN groupadd --system app && useradd --system --gid app app
+# UID를 고정해 장비의 업로드 폴더 소유자를 항상 같은 값으로 맞출 수 있게 한다
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --shell /usr/sbin/nologin app
 COPY --from=build --chown=app:app /workspace/build/libs/*.jar app.jar
 USER app
 
