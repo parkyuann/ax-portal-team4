@@ -71,3 +71,17 @@ None이므로 기존 출장/경비 일괄 보류를 유지한다. E5 후보 검�
 기존 E5 성공3건을 잃고1건만 회복했으므로 기본 검색에 채택하지 않았으며,
 이번 최소 공유 후보에서도 결합 모듈과 전용 테스트를 제외한다. 로컬에 해당 파일이
 남아 있어도 제공되는 기본 기능으로 해석하지 않는다. 결과와 한계는 [VALIDATION.md](VALIDATION.md)를 따른다.
+
+### 11/2 잔여 검수 보완 — 2026-11-03 로컬 변경
+
+`ReviewedConditionRules(rule_file)`는 별도로 검수한 문장 전체에만 보류 사유를 붙인다.
+`ReviewedLocalQuestionFlow(catalog, ranker_factory, resolver)`를 명시적으로 선택하면,
+등록된 전체 표현은 조건·자료 해시·허용 범위를 검증한 참고 자료로 먼저 반환한다.
+설정된 규칙에서 의도를 읽으며 평가 라벨로 후보를 삽입하거나 점수를 만들지 않는다.
+미등록 표현은 기존 E5 후보 선택 흐름으로 넘긴다. 기존 LocalQuestionFlow의 기본값은 유지한다.
+
+이 선택적 클래스의 begin은 CANDIDATES 외에 QA_REFERENCE/DOCUMENT_REFERENCES를
+바로 반환할 수 있다. 직접 참고 결과에는 score/confidence/ticket/logId를 만들지 않는다.
+소비자는 상태별로 분기해야 하며 기존 HTTP AskResult와 자동 호환되는 구현은 아니다.
+실제 규칙 파일은 NLP 담당자의 로컬 버전 자료로 관리한다. 합성 테스트만으로 실제
+자료/운영 정책이 배포됐다고 보고하지 않는다. 새 부정 파서·조건 기본값·LLM은 없다.
