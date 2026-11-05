@@ -8,8 +8,8 @@ let StatusTag;
 let FeedbackState;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
-  ({ StatusTag } = await server.ssrLoadModule('/src/shared/design-system/StatusTag.jsx'));
-  ({ FeedbackState } = await server.ssrLoadModule('/src/shared/design-system/FeedbackState.jsx'));
+  ({ StatusTag } = await server.ssrLoadModule('/src/shared/design-system/StatusTag.tsx'));
+  ({ FeedbackState } = await server.ssrLoadModule('/src/shared/design-system/FeedbackState.tsx'));
 });
 after(async () => { await server?.close(); });
 test('상태는 색상과 함께 텍스트를 표시하고 잘못된 의미값은 거부한다', () => {

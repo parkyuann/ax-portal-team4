@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { previewContext } from '../src/features/auth/preview.js';
+import { previewContext } from '../src/features/auth/preview.ts';
 
 let server;
 let ApprovalPage;
 let LoginPage;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
-  ({ ApprovalPage } = await server.ssrLoadModule('/src/features/auth/ApprovalPage.jsx'));
-  ({ LoginPage } = await server.ssrLoadModule('/src/features/auth/LoginPage.jsx'));
+  ({ ApprovalPage } = await server.ssrLoadModule('/src/features/auth/ApprovalPage.tsx'));
+  ({ LoginPage } = await server.ssrLoadModule('/src/features/auth/LoginPage.tsx'));
 });
 after(async () => { await server?.close(); });
 

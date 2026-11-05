@@ -1,6 +1,6 @@
 # 프론트엔드
 
-React + Tailwind CSS + Ant Design을 사용하는 JavaScript 웹 프로젝트입니다. 개발 서버와 빌드는 Vite를 사용합니다.
+React, TypeScript, Tailwind CSS, Ant Design을 사용합니다. 개발 서버와 빌드는 Vite를 사용합니다.
 
 ## 실행
 
@@ -19,12 +19,18 @@ npm run build
 npm run preview
 ```
 
-빌드 결과는 `dist/`에 생성합니다. `preview`는 빌드 결과의 로컬 확인용입니다.
+빌드 전에 TypeScript 타입 검사를 실행합니다. 타입 검사만 실행하려면 `npm run typecheck`를 사용합니다. 빌드 결과는 `dist/`에 생성합니다. `preview`는 빌드 결과의 로컬 확인용입니다.
 
 ## 구성과 스타일 규칙
 
-- `src/main.jsx`: React 진입점, Ant Design 한국어 설정과 공통 테마
-- `src/App.jsx`: 컴포넌트와 상태 변경을 확인하는 시작 화면
+- `src/main.tsx`: React 진입점과 공통 디자인 시스템 연결
+- `src/App.tsx`: 인증 화면과 개발 미리보기 진입 경로 선택
+- `src/features/auth`: 로그인, 가입 상태, 인증 API 계약
+- `src/features/assignee`: 담당자 홈과 할 일 목록
+- `src/features/leader`: 리더 홈, 진행률, 승인 및 처리 기록
+- `src/features/tasks`: 공통 업무 상세, 취소, 이력과 업무 타입
+- `src/shared`: 공통 레이아웃과 디자인 시스템
+- `src/dev`: 개발용 미리보기와 목업 처리
 - `src/styles.css`: Tailwind theme/utilities와 최소 전역 스타일
 - `vite.config.js`: React와 Tailwind Vite 플러그인
 - UI 컴포넌트는 Ant Design, 배치·간격·반응형 스타일은 Tailwind를 우선 사용합니다.

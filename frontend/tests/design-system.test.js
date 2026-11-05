@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCssVariables, foundations, getPalette, palettes, tones } from '../src/shared/design-system/tokens.js';
-import { createThemeTokens } from '../src/shared/design-system/theme.js';
+import { createCssVariables, foundations, getPalette, palettes, tones } from '../src/shared/design-system/tokens.ts';
+import { createThemeTokens } from '../src/shared/design-system/theme.ts';
 
 function luminance(hex) {
   const c = hex.slice(1).match(/../g).map((value) => parseInt(value, 16) / 255).map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);

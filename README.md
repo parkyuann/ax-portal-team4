@@ -22,7 +22,7 @@ ax-portal-team4/
 ├── frontend/                  # React 웹 프론트엔드
 │   ├── src/
 │   │   ├── App.jsx            # 메인 화면
-│   │   ├── main.jsx           # 앱 진입점
+│   │   ├── main.tsx           # 앱 진입점
 │   │   └── styles.css         # 공통 스타일
 │   ├── index.html
 │   ├── package.json

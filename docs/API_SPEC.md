@@ -564,10 +564,12 @@ START/END/CYCLE_END/ALWAYS 기준. 업무 이름/문구는 관리자가 입력.
 | 항목 | 계약 |
 | --- | --- |
 | 인증·권한 | 해당 담당자+CSRF |
-| 요청 | {version:int}; header Idempotency-Key:string |
+| 요청 | {memo:string, version:int}; header Idempotency-Key:string |
 | 성공 응답 | 200 Task |
 
 본인 담당 범위 내 취소 제안. 완료 취소 시 리더 확인 해제·취소 기록·새 일정 마감 재계산. 이미 미완료 409 INVALID_TASK_STATE.
+
+2026-11-04 사용자 결정: Figma W05의 취소 사유를 계약에 포함합니다. `memo`는 필수 취소 사유이며 입력값 기준 최대 1,000자, 앞뒤 공백 제거 후 빈 값은 거부합니다. 서버도 동일하게 검증하고 CANCEL 이벤트의 `CompletionLog.memo`에 저장해야 합니다. 이전 완료 메모·REVIEW 기록은 삭제하지 않습니다. 프론트엔드 목업에 반영했으며 백엔드 수용·구현 및 통합 검증은 미완료입니다. 이 작업별 제한은 공통 메모 길이 제안보다 우선합니다.
 
 ### POST /api/tasks/{taskId}/review
 

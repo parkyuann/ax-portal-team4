@@ -1,0 +1,27 @@
+.assignee-summary-card {
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-overlay);
+  box-shadow: none;
+}
+
+.assignee-summary-card .ant-card-body {
+  display: grid;
+  gap: var(--ds-space-2);
+  padding: 20px;
+}
+
+.assignee-summary-label {
+  margin: 0;
+  color: var(--ds-secondary);
+  font-size: var(--ds-type-body-size);
+  line-height: 1.5;
+}
+
+.assignee-summary-metric strong {
+  font: 700 var(--ds-type-heading-size)/normal var(--ds-font-latin);
+  color: var(--ds-text);
+}
+
+.assignee-summary-metric strong[data-tone='danger'] { color: var(--ds-danger); }
+.assignee-summary-metric strong[data-tone='primary'] { color: var(--ds-primary); }
+.assignee-summary-metric span { color: var(--ds-secondary); font-size: var(--ds-type-caption-size); }

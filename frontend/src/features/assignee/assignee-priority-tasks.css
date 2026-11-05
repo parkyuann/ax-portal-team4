@@ -1,0 +1,15 @@
+.priority-tasks { display: grid; gap: 12px; margin-top: 20px; }
+.priority-tasks h2, .priority-tasks h3, .priority-tasks p { margin: 0; }
+.priority-tasks h2, .priority-tasks h3 { font-size: var(--ds-type-title-size); }
+.priority-tasks header span { font-size: var(--ds-type-caption-size); }
+.priority-tasks-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.priority-tasks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--ds-space-4); }
+.priority-tasks .priority-task { background: var(--ds-overlay); border-radius: var(--ds-radius-control); box-shadow: none; }
+.priority-task[data-overdue='true'] { border-color: color-mix(in srgb, var(--ds-danger) 28%, var(--ds-border)); }
+.priority-task .ant-card-body { display: grid; gap: 12px; padding: 20px; }
+.priority-task h3 + p { margin-top: 4px; font-size: var(--ds-type-body-size); }
+.priority-task time { color: var(--ds-link); font-size: var(--ds-type-caption-size); }
+.priority-task[data-overdue='true'] time { color: var(--ds-danger); }
+.priority-task .ant-btn-link { padding-inline: 0; }
+.priority-task-note { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 6px; background: var(--ds-warningBg); font-size: var(--ds-type-caption-size); }
+.priority-task-note img { flex: none; }
