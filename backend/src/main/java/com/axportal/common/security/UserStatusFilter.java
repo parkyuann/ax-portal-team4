@@ -22,10 +22,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @RequiredArgsConstructor
 public class UserStatusFilter extends OncePerRequestFilter {
 
-    /** 승인 대기자도 쓸 수 있어야 하는 경로. */
+    /** 승인 대기자와 거절된 사람도 쓸 수 있어야 하는 경로. */
     private static final Set<String> EXEMPT_PATHS = Set.of(
+            "/api/auth/config",
+            "/api/auth/login",
+            "/api/auth/logout",
             "/api/me",
-            "/api/auth/logout");
+            "/api/me/application",
+            "/api/me/application/org-units",
+            "/api/me/application/reapply");
 
     private final UserRepository userRepository;
 
@@ -45,7 +50,7 @@ public class UserStatusFilter extends OncePerRequestFilter {
                     .orElseThrow(() -> new StatusAccessDeniedException(ErrorCode.UNAUTHENTICATED));
 
             switch (user.getStatus()) {
-                case PENDING -> throw new StatusAccessDeniedException(ErrorCode.APPROVAL_REQUIRED);
+                case PENDING , REJECTED-> throw new StatusAccessDeniedException(ErrorCode.APPROVAL_REQUIRED);
                 case INACTIVE -> throw new StatusAccessDeniedException(ErrorCode.USER_INACTIVE);
                 case ACTIVE -> { /* 통과 */ }
             }

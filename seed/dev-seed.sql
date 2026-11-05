@@ -3,7 +3,7 @@
 -- 실제 운영 데이터가 아니며 개발·시연 환경에서만 사용한다.
 --
 -- 전제
---   - V1__init.sql 이 적용된 빈 DB
+--   - V1__init.sql, V2__signup_application.sql 이 적용된 빈 DB
 --   - 조직·영역의 사업 배정 정보가 원본에 없어 전부 '사업 1' 로 넣었다 (운영팀 확인 필요)
 --   - businesses/org_units 의 code 는 원본에 없어 생성했다
 --   - areas.delegation_enabled 는 대응 컬럼이 없어 넣지 않았다
@@ -15,28 +15,28 @@ BEGIN;
 -- 1. 사업
 -- =========================================================
 INSERT INTO businesses (code, name, display_order, active) VALUES
-  ('BIZ1', '사업 1', 1, true),
-  ('BIZ2', '사업 2', 2, true);
+                                                               ('BIZ1', '사업 1', 1, true),
+                                                               ('BIZ2', '사업 2', 2, true);
 
 -- =========================================================
 -- 2. 조직 단위
---    is_closed = 원본 CSV 의 public 컬럼.
---    종료된 조직을 모든 리더가 볼 수 있게 하는 플래그라 같은 값이다.
+--    is_public = 원본 CSV 의 public 컬럼.
+--    운영이 끝나 모든 리더에게 공개되는 조직을 뜻한다.
 -- =========================================================
-INSERT INTO org_units (business_id, code, name, display_order, active, is_closed) VALUES
-  ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG1', '조직 단위 1',        1, true,  false),
-  ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG2', '조직 단위 2',        2, true,  false),
-  ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG3', '조직 단위 3',        3, true,  false),
-  ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG4', '조직 단위 4 (종료)', 4, true,  true);
+INSERT INTO org_units (business_id, code, name, display_order, active, is_public) VALUES
+                                                                                      ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG1', '조직 단위 1',        1, true,  false),
+                                                                                      ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG2', '조직 단위 2',        2, true,  false),
+                                                                                      ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG3', '조직 단위 3',        3, true,  false),
+                                                                                      ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG4', '조직 단위 4 (종료)', 4, true,  true);
 
 -- =========================================================
 -- 3. 영역
 --    allow_cross_area_read = 원본 CSV 의 can_view_other_areas
 -- =========================================================
 INSERT INTO areas (business_id, code, name, display_order, active, allow_cross_area_read) VALUES
-  ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area1', '영역 1', 1, true, true),
-  ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area2', '영역 2', 2, true, true),
-  ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area3', '영역 3', 3, true, false);
+                                                                                              ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area1', '영역 1', 1, true, true),
+                                                                                              ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area2', '영역 2', 2, true, true),
+                                                                                              ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area3', '영역 3', 3, true, false);
 
 -- =========================================================
 -- 4. 사용자
@@ -51,28 +51,28 @@ SELECT v.name,
        v.status,
        (SELECT id FROM org_units WHERE code = v.org_code)
 FROM (VALUES
-  ('여도담', 'admin01@example.com',  'ACTIVE',   NULL),
-  ('엄하늘', 'lead01@example.com',   'ACTIVE',   'ORG1'),
-  ('안새봄', 'lead02@example.com',   'ACTIVE',   'ORG2'),
-  ('신보람', 'lead03@example.com',   'ACTIVE',   'ORG3'),
-  ('손지안', 'viewer01@example.com', 'ACTIVE',   NULL),
-  ('강가온', 'user01@example.com',   'ACTIVE',   'ORG1'),
-  ('고나래', 'user02@example.com',   'ACTIVE',   'ORG1'),
-  ('구다온', 'user03@example.com',   'ACTIVE',   'ORG2'),
-  ('권라온', 'user04@example.com',   'ACTIVE',   'ORG2'),
-  ('남마루', 'user05@example.com',   'ACTIVE',   'ORG3'),
-  ('노바다', 'user06@example.com',   'ACTIVE',   'ORG3'),
-  ('도사랑', 'user07@example.com',   'ACTIVE',   'ORG1'),
-  ('류아라', 'user08@example.com',   'ACTIVE',   'ORG2'),
-  ('문자람', 'user09@example.com',   'ACTIVE',   'ORG1'),
-  ('민차오', 'user10@example.com',   'ACTIVE',   'ORG2'),
-  ('배하람', 'user11@example.com',   'ACTIVE',   'ORG3'),
-  ('변누리', 'user12@example.com',   'ACTIVE',   'ORG3'),
-  ('서이든', 'user13@example.com',   'ACTIVE',   'ORG1'),
-  ('손지안', 'user14@example.com',   'INACTIVE', 'ORG2'),
-  ('서이든', 'new01@example.com',    'PENDING',  NULL),
-  ('배하람', 'new02@example.com',    'PENDING',  NULL)
-) AS v(name, email, status, org_code);
+          ('여도담', 'admin01@example.com',  'ACTIVE',   NULL),
+          ('엄하늘', 'lead01@example.com',   'ACTIVE',   'ORG1'),
+          ('안새봄', 'lead02@example.com',   'ACTIVE',   'ORG2'),
+          ('신보람', 'lead03@example.com',   'ACTIVE',   'ORG3'),
+          ('손지안', 'viewer01@example.com', 'ACTIVE',   NULL),
+          ('강가온', 'user01@example.com',   'ACTIVE',   'ORG1'),
+          ('고나래', 'user02@example.com',   'ACTIVE',   'ORG1'),
+          ('구다온', 'user03@example.com',   'ACTIVE',   'ORG2'),
+          ('권라온', 'user04@example.com',   'ACTIVE',   'ORG2'),
+          ('남마루', 'user05@example.com',   'ACTIVE',   'ORG3'),
+          ('노바다', 'user06@example.com',   'ACTIVE',   'ORG3'),
+          ('도사랑', 'user07@example.com',   'ACTIVE',   'ORG1'),
+          ('류아라', 'user08@example.com',   'ACTIVE',   'ORG2'),
+          ('문자람', 'user09@example.com',   'ACTIVE',   'ORG1'),
+          ('민차오', 'user10@example.com',   'ACTIVE',   'ORG2'),
+          ('배하람', 'user11@example.com',   'ACTIVE',   'ORG3'),
+          ('변누리', 'user12@example.com',   'ACTIVE',   'ORG3'),
+          ('서이든', 'user13@example.com',   'ACTIVE',   'ORG1'),
+          ('손지안', 'user14@example.com',   'INACTIVE', 'ORG2'),
+          ('서이든', 'new01@example.com',    'PENDING',  NULL),
+          ('배하람', 'new02@example.com',    'PENDING',  NULL)
+     ) AS v(name, email, status, org_code);
 
 -- =========================================================
 -- 5. 담당 영역
@@ -82,22 +82,22 @@ INSERT INTO user_areas (user_id, area_id)
 SELECT (SELECT id FROM users WHERE email = v.email),
        (SELECT id FROM areas WHERE code = v.area_code)
 FROM (VALUES
-  ('user01@example.com', 'area1'),
-  ('user02@example.com', 'area1'),
-  ('user03@example.com', 'area1'),
-  ('user04@example.com', 'area1'),
-  ('user05@example.com', 'area1'),
-  ('user06@example.com', 'area1'),
-  ('user07@example.com', 'area2'),
-  ('user08@example.com', 'area2'),
-  ('user09@example.com', 'area3'),
-  ('user10@example.com', 'area3'),
-  ('user11@example.com', 'area3'),
-  ('user12@example.com', 'area3'),
-  ('user13@example.com', 'area1'),
-  ('user13@example.com', 'area3'),
-  ('user14@example.com', 'area1')
-) AS v(email, area_code);
+          ('user01@example.com', 'area1'),
+          ('user02@example.com', 'area1'),
+          ('user03@example.com', 'area1'),
+          ('user04@example.com', 'area1'),
+          ('user05@example.com', 'area1'),
+          ('user06@example.com', 'area1'),
+          ('user07@example.com', 'area2'),
+          ('user08@example.com', 'area2'),
+          ('user09@example.com', 'area3'),
+          ('user10@example.com', 'area3'),
+          ('user11@example.com', 'area3'),
+          ('user12@example.com', 'area3'),
+          ('user13@example.com', 'area1'),
+          ('user13@example.com', 'area3'),
+          ('user14@example.com', 'area1')
+     ) AS v(email, area_code);
 
 -- =========================================================
 -- 6. 역할
@@ -113,27 +113,40 @@ SELECT (SELECT id FROM users WHERE email = v.email),
        (SELECT id FROM org_units WHERE code = v.org_code),
        (SELECT id FROM areas WHERE code = v.area_code)
 FROM (VALUES
-  ('admin01@example.com',  'ADMIN',    'GLOBAL',   NULL,   NULL),
-  ('lead01@example.com',   'LEADER',   'ORG_UNIT', 'ORG1', NULL),
-  ('lead01@example.com',   'LEADER',   'AREA',     NULL,   'area2'),
-  ('lead02@example.com',   'LEADER',   'ORG_UNIT', 'ORG2', NULL),
-  ('lead03@example.com',   'LEADER',   'ORG_UNIT', 'ORG3', NULL),
-  ('viewer01@example.com', 'VIEWER',   'GLOBAL',   NULL,   NULL),
-  ('user01@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
-  ('user02@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
-  ('user03@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
-  ('user04@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
-  ('user05@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
-  ('user06@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
-  ('user07@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
-  ('user08@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
-  ('user09@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
-  ('user10@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
-  ('user11@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
-  ('user12@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
-  ('user13@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
-  ('user14@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL)
-) AS v(email, role, scope_type, org_code, area_code);
+          ('admin01@example.com',  'ADMIN',    'GLOBAL',   NULL,   NULL),
+          ('lead01@example.com',   'LEADER',   'ORG_UNIT', 'ORG1', NULL),
+          ('lead01@example.com',   'LEADER',   'AREA',     NULL,   'area2'),
+          ('lead02@example.com',   'LEADER',   'ORG_UNIT', 'ORG2', NULL),
+          ('lead03@example.com',   'LEADER',   'ORG_UNIT', 'ORG3', NULL),
+          ('viewer01@example.com', 'VIEWER',   'GLOBAL',   NULL,   NULL),
+          ('user01@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
+          ('user02@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
+          ('user03@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
+          ('user04@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
+          ('user05@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
+          ('user06@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
+          ('user07@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
+          ('user08@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
+          ('user09@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
+          ('user10@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL),
+          ('user11@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
+          ('user12@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
+          ('user13@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
+          ('user14@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL)
+     ) AS v(email, role, scope_type, org_code, area_code);
+
+-- =========================================================
+-- 7. 가입 신청
+--    승인 대기자에게는 신청 기록이 있어야 가입 상태 화면(AUTH08)이 동작한다.
+-- =========================================================
+INSERT INTO signup_applications (user_id, status, org_unit_id)
+SELECT (SELECT id FROM users WHERE email = v.email),
+       'PENDING',
+       (SELECT id FROM org_units WHERE code = v.org_code)
+FROM (VALUES
+          ('new01@example.com', 'ORG1'),
+          ('new02@example.com', 'ORG2')
+     ) AS v(email, org_code);
 
 COMMIT;
 

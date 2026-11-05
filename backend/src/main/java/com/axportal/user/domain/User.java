@@ -77,10 +77,22 @@ public class User {
         return status == UserStatus.INACTIVE;
     }
 
-    /** 승인. 상태를 ACTIVE 로 올리고 소속 조직을 지정한다. */
+    /** 승인. 상태를 ACTIVE로 올리고 소속 조직을 지정한다. */
     public void approve(Long orgUnitId) {
         this.status = UserStatus.ACTIVE;
         this.orgUnitId = orgUnitId;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /** 거절. 재신청할 수 있으므로 이용 중지(INACTIVE)와 구분. */
+    public void reject() {
+        this.status = UserStatus.REJECTED;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /** 재신청. 거절 상태에서만 호출한다. */
+    public void reapply() {
+        this.status = UserStatus.PENDING;
         this.updatedAt = OffsetDateTime.now();
     }
 }
