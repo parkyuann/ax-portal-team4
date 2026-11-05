@@ -35,6 +35,6 @@ export function AssigneePriorityTasks({ tasks, onComplete }: { tasks: Task[]; on
     {tasks.filter(task => task.shiftReason).map(task => (
       <p key={task.id} className="priority-task-note"><img src={deadlineHelp} alt="" />{task.title}: {task.shiftReason}</p>
     ))}
-    <TaskDetailDialog task={detail?.task} focusCompletion={detail?.focusCompletion} onClose={() => setDetail(null)} onComplete={onComplete} />
+    <TaskDetailDialog task={detail?.task} focusCompletion={detail?.focusCompletion} onClose={() => setDetail(null)} onComplete={detail?.focusCompletion ? onComplete : undefined} />
   </section>;
 }

@@ -45,7 +45,7 @@ export function TaskDetailDialog({ task, onClose, onComplete, onCancelComplete, 
     finally { running.current = false; setBusy(false); }
   }
   if (cancelling && task && onCancelComplete) return <TaskCancelDialog task={task} onConfirm={onCancelComplete} onClose={done => { setCancelling(false); if (done) close(); }} />;
-  return <Modal open={Boolean(task)} title="할 일 상세" onCancel={close}
+  return <Modal open={Boolean(task)} title={focusCompletion ? '완료 제출' : '할 일 상세'} onCancel={close}
     afterOpenChange={open => { if (open && focusCompletion) completion.current?.focus(); }} width={640}
     closable={!busy} maskClosable={!busy} keyboard={!busy}
     centered getContainer={getContainer} className="task-detail-dialog" closeIcon={<img src={closeIcon} alt="" />}
