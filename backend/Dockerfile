@@ -16,6 +16,10 @@ RUN ./gradlew bootJar --no-daemon
 FROM eclipse-temurin:21-jre-noble
 WORKDIR /app
 
+# 베이스 이미지가 늦게 다시 빌드되는 동안 이미 나온 OS 보안 수정판을 반영한다(#43). JRE는 apt 밖에 있어 바뀌지 않는다
+# 패키지 목록은 지워 이미지 크기를 늘리지 않는다
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 # root가 아닌 전용 사용자로 실행한다 (컨테이너 탈출 시 피해 축소)
 # UID를 고정해 장비의 업로드 폴더 소유자를 항상 같은 값으로 맞출 수 있게 한다
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --shell /usr/sbin/nologin app
