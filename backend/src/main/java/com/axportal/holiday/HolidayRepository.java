@@ -10,4 +10,7 @@ public interface HolidayRepository extends JpaRepository<Holiday, Long> {
     List<Holiday> findByDateBetween(LocalDate from, LocalDate to);
 
     List<Holiday> findBySourceAndDateBetween(Holiday.Source source, LocalDate from, LocalDate to);
+
+    /** OPS01 관리자 목록. 날짜순으로 보여 준다. */
+    List<Holiday> findByDateBetweenOrderByDateAscIdAsc(LocalDate from, LocalDate to);
 }

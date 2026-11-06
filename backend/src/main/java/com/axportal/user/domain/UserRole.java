@@ -62,6 +62,11 @@ public class UserRole {
         return userRole;
     }
 
+    /** 전체 범위 관리자인지. 사용자 승인과 공휴일 관리 등 관리자 전용 기능이 같은 기준을 쓰도록 한 곳에 둔다. */
+    public boolean isGlobalAdmin() {
+        return role == Role.ADMIN && scopeType == ScopeType.GLOBAL;
+    }
+
     /** scopeType 에 맞는 값 하나만 반환한다. */
     public Long scopeId() {
         return switch (scopeType) {

@@ -24,6 +24,11 @@ public enum ErrorCode {
     INVALID_APPLICATION_STATE(HttpStatus.CONFLICT, "현재 신청 상태에서는 처리할 수 없습니다."),
     INVALID_USER_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다."),
     VALIDATION_ERROR(HttpStatus.UNPROCESSABLE_CONTENT, "입력값을 확인해 주세요."),
+    HOLIDAY_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 쉬는 날로 등록된 날짜입니다."),
+    HOLIDAY_NOT_MANUAL(HttpStatus.CONFLICT, "공휴일은 자동으로 관리되어 삭제할 수 없습니다."),
+    HOLIDAY_PROVIDER_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "공휴일 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    // 다시 시도해도 풀리지 않는 설정 문제라 일시 장애(502)와 코드를 나눈다
+    HOLIDAY_PROVIDER_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "공휴일 연동 설정이 필요합니다. 운영 담당자에게 문의해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "요청을 처리하지 못했습니다.");
 
     private final HttpStatus status;

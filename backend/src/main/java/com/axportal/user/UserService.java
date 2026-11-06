@@ -217,8 +217,7 @@ public class UserService {
     }
 
     private boolean isAdmin(List<UserRole> roles) {
-        return roles.stream().anyMatch(role -> role.getRole() == Role.ADMIN
-                && role.getScopeType() == ScopeType.GLOBAL);
+        return roles.stream().anyMatch(UserRole::isGlobalAdmin);
     }
 
     private Long parseId(String value) {

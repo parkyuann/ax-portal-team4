@@ -90,12 +90,12 @@
 | 401 | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE | 세션 재로그인 또는 서비스 토큰 교체 |
 | 403 | FORBIDDEN, APPROVAL_REQUIRED, USER_INACTIVE, CSRF_INVALID | 권한/승인 안내; 재시도 반복 금지 |
 | 404 | NOT_FOUND | 삭제/접근 불가 안내 |
-| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, INVALID_TASK_STATE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT | 최신값 재조회 후 재확인 |
+| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, INVALID_TASK_STATE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT, HOLIDAY_ALREADY_EXISTS, HOLIDAY_NOT_MANUAL | 최신값 재조회 후 재확인 |
 | 413 | FILE_TOO_LARGE | 파일 제한 안내 |
 | 415 | UNSUPPORTED_MEDIA_TYPE | CSV/PDF/JSON 형식 안내 |
 | 422 | VALIDATION_ERROR, PERSONAL_DATA_DETECTED, IMPORT_HAS_ERRORS | 필드/행/민감정보 안내 |
 | 429 | RATE_LIMITED | Retry-After 이후 재시도 |
-| 502/503 | HOLIDAY_PROVIDER_UNAVAILABLE, INDEX_UPDATE_FAILED, SERVICE_UNAVAILABLE | retryable 및 서버 상태에 따라 재시도 |
+| 502/503 | HOLIDAY_PROVIDER_UNAVAILABLE, HOLIDAY_PROVIDER_NOT_CONFIGURED, INDEX_UPDATE_FAILED, SERVICE_UNAVAILABLE | retryable 및 서버 상태에 따라 재시도 |
 | 500 | INTERNAL_ERROR | requestId 안내, 내부 예외·스택 숨김 |
 
 각 endpoint에 별도 표시가 없어도 인증401/권한403/조회404/입력422/서버500이 적용됩니다. 존재 여부를 숨겨야 하는 리소스의 404 적용 범위는 17절을 따릅니다.
@@ -1001,7 +1001,7 @@ API 및 수동 출처 표시.
 | 요청 | {date:date,name:string} |
 | 성공 응답 | 201 Holiday |
 
-회사 휴무일 수동 등록, 동일 날짜 출처 중복 처리. 기존 미완료 마감의 재계산 정책은 17절을 따릅니다.
+회사 휴무일 수동 등록. 그 날짜에 이미 쉬는 날(공휴일 또는 회사 휴무일)이 있으면 409 HOLIDAY_ALREADY_EXISTS이며, `fields[0].message`에 겹치는 휴일 이름을 담습니다. 이 검사는 관리자 입력에만 적용하고, 자동 갱신은 회사 휴무일이 있는 날의 공휴일도 저장합니다(외부 데이터를 버리지 않기 위해서이며 마감 계산은 합집합이라 결과가 같습니다). 연도 범위(2000~2100) 밖이거나 이름이 비면 422. 감사 로그 HOLIDAY_CREATE(대상 ID는 날짜). 쉬는 날이 바뀌면 미완료 할 일 마감을 다시 계산합니다(마감 계산 구현 후 연결, #36).
 
 ### DELETE /api/admin/holidays/{id}
 
@@ -1014,7 +1014,7 @@ API 및 수동 출처 표시.
 | 요청 | path id:ID |
 | 성공 응답 | 204 |
 
-수동 회사 휴무일만 제거·감사 기록; API 공휴일 삭제 거부409.
+수동 회사 휴무일만 제거하고 감사 로그 HOLIDAY_DELETE(대상 ID는 날짜)를 남깁니다. API로 받은 공휴일은 409 HOLIDAY_NOT_MANUAL, 없는 id는 404.
 
 ### POST /api/admin/holidays/refresh
 
@@ -1027,7 +1027,7 @@ API 및 수동 출처 표시.
 | 요청 | {year:int} |
 | 성공 응답 | 200 {added:int,updated:int,unchanged:int} |
 
-서버 공휴일 API 갱신, 외부 실패502 HOLIDAY_PROVIDER_UNAVAILABLE; 자동 주기는 서버 설정/스케줄러.
+서버 공휴일 API 갱신, 외부 실패는 502 HOLIDAY_PROVIDER_UNAVAILABLE(retryable=true), API 키 미설정은 외부를 호출하지 않고 503 HOLIDAY_PROVIDER_NOT_CONFIGURED(retryable=false)이며, 두 경우 모두 기존 데이터는 바꾸지 않습니다. 새 날짜만 추가하므로 updated는 현재 항상 0입니다. 감사 로그 HOLIDAY_REFRESH(대상 ID는 연도). 자동 주기는 서버 설정/스케줄러.
 
 ### GET /api/admin/audit-logs
 
@@ -1518,7 +1518,7 @@ retryable:boolean
 | 단건 멱등성 | 완료·취소·확인 요청에 Idempotency-Key를 전송합니다. 단건 요청의 결과 보존·재시도 보장 적용 여부는 배포 API에서 확인해야 합니다. |
 | 일정 변경 | 완료 기록은 유지합니다. 과정 기간 축소·재확장 시 미완료 주기의 비활성·복원 방식은 미확정입니다. |
 | 배정 변경 | 과정 담당자 변경이 기존 할 일의 담당자에게 반영되는 범위와 완료 기록 보존 정책은 미확정입니다. |
-| 공휴일·집계 | 공휴일 변경의 기존 미완료 마감 반영, 주별 초과 건수의 스냅샷 시점 및 진행률 분모는 미확정입니다. |
+| 공휴일·집계 | 공휴일 변경 시 기존 미완료 마감은 자동 재계산으로 확정되었습니다(운영 측 질의응답 공유본 2026-11-05 기준 25번 문항). 주별 초과 건수의 스냅샷 시점 및 진행률 분모는 미확정입니다. |
 | 가져오기 | kind별 상세 CSV/JSON 스키마·참조 매핑은 미확정입니다. 정의되지 않은 형식을 추측하여 전송하지 않습니다. |
 | 제한값 | 문자열 길이, PDF 20MB, CSV 10MB·1만 행, 미리보기·멱등 결과 24시간은 잠정값입니다. |
 | 오류·토큰 | 접근 불가 리소스의 404 적용 범위, 요청 속도 제한 및 서비스 토큰 만료 정책은 환경별로 확인해야 합니다. |

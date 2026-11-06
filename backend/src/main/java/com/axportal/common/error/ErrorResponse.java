@@ -21,7 +21,8 @@ public record ErrorResponse(Detail error) {
                 code.getMessage(),
                 fields == null ? List.of() : fields,
                 requestId,
-                code == ErrorCode.INTERNAL_ERROR
+                // 잠시 뒤 다시 하면 풀릴 수 있는 오류만 재시도 가능으로 알린다(명세 1절 오류 표)
+                code == ErrorCode.INTERNAL_ERROR || code == ErrorCode.HOLIDAY_PROVIDER_UNAVAILABLE
         ));
     }
 }
