@@ -15,6 +15,11 @@ RUN npm run build
 # 비root 사용자로 실행하고 8080 포트를 쓰는 nginx 공식 변형 이미지다
 # slim은 curl이 없다. 쓰지 않는 패키지의 취약점으로 CI가 막히지 않게 하기 위해
 FROM nginxinc/nginx-unprivileged:1.30-alpine-slim
+# 베이스 이미지가 늦게 다시 빌드되는 동안 이미 나온 OS 보안 수정판을 반영한다(백엔드 #43과 같은 이유)
+# 베이스 이미지는 nginx 사용자로 끝나므로 설치할 때만 root로 바꿨다가 되돌린다
+USER root
+RUN apk upgrade --no-cache
+USER 101
 ARG BASE_PATH=""
 # 시작할 때 이미지 내장 envsubst가 templates의 BASE_PATH를 채워 conf.d에 설정을 만든다
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
