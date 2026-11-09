@@ -1,0 +1,25 @@
+# 컨테이너가 시작할 때 envsubst가 BASE_PATH만 채운다. 값이 비어 있으면 루트 경로로 동작한다
+server {
+    listen 8080;
+    root /srv/portal;
+
+    # 프록시 뒤에서 리다이렉트 주소에 내부 포트 8080이 드러나지 않게 한다
+    absolute_redirect off;
+
+    # backend를 다시 만들면 IP가 바뀐다. 변수로 두어 요청 때 Docker DNS에서 다시 찾는다
+    resolver 127.0.0.11 valid=10s;
+    set $backend http://backend:8080;
+
+    location ${BASE_PATH}/api/ {
+        # 문서 업로드 제한 20MB에 맞춘다. nginx 기본값 1MB면 업로드가 413으로 막힌다
+        client_max_body_size 20m;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass $backend;
+    }
+
+    location ${BASE_PATH}/ {
+        # 화면 경로를 새로고침해도 React 앱이 열리도록 없는 파일은 index.html로 보낸다
+        try_files $uri ${BASE_PATH}/index.html;
+    }
+}

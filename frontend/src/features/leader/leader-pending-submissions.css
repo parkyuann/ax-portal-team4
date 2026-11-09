@@ -1,0 +1,8 @@
+.leader-pending-submissions { margin-top: 20px; }
+.leader-pending-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.leader-pending-list li { display: grid; gap: 8px; border-top: 1px solid var(--ds-border); padding: 12px 0; }
+.leader-pending-list time { margin-inline-start: 8px; color: var(--ds-secondary); font-size: var(--ds-type-caption-size); }
+.leader-pending-list .ant-btn-link { padding-inline: 0; }
+.leader-pending-list p { margin: 0; }
+.leader-pending-memo { padding: 10px; border-radius: 6px; background: var(--ds-subtle); white-space: pre-wrap; overflow-wrap: anywhere; }
+.leader-pending-result { margin-inline-start: 8px; font-size: var(--ds-type-caption-size); }

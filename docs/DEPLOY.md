@@ -1,0 +1,234 @@
+# 배포 가이드
+
+운영 장비에 포털을 설치하고, 재시작·버전 올리기·보안 수정 반영·복구를 하는 방법입니다.
+
+- **읽는 사람**: 1~6절과 8절은 운영 장비를 맡는 운영 담당자, 7절은 코드를 고치는 개발자용입니다. 운영 담당자는 7절을 건너뛰어도 됩니다.
+- **작성 기준**: `dev` `6cfabd5`(2026-11-06). 실제로 동작하는 구성(`db`, `backend`, `frontend`)만 적고, 아직 없는 기능은 [9절](#9-아직-없는-것)에 모았습니다.
+
+| 역할 | 하는 일 |
+| --- | --- |
+| 운영 담당 | 설치, 재시작, 버전 올리기, 백업·복구, 백업 파일을 장비 밖 저장소로 복사 |
+| 특일정보 키 담당 | 공공데이터포털 키 발급·교체(2.3절). 운영 담당이 겸해도 됩니다 |
+| 개발 담당 | 코드 수정, CI·보안 점검 실패 대응. 인수 전에는 4조 클라우드 담당, 인수 후에는 운영 측 개발팀 |
+
+## 1. 전제
+
+| 항목 | 내용 |
+| --- | --- |
+| 운영 장비 | 사내 Mac 1대(Apple Silicon, 메모리 16GB) + Colima(Mac에서 Docker 컨테이너를 돌리는 무료 프로그램) |
+| 다른 장비 | Linux에서도 같은 명령으로 실행됩니다. linux/arm64는 CI(운영 측 공용 ARM64 러너)가 push마다 이미지를 빌드해 확인합니다. linux/amd64는 베이스 이미지가 지원하고 로컬(Windows x86_64) 빌드로 확인했지만 CI에서는 검증하지 않습니다. |
+| 메모리 | Colima VM 약 8GB, 컨테이너 상한 합계 6GB 이내. 현재 `db` 1g, `backend` 1g, `frontend` 128m (`.env`에서 조정) |
+| 데이터 위치 | DB는 `./data/postgres`, 업로드 파일은 `./data/uploads`. bind mount(컨테이너 밖 장비의 일반 폴더를 연결하는 방식)라 컨테이너를 지워도 남습니다. |
+| 외부 접속 | 운영 구성은 장비 포트를 하나도 열지 않습니다. 사내 도메인·HTTPS 접속은 접속 프록시로 붙입니다(아직 없음, #50). |
+
+운영 장비에서는 항상 `-f compose.yaml`을 붙여 실행합니다. 붙이지 않으면 로컬 개발용 `compose.override.yaml`이 합쳐져 포트가 열립니다.
+
+## 2. 처음 설치
+
+### 2.1 Colima (Mac)
+
+```bash
+brew install colima docker docker-compose
+# VM 자원은 운영 장비 기준. 옵션 이름은 Colima 버전에 따라 다를 수 있어 공식 문서 확인 필요
+colima start --cpu 4 --memory 8 --disk 60 --vm-type vz
+docker info --format '{{.Architecture}}'   # aarch64 이면 Apple Silicon 네이티브로 실행 중
+```
+
+`docker compose` 명령이 없다고 나오면 Homebrew의 `docker-compose` 설치 안내(플러그인 경로 설정)를 따릅니다.
+
+### 2.2 저장소와 환경 변수
+
+```bash
+git clone <팀 저장소 주소> ax-portal && cd ax-portal
+cp .env.example .env
+```
+
+`.env`에서 반드시 채울 값:
+
+| 이름 | 설명 |
+| --- | --- |
+| `POSTGRES_PASSWORD` | DB 비밀번호. 비어 있으면 기동을 거부합니다. |
+| `AUTH_MODE` | 로그인 방식. **지금은 `demo`만 동작합니다**(아래 주의). |
+| `HOLIDAY_API_KEY` | 특일정보 API 키(2.3절). 없어도 기동은 되지만 공휴일이 자동으로 들어오지 않습니다. |
+
+> **주의: 로그인 방식(`AUTH_MODE`)**
+> - 인수 시점에 구현된 로그인은 이메일·이름 확인 방식(`demo`)뿐입니다. 다른 값을 넣으면 로그인이 되지 않습니다. 회사 Google 계정 로그인은 운영 측이 붙이기로 했습니다.
+> - `demo`는 계정 소유를 증명하지 않습니다. 등록된 이메일과 이름을 아는 사람은 누구나 그 사람으로 로그인할 수 있습니다.
+> - 그래서 `demo`로 운영하는 동안에는 접속 프록시에서 사내 사용자만 들어오도록 접근을 제한하고(#50), 사내망 밖에 그대로 공개하지 않습니다. Google 로그인을 붙이면 그 방식으로 바꿉니다.
+
+전체 목록과 기본값은 [README 환경변수 표](../README.md#환경변수)에 있습니다. `.env`는 저장소에 올리지 않습니다.
+
+Linux에서는 첫 실행 전에 업로드 폴더 소유자를 맞춥니다. 백엔드는 UID 10001로 실행됩니다.
+
+```bash
+mkdir -p data/uploads && sudo chown 10001:10001 data/uploads
+```
+
+### 2.3 특일정보 API 키 (운영 측이 직접 발급)
+
+공휴일은 공공데이터포털의 한국천문연구원 특일 정보 API에서 받습니다. 키는 개인 계정에 묶이므로 **운영 장비용 키는 운영 측 키 담당이 직접 발급**합니다. 팀원 개인 키를 운영에 쓰지 않습니다.
+
+1. 공공데이터포털(data.go.kr)에 로그인해 "한국천문연구원_특일 정보"를 활용 신청합니다. 메뉴 이름은 바뀔 수 있습니다.
+2. 승인되면 마이페이지의 **일반 인증키(Encoding)**를 `.env`의 `HOLIDAY_API_KEY`에 넣습니다.
+3. 백엔드를 다시 만듭니다: `docker compose -f compose.yaml up -d backend`
+
+동작 방식:
+
+- 백엔드가 뜰 때와 매일 04:00(KST)에 올해부터 2년 뒤까지의 공휴일을 받아 없는 것만 추가합니다. 놓친 실행은 다음 기동 때 메워집니다.
+- 외부 호출이 실패해도 기존 공휴일은 지우지 않습니다. 관리자는 화면(OPS04)에서 수동 갱신할 수 있고, 키가 없으면 503으로 알려 줍니다.
+- 키 담당이 바뀌면 새 담당이 키를 발급받아 `.env`를 바꾸고 위 3번을 다시 실행합니다.
+- 키를 채팅·문서·이슈에 붙여 넣지 않습니다.
+
+### 2.4 실행과 확인
+
+```bash
+docker compose -f compose.yaml up -d --build
+docker compose -f compose.yaml ps        # db, backend, frontend 모두 (healthy) 인지 확인
+docker compose -f compose.yaml logs backend --tail 50
+```
+
+- 빈 DB면 백엔드가 뜨면서 Flyway(DB 구조를 버전별로 바꾸는 도구)가 스키마를 최신 상태로 만듭니다. 별도 마이그레이션 명령은 없습니다.
+- `backend`는 DB 연결까지 포함한 상태 확인(`/actuator/health`)이 성공해야 healthy가 됩니다. 첫 기동은 1분 정도 걸립니다.
+- `BASE_PATH`(앱이 붙는 경로, 예: `/portal`)는 프론트 번들에 고정되므로 값을 바꾸면 `--build`로 다시 빌드합니다.
+
+## 3. 재시작 후 자동 복구
+
+- 모든 서비스에 `restart: unless-stopped`가 있어 Docker(Colima)가 다시 뜨면 컨테이너도 다시 뜹니다. `docker compose stop`으로 직접 멈춘 서비스는 다시 뜨지 않습니다.
+- 장비 재부팅 후 Colima가 자동으로 뜨게 합니다: `brew services start colima`
+- 확인 상태: **운영 Mac에서 재부팅 시험은 아직 하지 않았습니다**(#49). 리허설 후 결과를 여기에 적습니다.
+
+## 4. 버전 올리기와 되돌리기 (데이터 보존)
+
+### 4.1 버전 올리기
+
+```bash
+# 1) 백업 (임시 명령. 백업·복구 스크립트는 #51에서 추가 예정)
+mkdir -p backups
+docker compose -f compose.yaml exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
+  > "backups/portal-$(date +%Y%m%d-%H%M).dump"
+tar czf "backups/uploads-$(date +%Y%m%d-%H%M).tgz" data/uploads
+
+# 2) 지금 버전을 적어 둔다 (되돌릴 때 필요)
+git rev-parse --short HEAD
+
+# 3) 새 버전 받기
+git pull
+
+# 4) 다시 빌드하고 교체. --pull은 베이스 이미지의 최신 보안 수정판까지 받는다
+docker compose -f compose.yaml build --pull
+docker compose -f compose.yaml up -d
+docker compose -f compose.yaml ps
+```
+
+- 스키마 변경은 백엔드가 뜰 때 Flyway가 자동으로 적용합니다. 이미 적용된 변경은 다시 돌지 않습니다.
+- 백업 파일은 운영 담당이 장비 밖 저장소로 복사합니다. 저장소 위치는 운영 측이 정합니다(미정, #51).
+
+### 4.2 되돌리기 (최소 복구 명령)
+
+새 버전이 뜨지 않거나 데이터가 잘못됐을 때, 4.1에서 만든 백업으로 되돌립니다. 백업 이후에 들어온 데이터는 사라집니다.
+
+```bash
+# 1) 이전 버전 코드로 돌아간다 (4.1의 2번에서 적어 둔 값)
+git checkout <이전 버전>
+docker compose -f compose.yaml build
+
+# 2) DB를 쓰는 서비스를 멈춘다 (db는 켜 둔다)
+docker compose -f compose.yaml stop backend frontend
+
+# 3) DB 복구. 백업 시점 상태로 테이블을 지우고 다시 만든다
+docker compose -f compose.yaml exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backups/portal-<날짜>.dump
+
+# 4) 업로드 파일 복구. 백업에 있던 파일을 덮어쓴다(백업 뒤에 새로 올린 파일은 남는다)
+tar xzf backups/uploads-<날짜>.tgz
+
+# 5) 다시 띄우고 확인
+docker compose -f compose.yaml up -d
+docker compose -f compose.yaml ps
+```
+
+1번 뒤에는 저장소가 특정 버전에 고정된 상태라 `git pull`이 되지 않습니다. 문제를 고친 새 버전으로 다시 올릴 때는 먼저 `git switch <원래 브랜치>`로 돌아갑니다.
+
+확인 상태: 로컬(Windows, Docker Desktop)에서 시드를 넣은 DB를 백업하고 사용자 데이터를 지운 뒤 위 3~5번으로 복구해, 사용자 수(21건)와 업로드 파일 내용이 백업 시점과 같고 세 서비스가 healthy로 돌아오는 것을 확인했습니다. 빈 장비 복구 리허설과 걸린 시간 기록은 #51에서 합니다.
+
+## 5. 보안 수정 반영
+
+OS 패키지와 베이스 이미지의 보안 수정은 **이미지를 다시 빌드해서** 반영합니다.
+
+- 백엔드(#44)와 프론트(#59) 실행 이미지는 빌드할 때 OS 보안 수정판을 받습니다. 같은 코드라도 빌드 날짜에 따라 패키지 버전이 달라질 수 있습니다.
+- Docker는 바뀌지 않은 빌드 단계를 캐시에서 다시 씁니다. 베이스 이미지가 그대로면 보안 수정판을 받는 단계도 캐시를 써서 `--pull`만으로는 새 수정판이 들어가지 않으므로, 보안 수정을 반영할 때는 `--no-cache`를 붙입니다.
+- 운영 담당은 아래 명령을 주기적으로(예: 월 1회, 또는 개발 담당이 요청할 때) 실행합니다. 캐시 없이 빌드하므로 평소보다 몇 분 더 걸립니다.
+
+```bash
+docker compose -f compose.yaml build --pull --no-cache
+docker compose -f compose.yaml up -d
+```
+- CI에서 다른 잡은 통과했는데 `image` 잡의 Trivy(이미지 취약점 검사 도구) 단계만 실패하면, 코드가 아니라 새로 공개된 취약점일 가능성이 큽니다. 개발 담당에게 알립니다.
+
+## 6. 예시 데이터 (시연·개발용)
+
+> **운영 장비에서는 실행하지 않습니다.** 예시 계정과 조직이 실제 데이터와 섞이고, 예시 데이터만 지우는 명령은 아직 없습니다(#53).
+
+시연·개발 환경에서만, 백엔드가 한 번 떠서 스키마가 만들어진 뒤에 넣습니다.
+
+```bash
+docker compose -f compose.yaml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < seed/dev-seed.sql
+```
+
+- 시드는 빈 DB 기준입니다. 이미 들어간 상태에서 다시 넣으면 실패하고 아무것도 바뀌지 않습니다(한 트랜잭션).
+
+## 7. (개발자용) 테스트 실행
+
+운영 담당은 건너뛰어도 됩니다. 전체 백엔드 테스트는 PostgreSQL(pgvector)이 필요합니다.
+
+```bash
+docker compose up -d db                  # 로컬 override로 127.0.0.1:5432가 열린다
+set -a; . ./.env; set +a                 # POSTGRES_PASSWORD 등을 셸에 내보낸다
+cd backend && ./gradlew test
+```
+
+로컬에 JDK 21이 없으면 컨테이너로 돌립니다. 테스트 전용 DB를 따로 띄우므로 로컬 DB를 건드리지 않습니다.
+
+```bash
+# 테스트 DB (비밀번호 없이 접속. 끝나면 지운다)
+docker run -d --name portal-testdb -e POSTGRES_DB=portal -e POSTGRES_USER=portal \
+  -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg17
+# 같은 네트워크에서 JDK 21로 테스트. Gradle 캐시는 볼륨에 남겨 다음 실행을 빠르게 한다
+docker run --rm --network container:portal-testdb -e TZ=Asia/Seoul \
+  -v "$PWD/backend:/src" -v portal-gradle-cache:/root/.gradle -w /src \
+  eclipse-temurin:21-jdk sh gradlew test --no-daemon
+docker rm -f portal-testdb
+```
+
+Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCONV=1`을 붙이고, `$PWD` 대신 `$(pwd -W)`를 씁니다.
+
+프론트: `cd frontend && npm test && npm run build` (CI와 같은 명령)
+
+## 8. 문제 해결
+
+| 증상 | 원인 | 해결 |
+| --- | --- | --- |
+| `POSTGRES_PASSWORD를 .env에 설정하세요` | 필수값 없음 | `.env`에 값을 채웁니다. |
+| `backend`가 계속 starting | DB 연결 실패 또는 마이그레이션 오류 | `docker compose -f compose.yaml logs backend`에서 Flyway·연결 오류를 확인합니다. |
+| 로그인 화면이 동작하지 않음 | `AUTH_MODE`가 `demo`가 아님 | 2.2절 주의를 확인합니다. |
+| Linux에서 업로드 실패(권한) | 업로드 폴더 소유자가 UID 10001이 아님 | 2.2절의 `chown` 명령을 실행합니다. |
+| 경로를 바꿨는데 화면이 안 바뀜 | `BASE_PATH`는 빌드 시 고정 | `up -d --build`로 다시 빌드합니다. |
+| Windows에서 포트를 열 수 없음 | Windows가 예약한 포트 범위 | `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인하고 `.env`의 `*_PORT`를 범위 밖 값으로 바꿉니다. |
+| 같은 장비에서 두 벌을 띄우면 서로 엉킴 | 네트워크 이름이 `ax-portal`로 고정(운영 측 서비스를 붙이기 위함)이라 두 벌이 같은 네트워크와 서비스 이름(`db` 등)을 함께 씀 | 한 장비에는 한 벌만 띄웁니다. |
+| 공휴일이 안 들어옴 | 키 없음 또는 외부 API 실패 | 백엔드 로그의 `공휴일 갱신` 줄을 확인하고, 관리자 화면에서 수동 갱신합니다. |
+
+## 9. 아직 없는 것
+
+명세의 운영·인수 조건 중 아직 구현하지 않은 항목입니다. 구현되면 해당 절을 채웁니다.
+
+| 항목 | 명세 요구 | 상태 |
+| --- | --- | --- |
+| HTTPS 접속 프록시 | 사내 도메인 + HTTPS, 장비 포트 미개방 (`compose.proxy.yaml`) | 미구현 (#50) |
+| 백업·복구 스크립트 | 일일 백업을 장비 밖으로 복사, 복구 절차 | 미구현 (#51). 4절의 임시 명령만 있음 |
+| 복구 리허설·장비 이전 절차서 | 빈 장비 복구 1회와 걸린 시간 기록 | 미실시 (#51) |
+| 운영 Mac 실측 | 운영 장비에서 설치·재부팅 확인 | 미실시 (#49). 현재 확인은 Windows(x86_64) 로컬과 CI(arm64 빌드) |
+| 운영 관찰 | 로그 14일 보관, 디스크 사용량 경고 | 미구현 (#52) |
+| 예시 데이터 지우기 | 한 명령으로 예시 데이터만 삭제 | 미구현 (#53) |
+| 운영 로그인 | 회사 Google 계정 로그인 | 운영 측이 붙이기로 함. 그전까지 `demo`(2.2절 주의) |
+| NLP(물어보기) 컨테이너 | 운영 장비 안에서 임베딩 모델 실행, 2GB 이하 | 미구현. NLP가 HTTP 서비스로 정해진 뒤 진행 |

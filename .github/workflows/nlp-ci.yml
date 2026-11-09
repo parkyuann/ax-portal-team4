@@ -1,0 +1,32 @@
+name: NLP CI
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - "nlp/**"
+      - ".github/workflows/nlp-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nlp-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: [self-hosted, linux, itlab]
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: nlp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      # 합성 자료와 표준 라이브러리만 사용하며 모델/PDF/실험 데이터는 받지 않는다.
+      - run: python --version
+      - run: python -m unittest discover -s tests -v

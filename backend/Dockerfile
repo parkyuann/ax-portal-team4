@@ -13,11 +13,17 @@ COPY src src
 # 테스트는 CI에서 DB와 함께 따로 돌린다. 이미지 빌드에서는 실행 jar만 만든다
 RUN ./gradlew bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre-noble
+# 단계 이름 runtime은 CI가 이 단계만 캐시 없이 빌드할 때 쓴다(#60)
+FROM eclipse-temurin:21-jre-noble AS runtime
 WORKDIR /app
 
+# 베이스 이미지가 늦게 다시 빌드되는 동안 이미 나온 OS 보안 수정판을 반영한다(#43). JRE는 apt 밖에 있어 바뀌지 않는다
+# 패키지 목록은 지워 이미지 크기를 늘리지 않는다
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 # root가 아닌 전용 사용자로 실행한다 (컨테이너 탈출 시 피해 축소)
-RUN groupadd --system app && useradd --system --gid app app
+# UID를 고정해 장비의 업로드 폴더 소유자를 항상 같은 값으로 맞출 수 있게 한다
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --shell /usr/sbin/nologin app
 COPY --from=build --chown=app:app /workspace/build/libs/*.jar app.jar
 USER app
 

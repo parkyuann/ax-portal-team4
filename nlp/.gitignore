@@ -1,0 +1,11 @@
+.venv/
+.venv-cuda/
+.model_cache/
+__pycache__/
+*.py[cod]
+tests/.tmp/
+# 실험 원본·질문 데이터·생성 색인/결과는 NLP 담당자 로컬에서 보관한다.
+Dummy_Pack/
+dev_sets/
+artifacts/
+evidence/

@@ -1,0 +1,12 @@
+.assignee-home-lower { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 3fr); gap: 20px; align-items: start; margin-top: 20px; }
+.assignee-home-lower .course-tasks { margin-top: 0; }
+.assignee-home-lower .assignee-submissions { background: var(--ds-overlay); border-radius: var(--ds-radius-control); box-shadow: none; }
+.assignee-submissions .ant-card-body { padding: 20px; }
+.assignee-submissions section { display: grid; gap: 16px; }
+.assignee-submissions h2, .assignee-submissions p { margin: 0; }
+.assignee-submissions h2 { font-size: var(--ds-type-title-size); }
+.submission-total { display: flex; justify-content: space-between; }
+.submission-counts, .submission-highlight > span:last-child { font-size: var(--ds-type-caption-size); }
+.submission-highlight { display: grid; justify-items: start; gap: 6px; padding: 12px; border-radius: 6px; background: var(--ds-subtle); }
+.assignee-submissions .ant-btn-link { justify-self: start; padding-inline: 0; }
+@media (max-width: 1050px) { .assignee-home-lower { grid-template-columns: minmax(0, 1fr); } }

@@ -1,6 +1,10 @@
 # IT Lab AX 포털 API 명세서
 
-버전 **0.3.0** · 수정일 **2026-10-30** · 상태 **계약 초안**
+버전 **0.7.0** · 수정일 **2026-11-02** · 상태 **계약 초안**
+
+0.7.0 변경: 별도 회원가입 화면과 AUTH12·AUTH13 계약을 폐기했습니다. 이메일·이름으로 DB 사전등록 정보를 조회하고 최초 로그인에서 가입 승인 요청을 자동 생성합니다. 기존 ACTIVE 계정은 승인 완료 상태, PENDING은 승인 대기, REJECTED는 거절·재신청 화면으로 이동합니다. 소속·역할·상태를 FE에서 지정하지 않습니다. 본래 운영 인증은 Google 로그인이며 데모는 이메일·이름을 사용합니다. 백엔드 구현은 별도 작업입니다.
+
+0.4.0 변경: W01·W02용 가입 신청 조회·조직 선택·거절·재신청 계약을 추가했습니다. 사용자 요청에 따른 설계 확장이며 공식 명세 F01·F02의 로그인·승인 대기를 보완합니다. 서버는 아직 구현되지 않았고, 프론트엔드 호출 계약을 정의한 상태입니다. REJECTED는 INACTIVE(이용 중지)와 별개입니다.
 
 웹 포털의 인증, 사용자, 과정, 할 일, 문서, 물어보기 및 외부 연동 API를 정의합니다. 요청·응답 형식과 권한, 오류 처리 및 업무 규칙을 설명합니다.
 
@@ -44,11 +48,12 @@
 
 ### 1.2 인증·권한·CSRF
 
-브라우저는 HttpOnly·Secure·SameSite=Lax 세션 쿠키를 사용하는 제안입니다. FE에 세션 비밀 토큰을 반환하거나 localStorage에 보관하지 않습니다. /auth/config는 세션에 연결된 CSRF 토큰을 반환하고 FE는 상태 변경에 X-CSRF-Token을 보냅니다. 시험 로그인도 CSRF 검사, OAuth callback은 state/nonce 검증을 사용합니다. 동일 출처 프록시를 기본으로 하고 교차 출처라면 허용 origin과 credentials를 명시합니다.
+브라우저는 HttpOnly·Secure·SameSite=Lax 세션 쿠키를 사용하는 제안입니다. FE에 세션 비밀 토큰을 반환하거나 localStorage에 보관하지 않습니다. /auth/config는 세션에 연결된 CSRF 토큰을 반환하고 FE는 로그인·회원가입을 포함한 상태 변경에 X-CSRF-Token을 보냅니다. 로그인·회원가입 성공 시 세션 ID를 교체합니다. 동일 출처 프록시를 기본으로 하고 교차 출처라면 허용 origin과 credentials를 명시합니다.
 
 | 주체 | 조회 | 쓰기 |
 | --- | --- | --- |
 | PENDING | /me, /auth/config·logout | 업무 API403 APPROVAL_REQUIRED |
+| PENDING/REJECTED 가입 신청 | /me/application, /me/application/org-units(거절 상태만) | REJECTED 본인의 /me/application/reapply만 허용. 업무 API는403 APPROVAL_REQUIRED |
 | 담당자 ASSIGNEE | 배정 과정, 담당 영역(허용 정책상 전체 영역 열람 가능) | 자기 담당 할 일 완료/취소만 |
 | 리더 LEADER / ORG_UNIT | 해당 조직 과정·할 일 | 해당 조직 완료 건 확인, 해당 조직 담당자 승인 |
 | 리더 LEADER / AREA | 모든 조직 중 지정 영역의 할 일 | 지정 영역 확인, 해당 영역 담당자 승인 |
@@ -85,12 +90,12 @@
 | 401 | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE | 세션 재로그인 또는 서비스 토큰 교체 |
 | 403 | FORBIDDEN, APPROVAL_REQUIRED, USER_INACTIVE, CSRF_INVALID | 권한/승인 안내; 재시도 반복 금지 |
 | 404 | NOT_FOUND | 삭제/접근 불가 안내 |
-| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, INVALID_TASK_STATE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT | 최신값 재조회 후 재확인 |
+| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, INVALID_TASK_STATE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT, HOLIDAY_ALREADY_EXISTS, HOLIDAY_NOT_MANUAL | 최신값 재조회 후 재확인 |
 | 413 | FILE_TOO_LARGE | 파일 제한 안내 |
 | 415 | UNSUPPORTED_MEDIA_TYPE | CSV/PDF/JSON 형식 안내 |
 | 422 | VALIDATION_ERROR, PERSONAL_DATA_DETECTED, IMPORT_HAS_ERRORS | 필드/행/민감정보 안내 |
 | 429 | RATE_LIMITED | Retry-After 이후 재시도 |
-| 502/503 | HOLIDAY_PROVIDER_UNAVAILABLE, INDEX_UPDATE_FAILED, SERVICE_UNAVAILABLE | retryable 및 서버 상태에 따라 재시도 |
+| 502/503 | HOLIDAY_PROVIDER_UNAVAILABLE, HOLIDAY_PROVIDER_NOT_CONFIGURED, INDEX_UPDATE_FAILED, SERVICE_UNAVAILABLE | retryable 및 서버 상태에 따라 재시도 |
 | 500 | INTERNAL_ERROR | requestId 안내, 내부 예외·스택 숨김 |
 
 각 endpoint에 별도 표시가 없어도 인증401/권한403/조회404/입력422/서버500이 적용됩니다. 존재 여부를 숨겨야 하는 리소스의 404 적용 범위는 17절을 따릅니다.
@@ -121,48 +126,30 @@
 | --- | --- |
 | 인증·권한 | 공개 |
 | 요청 | 없음 |
-| 성공 응답 | 200 {mode:TEST\|GOOGLE, csrfToken:string} |
+| 성공 응답 | 200 {mode:DEMO, csrfToken:string} |
 
-비밀값 반환 금지. 시험 로그인 UI는 mode=TEST일 때만 노출.
+비밀값 반환 금지. 로그인 폼 표시는 이 API의 성공을 전제하지 않습니다. 실제 로그인·회원가입 전 CSRF 값을 조회합니다.
 
-### POST /api/auth/test-login
+### POST /api/auth/login
 
-- **API ID:** AUTH02
+- **API ID:** AUTH11
 - **방식:** HTTP API
 
 | 항목 | 계약 |
 | --- | --- |
 | 인증·권한 | 공개+CSRF |
-| 요청 | {email:string, password:string} |
+| 요청 | {email:string, name:string} |
 | 성공 응답 | 200 UserContext + 세션 쿠키 |
 
-AUTH_MODE=test에서만 활성. 비밀번호는 환경변수 대조. 미등록 이메일은 PENDING 생성; 비활성 403 USER_INACTIVE; 실패 401 INVALID_CREDENTIALS. Google 모드에서 404.
+데모 전용이며 AUTH_MODE=demo에서만 활성화합니다. 입력 이메일(최대254자)·이름(공백 제거 후1~200자)을 서버의 사전등록 사용자/인사 DB와 대조합니다. 일치 정보가 없으면401 EMPLOYEE_NOT_FOUND로 거부하며 입력만으로 임의 계정을 만들지 않습니다.
 
-### GET /api/auth/google/start
+- 최초 진입: 일치한 DB 정보의 이름·이메일·조직·신청 역할을 복사하여 포털 계정(PENDING, roles=[])과 최초 가입 신청·감사 로그를 한 트랜잭션으로 생성하고 UserContext를 반환합니다. UI는 GET /me/application으로 자동 채워진 정보를 표시합니다.
+- 기존 ACTIVE+역할 보유: 동일 계정 세션을 발급하며 FE는 가입 상태 화면에서 승인 완료를 표시합니다. 업무 홈은 별도 미구현입니다.
+- 기존 PENDING: 기존 신청을 반환하며 중복 생성하지 않습니다. 새 신청·신청 시각 변경·중복 알림이 없어야 합니다.
+- 기존 REJECTED: 거절 상태와 사유를 보존합니다. 로그인으로 재신청하지 않으며 AUTH10을 통한 명시적 재신청만 허용합니다.
+- INACTIVE는403 USER_INACTIVE. ACTIVE이나 역할 미지정이면 업무 진입 없이 역할 배정 대기를 표시합니다.
 
-- **API ID:** AUTH03
-- **방식:** HTTP API
-
-| 항목 | 계약 |
-| --- | --- |
-| 인증·권한 | 공개 |
-| 요청 | query returnTo?:string(허용 내부 경로) |
-| 성공 응답 | 302 Google 인증 화면 |
-
-state·nonce·PKCE 검증, open redirect 방지. TEST 모드 미노출.
-
-### GET /api/auth/google/callback
-
-- **API ID:** AUTH04
-- **방식:** HTTP API
-
-| 항목 | 계약 |
-| --- | --- |
-| 인증·권한 | OAuth state |
-| 요청 | query code:string, state:string |
-| 성공 응답 | 302 내부 화면 + 세션 쿠키 |
-
-서버에서 Google 토큰·검증된 이메일·허용 도메인 검사. 실패는 내부 오류 화면으로 이동, 토큰 URL 노출 금지. GOOGLE 모드에서만 사용합니다.
+동시 최초 로그인은 서버의 이메일 유일 제약·트랜잭션으로 계정과 신청을 한 번만 생성하고 동일한 최신 계정 상태를 반환해야 합니다. 과도한 요청429 RATE_LIMITED. FE가 조직·역할·승인 상태·비밀번호를 보내면422. 이름·이메일은 소유 증명이 아니므로 운영 인증으로 사용하지 않습니다. AUTH12(직접 가입)·AUTH13(공개 조직 목록)은 폐기·ID 예약이며 FE에서 호출하지 않습니다.
 
 ### POST /api/auth/logout
 
@@ -257,6 +244,73 @@ PENDING은 본인 상태 조회만 가능. 활성 역할은 roleAssignmentId로 
 
 복수 역할/리더 범위 설정. 역할 임의 상승 차단 및 변경 로그. 리더는 이 API 사용 불가.
 
+
+### GET /api/me/application
+
+- **API ID:** AUTH08
+- **방식:** HTTP API
+- **관련 요구:** F01·F02, W02 가입 대기·거절. 거절·재신청은 팀 설계 확장.
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 로그인 세션. PENDING/REJECTED 본인만 조회. userId를 받지 않음 |
+| 요청 | 없음 |
+| 성공 응답 | 200 SignupApplication |
+
+최신 가입 신청 한 건만 반환. 신청 없음404 APPLICATION_NOT_FOUND. 상태가 바뀌었다면 클라이언트는 /me를 다시 조회하여 표시를 갱신합니다. 처리 사유는 해당 신청자·허용된 승인자만 조회합니다. 인증401, 접근 범위403. 캐시 금지.
+
+### GET /api/me/application/org-units
+
+- **API ID:** AUTH09
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | REJECTED 본인 세션 |
+| 요청 | 없음 |
+| 성공 응답 | 200 {items:[{id:ID, name:string}]} |
+
+재신청 가능한 활성 조직의 식별자·이름만 반환합니다. 업무 데이터·구성원 목록은 반환하지 않습니다. 목록에 있다는 사실이 역할이나 업무 접근 권한을 부여하지 않습니다. 서버 정책으로 선택 가능한 범위를 제한하며 POST에서도 재검사합니다. 상태 불일치409 INVALID_APPLICATION_STATE.
+
+### POST /api/users/{userId}/reject
+
+- **API ID:** USR05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 또는 해당 조직/영역의 승인 권한 리더 + CSRF |
+| 요청 | {reason:string, version:int} |
+| 성공 응답 | 200 SignupApplication |
+
+PENDING만 REJECTED로 전이. 리더는 기존 승인과 동일하게 자기 범위의 담당자 신청만 거절할 수 있습니다. 범위 밖403, 빈 사유/2000자 초과422 VALIDATION_ERROR, 상태·버전 충돌409 VERSION_CONFLICT 또는 INVALID_APPLICATION_STATE. 요청 전체가 성공할 때만 상태·처리자·처리 시각·거절 사유·버전 증가·감사 로그를 한 트랜잭션으로 저장합니다. 역할·권한을 부여하지 않습니다. 원문 신청과 기존 처리 이력은 보존합니다. 이 API의 관리 화면은 이번 W01·W02 구현 범위가 아닙니다.
+
+### POST /api/me/application/reapply
+
+- **API ID:** AUTH10
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | REJECTED 본인 세션 + CSRF |
+| 요청 | {orgUnitId:ID, version:int} |
+| 성공 응답 | 200 SignupApplication (status=PENDING) |
+
+본인 최신 신청을 기준으로 REJECTED→PENDING 전이. userId·이메일·역할·승인 상태를 입력받지 않습니다. 요청 역할은 기존 신청의 ASSIGNEE를 유지하며 다른 역할 부여는 관리자가 담당합니다. 활성 조직·선택 범위를 서버에서 다시 검사하고, 잘못된 조직은422 VALIDATION_ERROR(field=orgUnitId). INACTIVE는 재신청 불가403 USER_INACTIVE. 버전 충돌409 VERSION_CONFLICT, 이미 재신청/승인된 상태409 INVALID_APPLICATION_STATE. 현재 신청 버전 비교와 상태 전이·새 신청 기록·감사 로그 저장은 원자적으로 처리해 중복 클릭/동시 요청에 한 번만 성공합니다. 기존 신청·거절 기록은 삭제하지 않고 새 신청 시각을 저장합니다. 응답 후에도 업무 화면은 접근 불가하며 /me로 상태를 다시 조회합니다. 서버는 응답 유실 후 중복 재요청을409로 반환하고 클라이언트는 상태 재조회로 복구합니다.
+
+### SignupApplication
+
+```text
+status:PENDING|REJECTED
+orgUnit:{id:ID,name:string}|null
+requestedRole:ASSIGNEE
+appliedAt:RFC3339
+reviewedAt:RFC3339|null
+rejectionReason:string|null
+version:int
+```
+
+PENDING은 reviewedAt/rejectionReason=null. REJECTED는 둘 다 필수. 적용 전 서버·DB·권한 검증 구현 및 테스트가 필요합니다. 프론트엔드는 이 값을 임의 생성하거나 INACTIVE를 거절로 해석하지 않습니다.
 
 ## 4. 사업·분류 Lists
 
@@ -510,10 +564,12 @@ START/END/CYCLE_END/ALWAYS 기준. 업무 이름/문구는 관리자가 입력.
 | 항목 | 계약 |
 | --- | --- |
 | 인증·권한 | 해당 담당자+CSRF |
-| 요청 | {version:int}; header Idempotency-Key:string |
+| 요청 | {memo:string, version:int}; header Idempotency-Key:string |
 | 성공 응답 | 200 Task |
 
 본인 담당 범위 내 취소 제안. 완료 취소 시 리더 확인 해제·취소 기록·새 일정 마감 재계산. 이미 미완료 409 INVALID_TASK_STATE.
+
+2026-11-04 사용자 결정: Figma W05의 취소 사유를 계약에 포함합니다. `memo`는 필수 취소 사유이며 입력값 기준 최대 1,000자, 앞뒤 공백 제거 후 빈 값은 거부합니다. 서버도 동일하게 검증하고 CANCEL 이벤트의 `CompletionLog.memo`에 저장해야 합니다. 이전 완료 메모·REVIEW 기록은 삭제하지 않습니다. 프론트엔드 목업에 반영했으며 백엔드 수용·구현 및 통합 검증은 미완료입니다. 이 작업별 제한은 공통 메모 길이 제안보다 우선합니다.
 
 ### POST /api/tasks/{taskId}/review
 
@@ -945,7 +1001,7 @@ API 및 수동 출처 표시.
 | 요청 | {date:date,name:string} |
 | 성공 응답 | 201 Holiday |
 
-회사 휴무일 수동 등록, 동일 날짜 출처 중복 처리. 기존 미완료 마감의 재계산 정책은 17절을 따릅니다.
+회사 휴무일 수동 등록. 그 날짜에 이미 쉬는 날(공휴일 또는 회사 휴무일)이 있으면 409 HOLIDAY_ALREADY_EXISTS이며, `fields[0].message`에 겹치는 휴일 이름을 담습니다. 이 검사는 관리자 입력에만 적용하고, 자동 갱신은 회사 휴무일이 있는 날의 공휴일도 저장합니다(외부 데이터를 버리지 않기 위해서이며 마감 계산은 합집합이라 결과가 같습니다). 연도 범위(2000~2100) 밖이거나 이름이 비면 422. 감사 로그 HOLIDAY_CREATE(대상 ID는 날짜). 쉬는 날이 바뀌면 미완료 할 일 마감을 다시 계산합니다(마감 계산 구현 후 연결, #36).
 
 ### DELETE /api/admin/holidays/{id}
 
@@ -958,7 +1014,7 @@ API 및 수동 출처 표시.
 | 요청 | path id:ID |
 | 성공 응답 | 204 |
 
-수동 회사 휴무일만 제거·감사 기록; API 공휴일 삭제 거부409.
+수동 회사 휴무일만 제거하고 감사 로그 HOLIDAY_DELETE(대상 ID는 날짜)를 남깁니다. API로 받은 공휴일은 409 HOLIDAY_NOT_MANUAL, 없는 id는 404.
 
 ### POST /api/admin/holidays/refresh
 
@@ -971,7 +1027,7 @@ API 및 수동 출처 표시.
 | 요청 | {year:int} |
 | 성공 응답 | 200 {added:int,updated:int,unchanged:int} |
 
-서버 공휴일 API 갱신, 외부 실패502 HOLIDAY_PROVIDER_UNAVAILABLE; 자동 주기는 서버 설정/스케줄러.
+서버 공휴일 API 갱신, 외부 실패는 502 HOLIDAY_PROVIDER_UNAVAILABLE(retryable=true), API 키 미설정은 외부를 호출하지 않고 503 HOLIDAY_PROVIDER_NOT_CONFIGURED(retryable=false)이며, 두 경우 모두 기존 데이터는 바꾸지 않습니다. 새 날짜만 추가하므로 updated는 현재 항상 0입니다. 감사 로그 HOLIDAY_REFRESH(대상 ID는 연도). 자동 주기는 서버 설정/스케줄러.
 
 ### GET /api/admin/audit-logs
 
@@ -1102,7 +1158,7 @@ Input은 id 제외. ADMIN은 GLOBAL/null; LEADER는 ORG_UNIT/AREA+scopeId; ASSIG
 id:ID
 name:string
 email:string
-status:PENDING|ACTIVE|INACTIVE
+status:PENDING|REJECTED|ACTIVE|INACTIVE
 orgUnitId:ID|null
 areaIds:ID[]
 roles:RoleAssignment[]
@@ -1458,11 +1514,11 @@ retryable:boolean
 
 | 항목 | 현재 계약과 확인 사항 |
 | --- | --- |
-| 인증 | TEST/GOOGLE 사용 여부는 /auth/config.mode로 확인합니다. 세션 만료 시간·교차 출처 허용·CSRF 갱신 정책은 환경별 설정을 따릅니다. |
+| 인증 | 현재 팀 계약은 DEMO입니다. 세션 만료 시간·교차 출처 허용·CSRF 갱신, 운영 Google 인증·이메일 소유 확인·가입 조직 공개 정책은 서버 구현 시 확정해야 합니다. DEMO는 서버에서 별도로 활성화하고 운영 인증과 구분합니다. Google Workspace 요구 제외는 운영 측 승인 미확인입니다. |
 | 단건 멱등성 | 완료·취소·확인 요청에 Idempotency-Key를 전송합니다. 단건 요청의 결과 보존·재시도 보장 적용 여부는 배포 API에서 확인해야 합니다. |
 | 일정 변경 | 완료 기록은 유지합니다. 과정 기간 축소·재확장 시 미완료 주기의 비활성·복원 방식은 미확정입니다. |
 | 배정 변경 | 과정 담당자 변경이 기존 할 일의 담당자에게 반영되는 범위와 완료 기록 보존 정책은 미확정입니다. |
-| 공휴일·집계 | 공휴일 변경의 기존 미완료 마감 반영, 주별 초과 건수의 스냅샷 시점 및 진행률 분모는 미확정입니다. |
+| 공휴일·집계 | 공휴일 변경 시 기존 미완료 마감은 자동 재계산으로 확정되었습니다(운영 측 질의응답 공유본 2026-11-05 기준 25번 문항). 주별 초과 건수의 스냅샷 시점 및 진행률 분모는 미확정입니다. |
 | 가져오기 | kind별 상세 CSV/JSON 스키마·참조 매핑은 미확정입니다. 정의되지 않은 형식을 추측하여 전송하지 않습니다. |
 | 제한값 | 문자열 길이, PDF 20MB, CSV 10MB·1만 행, 미리보기·멱등 결과 24시간은 잠정값입니다. |
 | 오류·토큰 | 접근 불가 리소스의 404 적용 범위, 요청 속도 제한 및 서비스 토큰 만료 정책은 환경별로 확인해야 합니다. |
