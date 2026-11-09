@@ -13,7 +13,8 @@ COPY src src
 # 테스트는 CI에서 DB와 함께 따로 돌린다. 이미지 빌드에서는 실행 jar만 만든다
 RUN ./gradlew bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre-noble
+# 단계 이름 runtime은 CI가 이 단계만 캐시 없이 빌드할 때 쓴다(#60)
+FROM eclipse-temurin:21-jre-noble AS runtime
 WORKDIR /app
 
 # 베이스 이미지가 늦게 다시 빌드되는 동안 이미 나온 OS 보안 수정판을 반영한다(#43). JRE는 apt 밖에 있어 바뀌지 않는다

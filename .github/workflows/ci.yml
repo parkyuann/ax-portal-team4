@@ -103,7 +103,10 @@ jobs:
       IMAGE: ax-portal-${{ matrix.service }}:ci-${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t "$IMAGE" ${{ matrix.service }}
+      # 러너가 빌드 캐시를 유지하면 OS 보안 수정판을 받는 단계도 옛 결과를 다시 써서 새 취약점에 막힌다(#60)
+      # 그래서 매번 최신 베이스 이미지를 받고 실행 단계(runtime)만 캐시 없이 빌드한다
+      # 빌드 단계(gradle, npm)까지 캐시를 끄면 공용 러너 시간이 크게 늘어서 실행 단계로 좁힌다
+      - run: docker build --pull --no-cache-filter runtime -t "$IMAGE" ${{ matrix.service }}
       # trivy-action 내부 설치는 고정되지 않은 최신 설치 스크립트를 받아 써서 외부 변경에 깨진다(#26)
       # GitHub 릴리스에서 고정 버전을 직접 받고 체크섬으로 검증한다. 버전을 올릴 때는 두 값을 함께 바꾼다
       - name: Trivy 설치
