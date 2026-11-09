@@ -42,6 +42,7 @@ ax-portal-team4/
 ## 실행
 
 프론트엔드 로컬 실행은 [frontend/README.md](frontend/README.md)를 참고합니다.
+운영 장비 설치, 재시작, 버전 올리기, 공휴일 API 키 발급은 [배포 가이드](docs/DEPLOY.md)를 참고합니다.
 
 ### 전체 실행 (Docker Compose)
 
@@ -60,7 +61,7 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 - Linux에서는 첫 실행 전에 업로드 폴더 권한을 맞춥니다. 백엔드는 UID 10001로 실행됩니다: `mkdir -p data/uploads && sudo chown 10001:10001 data/uploads`
 
 - `BASE_PATH`는 `/portal`처럼 `/`로 시작하고 끝에 `/`를 붙이지 않습니다. 프론트 번들에 고정되므로 값을 바꾸면 `docker compose up -d --build`로 다시 빌드합니다.
-- `AUTH_MODE=demo`는 이메일과 이름만 확인하므로 계정 소유를 증명하지 않습니다. 운영에서는 끕니다.
+- `AUTH_MODE=demo`는 이메일과 이름만 확인하므로 계정 소유를 증명하지 않습니다. 지금 구현된 로그인은 `demo`뿐이라, 운영에서는 접속 프록시로 접근을 제한한 뒤 쓰고 Google 로그인이 붙으면 바꿉니다([배포 가이드 2.2절](docs/DEPLOY.md#22-저장소와-환경-변수)).
 
 현재 Compose에는 `db`, `backend`, `frontend`가 있습니다. NLP와 접속 프록시는 이후 추가합니다.
 
