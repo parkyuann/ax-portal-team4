@@ -1025,9 +1025,9 @@ API 및 수동 출처 표시.
 | --- | --- |
 | 인증·권한 | 관리자+CSRF |
 | 요청 | {year:int} |
-| 성공 응답 | 200 {added:int,updated:int,unchanged:int} |
+| 성공 응답 | 200 {added:int,updated:int,unchanged:int,removed:int,removalSkipped:boolean} |
 
-서버 공휴일 API 갱신, 외부 실패는 502 HOLIDAY_PROVIDER_UNAVAILABLE(retryable=true), API 키 미설정은 외부를 호출하지 않고 503 HOLIDAY_PROVIDER_NOT_CONFIGURED(retryable=false)이며, 두 경우 모두 기존 데이터는 바꾸지 않습니다. 새 날짜만 추가하므로 updated는 현재 항상 0입니다. 감사 로그 HOLIDAY_REFRESH(대상 ID는 연도). 자동 주기는 서버 설정/스케줄러.
+서버 공휴일 API 갱신, 외부 실패는 502 HOLIDAY_PROVIDER_UNAVAILABLE(retryable=true), API 키 미설정은 외부를 호출하지 않고 503 HOLIDAY_PROVIDER_NOT_CONFIGURED(retryable=false)이며, 두 경우 모두 기존 데이터는 바꾸지 않습니다. 그 해의 API 공휴일을 제공 측 응답과 맞춰, 응답에 새로 생긴 것은 추가하고 응답에서 빠진 것(취소·날짜 변경)은 지웁니다(removed, 감사 로그 HOLIDAY_API_REMOVE, 대상 ID는 날짜, 처리자는 비워 시스템이 지운 것으로 표시하고 수동 갱신을 누른 관리자는 HOLIDAY_REFRESH에 남음). 회사 휴무일(MANUAL)은 지우지 않습니다. 응답이 비었거나 기존 API 공휴일의 절반 미만이면 제공 측 장애로 보고 삭제는 건너뛰고 추가만 하며 removalSkipped=true로 알립니다(화면 안내용). 날짜나 이름이 바뀐 공휴일은 removed 1 + added 1로 세므로 updated는 항상 0입니다. 감사 로그 HOLIDAY_REFRESH(대상 ID는 연도). 자동 주기는 서버 설정/스케줄러.
 
 ### GET /api/admin/audit-logs
 

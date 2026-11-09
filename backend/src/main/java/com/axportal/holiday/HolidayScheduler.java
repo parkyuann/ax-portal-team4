@@ -53,7 +53,8 @@ public class HolidayScheduler {
         for (int year = thisYear; year <= thisYear + 2; year++) {
             try {
                 HolidayService.RefreshResult result = holidayService.refresh(year);
-                log.info("공휴일 갱신 year={} added={} unchanged={}", year, result.added(), result.unchanged());
+                log.info("공휴일 갱신 year={} added={} unchanged={} removed={}",
+                        year, result.added(), result.unchanged(), result.removed());
             } catch (RuntimeException e) {
                 // 한 해가 실패해도 다음 해는 시도한다. 키가 로그에 남지 않도록 예외 메시지만 쓴다
                 log.warn("공휴일 갱신 실패 year={}: {}", year, e.getMessage());

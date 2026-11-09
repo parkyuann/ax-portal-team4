@@ -11,50 +11,89 @@ import java.time.YearMonth;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class HolidayService {
+
+    private static final Logger log = LoggerFactory.getLogger(HolidayService.class);
 
     private final HolidayApiClient apiClient;
     private final HolidayRepository repository;
     private final UserRoleRepository userRoleRepository;
     private final AuditLogRepository auditLogRepository;
+    private final TransactionTemplate transaction;
 
     public HolidayService(HolidayApiClient apiClient, HolidayRepository repository,
-                          UserRoleRepository userRoleRepository, AuditLogRepository auditLogRepository) {
+                          UserRoleRepository userRoleRepository, AuditLogRepository auditLogRepository,
+                          PlatformTransactionManager transactionManager) {
         this.apiClient = apiClient;
         this.repository = repository;
         this.userRoleRepository = userRoleRepository;
         this.auditLogRepository = auditLogRepository;
-    }
-
-    /** OPS04 응답 모양. 같은 날짜의 이름 변경은 드물어 updated는 아직 세지 않는다. */
-    public record RefreshResult(int added, int updated, int unchanged) {
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /**
-     * 한 해의 공휴일을 외부 API에서 받아 없는 것만 추가한다.
+     * OPS04 응답 모양. 날짜나 이름이 바뀐 공휴일은 removed 1 + added 1로 센다.
+     * 그래서 updated는 항상 0이다(명세 응답 모양을 유지하려고 남겨 둔다).
+     * removalSkipped는 대량 삭제 방지가 작동해 삭제를 건너뛰었는지다. 관리자 화면이 "삭제하지 않았다"고 안내할 수 있게 한다.
+     */
+    public record RefreshResult(int added, int updated, int unchanged, int removed, boolean removalSkipped) {
+    }
+
+    /**
+     * 한 해의 API 공휴일을 제공 측 응답과 맞춘다. 응답에 새로 생긴 것은 추가하고, 응답에서 빠진 것(취소·날짜 변경)은 지운다.
+     * 회사 휴무일(MANUAL)은 건드리지 않는다.
      * 몇 번을 돌려도 결과가 같으므로, 서비스 시작 때 다시 돌리는 것만으로 놓친 예약 실행이 메워진다.
-     * 외부 호출이 실패하면 아무것도 바꾸지 않는다(기존 공휴일을 지우지 않는다).
+     * 외부 호출이 실패하면 아무것도 바꾸지 않는다.
      */
     public RefreshResult refresh(int year) {
         // 외부 호출 동안 DB 연결을 붙잡지 않도록 트랜잭션 밖에서 먼저 받아 온다
         List<Holiday> fetched = apiClient.fetch(year);
+        // 삭제와 추가가 반쯤만 반영되지 않게 DB 변경만 한 트랜잭션으로 묶는다.
+        // 같은 클래스의 refreshByAdmin에서도 부르므로 @Transactional(프록시) 대신 TransactionTemplate을 쓴다
+        return transaction.execute(status -> sync(year, fetched));
+    }
 
-        Set<String> known = new HashSet<>();
-        for (Holiday holiday : repository.findBySourceAndDateBetween(
-                Holiday.Source.API, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))) {
-            known.add(key(holiday));
+    private RefreshResult sync(int year, List<Holiday> fetched) {
+        List<Holiday> existing = repository.findBySourceAndDateBetween(
+                Holiday.Source.API, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
+
+        // 키 집합에 넣으면서 거르므로 API 응답 안의 중복도 함께 걸러진다
+        Set<String> fetchedKeys = new HashSet<>();
+        List<Holiday> received = fetched.stream().filter(holiday -> fetchedKeys.add(key(holiday))).toList();
+        Set<String> existingKeys = existing.stream().map(HolidayService::key).collect(Collectors.toSet());
+
+        List<Holiday> toAdd = received.stream().filter(holiday -> !existingKeys.contains(key(holiday))).toList();
+        List<Holiday> toRemove = existing.stream().filter(holiday -> !fetchedKeys.contains(key(holiday))).toList();
+
+        // 제공 측이 빈 응답이나 일부만 주는 장애를 취소로 오해해 한 해 공휴일을 지우지 않게 한다.
+        // 정상적인 취소는 한 해에 한두 건이라 응답이 기존의 절반 미만이면 장애로 보고 삭제만 건너뛴다(추가는 한다)
+        boolean removalSkipped = !toRemove.isEmpty() && received.size() * 2 < existing.size();
+        if (removalSkipped) {
+            log.warn("공휴일 응답이 기존보다 크게 적어 삭제를 건너뜁니다 year={} existing={} received={}",
+                    year, existing.size(), received.size());
+            toRemove = List.of();
         }
 
-        // known에 넣으면서 거르므로 API 응답 안의 중복도 함께 걸러진다
-        List<Holiday> toAdd = fetched.stream().filter(holiday -> known.add(key(holiday))).toList();
+        repository.deleteAll(toRemove);
+        for (Holiday holiday : toRemove) {
+            // 감사 로그에는 날짜만 남으므로 이름은 애플리케이션 로그로 남긴다
+            log.info("제공 측에서 빠진 공휴일을 지웁니다 date={} name={}", holiday.getDate(), holiday.getName());
+            audit("HOLIDAY_API_REMOVE", holiday.getDate().toString(), null);
+        }
         // 한계: 수동 갱신과 예약 갱신이 같은 순간에 겹치면 유니크 제약 위반으로 한쪽이 실패한다. 다음 실행에서 메워진다
         repository.saveAll(toAdd);
+        // 쉬는 날이 바뀌면 미완료 마감 재계산이 필요하다(질의응답 25번). 마감 계산(BE06)이 생기면 여기서 연결한다(#36)
 
-        return new RefreshResult(toAdd.size(), 0, fetched.size() - toAdd.size());
+        return new RefreshResult(toAdd.size(), 0, received.size() - toAdd.size(), toRemove.size(), removalSkipped);
     }
 
     /** OPS01. month가 없으면 한 해 전체. */
