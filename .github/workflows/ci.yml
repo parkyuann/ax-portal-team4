@@ -19,9 +19,12 @@ permissions:
   contents: read
 
 # 외부 action은 commit SHA로 고정한다. 태그는 다른 commit으로 옮겨질 수 있다
+# 운영 측 공용 러너(iMac, ARM64, 2대를 모든 조가 나눠 씀)에서 돈다
+# 멈춘 잡이 다른 조 차례까지 막지 않게 잡마다 timeout-minutes를 둔다
 jobs:
   backend:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, itlab]
+    timeout-minutes: 20
     # 운영과 같은 시간대로 실행해 날짜 계산 차이를 막는다
     env:
       TZ: Asia/Seoul
@@ -37,8 +40,9 @@ jobs:
           POSTGRES_USER: portal
           # 잡이 끝나면 사라지는 DB라 비밀번호 없이 접속한다. 저장소에 비밀번호를 두지 않기 위해
           POSTGRES_HOST_AUTH_METHOD: trust
+        # 호스트 포트를 고정하면 같은 장비에서 동시에 도는 다른 잡의 DB와 부딪친다. 빈 포트를 받아 DB_PORT로 넘긴다
         ports:
-          - 5432:5432
+          - 5432
         # DB가 연결을 받을 수 있을 때까지 다음 단계를 기다리게 한다
         options: >-
           --health-cmd "pg_isready -U portal -d portal"
@@ -57,12 +61,15 @@ jobs:
             backend/gradle/wrapper/gradle-wrapper.properties
       # contextLoads가 앱을 실제로 띄워 DB 연결, Flyway, 스키마 검증까지 함께 확인한다
       - run: ./gradlew test --no-daemon
+        env:
+          DB_PORT: ${{ job.services.db.ports['5432'] }}
       # 테스트 실패 원인을 Actions 로그에서 바로 보기 위해 결과 파일을 출력한다
       - if: failure()
         run: cat build/test-results/test/*.xml
 
   frontend:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, itlab]
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -81,25 +88,32 @@ jobs:
       # 운영에 들어가는 의존성만 검사한다. HIGH 이상이면 실패시킨다
       - run: npm audit --omit=dev --audit-level=high
 
+  # 러너가 운영 장비와 같은 ARM64라 이 빌드가 arm64 이미지 검증을 겸한다
   image:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, itlab]
+    # 러너에 Trivy DB가 없는 첫 실행은 DB 다운로드(약 1.1GB)에 15분 안팎이 걸린다
+    timeout-minutes: 30
     strategy:
       # 한 이미지가 실패해도 다른 이미지의 검사 결과까지 확인한다
       fail-fast: false
       matrix:
         service: [backend, frontend]
+    # 러너가 Docker를 다른 잡과 함께 쓰므로 실행마다 다른 태그를 붙여 다른 브랜치의 이미지를 검사하지 않게 한다
+    env:
+      IMAGE: ax-portal-${{ matrix.service }}:ci-${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t ax-portal-${{ matrix.service }}:ci ${{ matrix.service }}
+      - run: docker build -t "$IMAGE" ${{ matrix.service }}
       # trivy-action 내부 설치는 고정되지 않은 최신 설치 스크립트를 받아 써서 외부 변경에 깨진다(#26)
       # GitHub 릴리스에서 고정 버전을 직접 받고 체크섬으로 검증한다. 버전을 올릴 때는 두 값을 함께 바꾼다
       - name: Trivy 설치
         env:
           TRIVY_VERSION: "0.76.1"
-          TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
+          TRIVY_SHA256: e174dff2a6dba5e3ae41f8d0537a6324405bd08132497340304c6b20e0f16a1f
+        # 러너가 ARM64라 ARM64용 파일을 받는다. 체크섬은 같은 릴리스의 checksums.txt 값
         run: |
           # GitHub 일시 오류(504 등)에 한 번에 실패하지 않게 다시 시도한다(#43)
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-ARM64.tar.gz"
           echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/trivy"
           tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP/trivy" trivy
@@ -107,23 +121,19 @@ jobs:
       # Trivy는 build.gradle을 읽지 못하므로 빌드된 이미지 안의 jar와 OS 패키지를 검사한다
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ax-portal-${{ matrix.service }}:ci
+          image-ref: ${{ env.IMAGE }}
           # 위 단계에서 설치한 trivy를 쓴다
           skip-setup-trivy: true
+          # jar 검사용 Java DB가 약 1GB라 공용 러너 회선에서 매번 받으면 Trivy 기본 제한 5분을 넘긴다
+          # 러너 장비의 도구 폴더에 DB를 두고 다음 실행에 다시 쓴다. 작업 폴더는 checkout이 지우므로 쓰지 않는다
+          cache: false
+          cache-dir: ${{ runner.tool_cache }}/trivy
+          # 러너에 DB가 없는 첫 실행만 오래 걸린다
+          timeout: 25m
           severity: HIGH,CRITICAL
           # 아직 수정 버전이 없는 취약점으로 CI가 계속 막히지 않게 한다
           ignore-unfixed: true
           exit-code: "1"
-
-  # 운영 장비가 Apple Silicon이라 arm64 이미지 빌드를 네이티브 러너로 검증한다
-  # 작업 브랜치마다 돌리면 Actions 사용량이 커서 dev와 main에 들어온 코드만 검증한다
-  image-arm64:
-    if: github.ref_name == 'dev' || github.ref_name == 'main'
-    runs-on: ubuntu-24.04-arm
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [backend, frontend]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t ax-portal-${{ matrix.service }}:ci ${{ matrix.service }}
+      # 공용 장비 디스크가 쌓이지 않게 실패해도 이미지를 지운다
+      - if: always()
+        run: docker image rm -f "$IMAGE"
