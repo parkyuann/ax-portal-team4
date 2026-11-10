@@ -148,6 +148,14 @@ FROM (VALUES
           ('new02@example.com', 'ORG2')
      ) AS v(email, org_code);
 
+-- =========================================================
+-- 8. 문서 종류
+-- =========================================================
+INSERT INTO document_types (business_id, code, name, display_order, active) VALUES
+                                                                                ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'DT1', '지침',   1, true),
+                                                                                ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'DT2', '서식',   2, true),
+                                                                                ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'DT3', '안내문', 3, true);
+
 COMMIT;
 
 -- 확인용
