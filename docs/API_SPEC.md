@@ -1,6 +1,8 @@
 # IT Lab AX 포털 API 명세서
 
-버전 **0.7.0** · 수정일 **2026-11-02** · 상태 **계약 초안**
+버전 **0.8.0** · 수정일 **2026-11-08** · 상태 **계약 초안**
+
+0.8.0 변경: 문서 파일 교체(DOC06)·삭제(DOC07)·파일 제거(DOC08)를 추가했습니다. 잘못 등록한 파일을 바로잡을 방법이 비활성화뿐이어서 생긴 보완입니다. 내용 개정은 기존대로 새 문서 등록 + 기존 문서 비활성화를 사용하고, 교체는 같은 내용을 바로잡는 경우, 삭제는 아직 참조가 없는 문서를 없애는 경우, 파일 제거는 참조가 있어도 내용만 지워야 하는 경우로 구분합니다. 1.3절 오류 표에 본문에서 이미 쓰이던 코드를 반영했습니다.
 
 0.7.0 변경: 별도 회원가입 화면과 AUTH12·AUTH13 계약을 폐기했습니다. 이메일·이름으로 DB 사전등록 정보를 조회하고 최초 로그인에서 가입 승인 요청을 자동 생성합니다. 기존 ACTIVE 계정은 승인 완료 상태, PENDING은 승인 대기, REJECTED는 거절·재신청 화면으로 이동합니다. 소속·역할·상태를 FE에서 지정하지 않습니다. 본래 운영 인증은 Google 로그인이며 데모는 이메일·이름을 사용합니다. 백엔드 구현은 별도 작업입니다.
 
@@ -87,10 +89,10 @@
 | HTTP | 코드 예 | FE 처리 |
 | --- | --- | --- |
 | 400 | INVALID_QUERY, INVALID_CURSOR | 검색/요청 조건 수정 |
-| 401 | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE | 세션 재로그인 또는 서비스 토큰 교체 |
+| 401 | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE, EMPLOYEE_NOT_FOUND | 세션 재로그인 또는 서비스 토큰 교체. EMPLOYEE_NOT_FOUND는 사전등록 정보 없음 안내 |
 | 403 | FORBIDDEN, APPROVAL_REQUIRED, USER_INACTIVE, CSRF_INVALID | 권한/승인 안내; 재시도 반복 금지 |
-| 404 | NOT_FOUND | 삭제/접근 불가 안내 |
-| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, INVALID_TASK_STATE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT, HOLIDAY_ALREADY_EXISTS, HOLIDAY_NOT_MANUAL | 최신값 재조회 후 재확인 |
+| 404 | NOT_FOUND, APPLICATION_NOT_FOUND | 삭제/접근 불가 안내 |
+| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, ALREADY_APPROVED, ALREADY_REVIEWED, INVALID_TASK_STATE, INVALID_USER_STATE, INVALID_APPLICATION_STATE, NOT_FILE_DOCUMENT, DOCUMENT_IN_USE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT, IDEMPOTENCY_KEY_REUSED, REQUEST_IN_PROGRESS, HOLIDAY_ALREADY_EXISTS, HOLIDAY_NOT_MANUAL | 최신값 재조회 후 재확인 |
 | 413 | FILE_TOO_LARGE | 파일 제한 안내 |
 | 415 | UNSUPPORTED_MEDIA_TYPE | CSV/PDF/JSON 형식 안내 |
 | 422 | VALIDATION_ERROR, PERSONAL_DATA_DETECTED, IMPORT_HAS_ERRORS | 필드/행/민감정보 안내 |
@@ -733,7 +735,7 @@ CSV/JSON 또는 export 포맷 검증. 엔터티 key/code로 참조 재연결·�
 | 요청 | query businessId:ID,q?,typeId?,page?,size? |
 | 성공 응답 | 200 `Page<Document>` |
 
-권한 사업 문서만.
+권한 사업 문서만. 비활성(active=false) 문서는 목록·상세·파일 열람·물어보기 검색에서 모두 제외합니다.
 
 ### GET /api/documents/{documentId}
 
@@ -759,7 +761,7 @@ CSV/JSON 또는 export 포맷 검증. 엔터티 key/code로 참조 재연결·�
 | 요청 | header Range?:bytes=... |
 | 성공 응답 | 200 application/pdf 또는 206 |
 
-유효하지 않은 Range는 416. PDF byte range 지원·Content-Disposition inline, 사설 파일 직접 공개 금지. LINK 문서는 409 NOT_FILE_DOCUMENT; 외부 URL은 메타데이터에서 안전한 HTTPS 링크로 열기.
+유효하지 않은 Range는 416. PDF byte range 지원·Content-Disposition inline, 사설 파일 직접 공개 금지. LINK 문서는 409 NOT_FILE_DOCUMENT; 외부 URL은 메타데이터에서 안전한 HTTPS 링크로 열기. DOC08로 파일이 제거된 문서는 404입니다.
 
 ### POST /api/admin/documents
 
@@ -785,7 +787,68 @@ FILE/LINK 중 해당 값 하나만 필수. PDF MIME+서명 검사, 최대20MB �
 | 요청 | {title?,typeId?,effectiveDate?,active?,version:int} |
 | 성공 응답 | 200 Document |
 
-메타데이터/비활성화 변경 및 감사 로그. 파일 교체·문서 버전 관리 API는 포함하지 않습니다.
+메타데이터/비활성화 변경 및 감사 로그. 파일 교체는 DOC06을 사용하며, 문서 버전 관리 API는 포함하지 않습니다.
+
+### PUT /api/admin/documents/{documentId}/file
+
+- **API ID:** DOC06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | multipart file:PDF, version:int |
+| 성공 응답 | 200 Document |
+
+잘못 올린 파일이나 오타를 바로잡는 용도입니다. 제목·종류·시행일은 바꾸지 않으며, 내용이 개정된 문서는 교체가 아니라 DOC04로 새로 등록하고 기존 문서를 DOC05로 비활성화합니다. 시행일별 이력을 남기기 위해서입니다.
+
+FILE 문서만 허용하고 LINK 문서는 409 NOT_FILE_DOCUMENT입니다. PDF MIME·서명 검사와 크기 제한은 DOC04와 같습니다. 버전 충돌은 409 VERSION_CONFLICT입니다.
+
+파일과 색인은 세대로 함께 움직입니다. 교체하면 새 파일을 이전 파일과 다른 경로에 저장하고 색인 상태를 QUEUED로 되돌려 재색인을 요청합니다. 재색인 중에도 해당 문서는 물어보기 검색 범위에 남아 있으며, 검색과 파일 열람(DOC03) 모두 교체 전 판을 제공합니다. 새 색인이 READY가 되는 시점에 검색 대상과 열람 대상을 함께 새 판으로 바꾸고, 그 뒤에 이전 파일과 이전 색인(추출 본문 포함)을 삭제합니다. 두 판이 섞여 보이는 구간은 없습니다. 저장 경로 규칙은 CL05를 따릅니다.
+
+색인에 실패하면 전환하지 않습니다. 검색과 열람 모두 이전 판으로 계속 동작하고, 교체하려던 파일은 지우지 않고 다음 시도를 위해 남겨 둡니다. 서버는 간격을 늘려가며 최대 2회까지 색인을 다시 요청합니다. 간격은 서버 설정값이며 기본값은 1분·5분입니다. 그래도 실패하면 상태를 FAILED로 두고 멈춥니다. 깨지거나 암호가 걸린 파일처럼 다시 시도해도 풀리지 않는 경우에는 관리자가 다른 파일로 DOC06을 호출하면 남아 있던 실패 파일을 대체하고 처음부터 진행합니다.
+
+indexStatus는 마지막 색인 시도의 결과이고, 검색 가능 여부는 현재 색인이 있는지로 따로 판단합니다. 교체 색인이 실패해 indexStatus가 FAILED여도 이전 색인이 남아 있으면 그 문서는 계속 검색됩니다. 최초 색인이 실패한 경우에만 검색 대상에서 빠집니다.
+
+교체한 파일은 전환이 끝나야 사용자에게 보입니다. 관리자 화면에서는 indexStatus로 "색인 갱신 중, 완료되면 반영됩니다"를 안내합니다. 교체 시각은 fileReplacedAt으로 제공해 "파일 수정됨(날짜)"을 표시할 수 있습니다.
+
+감사 로그 DOCUMENT_FILE_REPLACE를 남깁니다. 이전·새 파일의 해시와 크기를 changes에 기록하며, 현재 감사 로그 엔티티가 changes를 매핑하지 않아 구현 시 추가가 필요합니다.
+
+### DELETE /api/admin/documents/{documentId}
+
+- **API ID:** DOC07
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | path documentId:ID; query reason:PERSONAL_DATA\|WRONG_FILE\|DUPLICATE\|OTHER |
+| 성공 응답 | 204 |
+
+문서를 목록에서 내리는 일반적인 경우에는 DOC05의 active=false를 사용합니다. 삭제는 되돌릴 수 없고 참조가 하나라도 있으면 거부되므로, 등록 직후 아직 어디에서도 사용하지 않은 문서를 없앨 때만 쓸 수 있습니다. 이미 사용 중인 문서의 내용을 지워야 한다면 DOC08을 사용합니다.
+
+삭제하면 문서 메타데이터, 추출된 본문·색인 결과, 저장된 파일을 모두 제거합니다. Q&A·의도·템플릿·할 일이 참조 중이면 409 DOCUMENT_IN_USE로 거부하고, fields에 참조 종류별로 한 항목씩 담습니다. Q&A·의도·템플릿은 이름을 최대 20건까지 함께 제공하고, 할 일은 템플릿에서 복사된 값이라 관리자가 정리할 수 없으므로 건수만 제공합니다.
+
+이미 삭제된 문서를 포함해 존재하지 않는 id는 404입니다. reason은 필수이며 정해진 값 외에는 422입니다. 자유 입력을 받지 않는 이유는 삭제 사유에 개인정보가 들어가지 않게 하기 위해서입니다. 감사 로그 DOCUMENT_DELETE는 문서 ID와 reason만 남기며 제목·파일명·본문은 기록하지 않습니다.
+
+운영 중인 서버에서는 즉시 제거되지만 정기 백업에는 보관 기간 동안 남아 있습니다. 백업까지 포함한 완전한 제거는 보관 기간이 지나야 완료되며, 보관 기간은 백업 정책에서 정합니다.
+
+### DELETE /api/admin/documents/{documentId}/file
+
+- **API ID:** DOC08
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | path documentId:ID; query reason:PERSONAL_DATA\|WRONG_FILE\|DUPLICATE\|OTHER |
+| 성공 응답 | 204 |
+
+저장된 파일, 추출된 본문, 색인 결과를 모두 제거하고 색인 상태를 NONE으로 되돌립니다. 파일 이름에도 개인정보가 들어갈 수 있으므로 파일 경로·이름·크기·해시를 함께 비웁니다. 색인은 해당 문서의 모든 색인 실행과 구절을 지우고 현재 색인 참조를 비웁니다. 파일 교체(DOC06)가 진행 중이면 아직 전환되지 않은 새 파일과 그 색인도 함께 제거합니다. 참조가 있어도 호출할 수 있고 문서 행은 그대로 남아 목록과 상세에 계속 나타납니다. 제목이나 시행일에도 지워야 할 내용이 있다면 DOC05로 함께 수정합니다.
+
+파일을 제거한 뒤 DOC03으로 파일을 요청하면 404입니다. LINK 문서의 409 NOT_FILE_DOCUMENT와 구분됩니다. LINK는 애초에 파일 문서가 아니고, 이쪽은 파일 문서였으나 내용이 제거된 상태입니다.
+
+FILE 문서만 허용하고 LINK 문서는 409 NOT_FILE_DOCUMENT입니다. 이미 파일이 없는 문서에 다시 호출하면 204입니다. 되돌릴 수 없으며 다시 사용하려면 DOC06으로 파일을 새로 올립니다. reason 규칙은 DOC07과 같습니다. 감사 로그 DOCUMENT_FILE_PURGE는 문서 ID와 reason만 남깁니다. DOC07과 마찬가지로 정기 백업에는 보관 기간 동안 남아 있습니다.
 
 ## 11. 물어보기 Ask
 
@@ -1343,13 +1406,15 @@ url:string|null
 fileName:string|null
 fileSize:int|null
 pageCount:int|null
-indexStatus:QUEUED|PROCESSING|READY|NO_TEXT|FAILED
+indexStatus:NONE|QUEUED|PROCESSING|READY|NO_TEXT|FAILED
+fileReplacedAt:RFC3339|null
+fileRemovedAt:RFC3339|null
 active:boolean
 version:int
 createdAt:RFC3339
 ```
 
-파일 접근은 DOC03; 링크는 추출하지 않고 안내용. NO_TEXT 문서는검색제외. 문서 버전 번호가 아니라 동시 수정용 version.
+파일 접근은 DOC03; 링크는 추출하지 않고 안내용. NO_TEXT 문서는 검색 제외. LINK 문서는 색인 대상이 아니라 indexStatus가 NONE입니다. indexStatus는 마지막 색인 시도의 결과이며 검색 가능 여부와 별개입니다. fileReplacedAt은 DOC06으로 파일을 교체한 시각이며 메타데이터만 수정한 경우에는 바뀌지 않습니다. 문서 버전 번호가 아니라 동시 수정용 version. 
 
 ### Intent
 
