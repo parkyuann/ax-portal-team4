@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   unit-tests:
-    runs-on: [self-hosted, linux, itlab]
+    # docker, services:, sudo를 쓰지 않으므로 공용 러너의 빠른 줄을 쓴다
+    runs-on: [self-hosted, linux, itlab-fast]
     timeout-minutes: 5
     defaults:
       run:
