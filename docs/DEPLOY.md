@@ -15,13 +15,31 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 운영 장비 | 사내 Mac 1대(Apple Silicon, 메모리 16GB) + Colima(Mac에서 Docker 컨테이너를 돌리는 무료 프로그램) |
+| 운영 장비 | 사내 iMac 1대(Apple M1, 메모리 8GB, 같은 장비에서 CI 러너도 실행) + Colima(Mac에서 Docker 컨테이너를 돌리는 무료 프로그램) |
 | 다른 장비 | Linux에서도 같은 명령으로 실행됩니다. linux/arm64는 CI(운영 측 공용 ARM64 러너)가 push마다 이미지를 빌드해 확인합니다. linux/amd64는 베이스 이미지가 지원하고 로컬(Windows x86_64) 빌드로 확인했지만 CI에서는 검증하지 않습니다. |
-| 메모리 | Colima VM 약 8GB, 컨테이너 상한 합계 6GB 이내. 현재 `db` 1g, `backend` 1g, `frontend` 128m (`.env`에서 조정) |
+| 메모리 | 포털 몫 최소 약 3.2GB(1.1절). Colima VM 크기는 운영 측이 장비 사정(CI 러너 포함)에 맞춰 정합니다. 서비스별 상한은 `.env`에서 조정 |
 | 데이터 위치 | DB는 `./data/postgres`, 업로드 파일은 `./data/uploads`. bind mount(컨테이너 밖 장비의 일반 폴더를 연결하는 방식)라 컨테이너를 지워도 남습니다. |
 | 외부 접속 | 운영 구성은 장비 포트를 하나도 열지 않습니다. 사내 도메인·HTTPS 접속은 접속 프록시로 붙입니다(아직 없음, #50). |
 
 운영 장비에서는 항상 `-f compose.yaml`을 붙여 실행합니다. 붙이지 않으면 로컬 개발용 `compose.override.yaml`이 합쳐져 포트가 열립니다.
+
+### 1.1 메모리 권장값 (운영 장비 8GB)
+
+운영 장비는 메모리 8GB를 macOS, CI 러너, Colima VM이 나눠 씁니다. 서비스별 상한은 모두 `.env`로 바꿀 수 있고, 기본값이 아래 권장값입니다. Colima VM 크기는 운영 측이 정하며, 아래는 포털이 필요로 하는 양입니다.
+
+| 대상 | 권장값 | 설정 | 근거 (실측) |
+| --- | --- | --- | --- |
+| Colima VM (포털 몫) | 최소 약 3.2GB (제안 4GB) | 운영 측이 정함 (2.1절 예시) | 아래 컨테이너 상한 합계 약 2.7GB + VM 자체(리눅스 커널, Docker) 약 0.5GB(추정, 실측 아님). CI 러너가 같은 VM에서 Docker를 쓰면 러너 몫을 더합니다 |
+| `db` | `512m` | `DB_MEM_LIMIT` | 부하 중 최대 45MiB. 데이터가 늘어날 것(연 30만~50만 행)과 쿼리·정리 작업 여유를 둠 |
+| `backend` | `768m` | `BACKEND_MEM_LIMIT` | 힙은 상한의 75%(Dockerfile `MaxRAMPercentage=75`). 상한 512m에서 부하 중 최대 410MiB로 80%까지 차서, 데이터가 많은 목록 API를 생각해 한 단계 올림 |
+| `frontend` | `64m` | `FRONTEND_MEM_LIMIT` | nginx 정적 파일과 API 전달. 부하 중 최대 약 17MiB |
+| NLP(임베딩, 컨테이너 추가 전) | `1280m` 예상 | (추가 예정) | 같은 구성(sentence-transformers 6.2.0 + PyTorch CPU, `multilingual-e5-small`, 스레드 4)을 컨테이너에서 실행: 라이브러리 로드 약 420MiB, 모델 로드 후 약 790MiB, 색인 중 최대 약 1,010MiB. 상한 1g에서는 98%까지 차서 여유가 없음 |
+| 합계 | 약 2.7GB | | 위 4개(2,624MiB) + 접속 프록시(`cloudflared` 128m). Colima VM에 이 합계와 VM 자체 몫이 들어가야 합니다 |
+
+- 측정 방법: 로컬(Windows x86_64, Docker Desktop)에서 예시 데이터를 넣고, 로그인 세션 하나로 조회 API를 동시 20개씩 약 50초 동안 반복 호출하면서 `docker stats`로 1초마다 기록했습니다(2026-11-10). 권장값(512m·768m·64m)에서 `backend` 최대 398MiB, `db` 45MiB, `frontend` 17MiB였고, 더 낮춘 상한(`db` 256m, `backend` 512m)에서도 OOM(메모리 초과로 강제 종료)이나 재시작은 없었습니다.
+- 예전 `.env`(`1g`, `128m`)를 그대로 쓰면 그 값이 기본값보다 우선합니다. 운영 장비의 `.env`는 위 권장값으로 바꿉니다.
+- 한계: 운영 장비(M1)에서 잰 값이 아니고, 데이터도 예시 규모입니다. 운영 Mac 리허설(#49)과 성능 시험 때 `docker stats`로 다시 재서 이 표를 고칩니다.
+- 상한에 닿으면 컨테이너가 강제 종료되고 `restart` 정책으로 다시 뜹니다. `docker inspect -f '{{.State.OOMKilled}}' <컨테이너>`가 `true`면 그 서비스의 상한을 올립니다.
 
 ## 2. 처음 설치
 
@@ -30,7 +48,7 @@
 ```bash
 brew install colima docker docker-compose
 # VM 자원은 운영 장비 기준. 옵션 이름은 Colima 버전에 따라 다를 수 있어 공식 문서 확인 필요
-colima start --cpu 4 --memory 8 --disk 60 --vm-type vz
+colima start --cpu 4 --memory 4 --disk 60 --vm-type vz   # 예시: 포털만 돌릴 때 기준(1.1절). CI 러너와 같은 VM이면 더 크게
 docker info --format '{{.Architecture}}'   # aarch64 이면 Apple Silicon 네이티브로 실행 중
 ```
 
