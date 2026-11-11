@@ -1,0 +1,29 @@
+# 사내 도메인 + HTTPS 접속 프록시 (Cloudflare Tunnel). compose.yaml과 함께 쓴다:
+#   docker compose -f compose.yaml -f compose.proxy.yaml up -d
+# cloudflared가 장비 안에서 Cloudflare로 먼저 연결을 맺으므로 장비 포트를 하나도 열지 않는다
+# 운영 측이 다른 프록시를 쓰면 이 파일만 바꾸거나 빼면 된다 (인수 조건: 프록시 설정 파일 분리)
+
+services:
+  cloudflared:
+    # 버전을 고정한다. 자동 업데이트도 끈다(아래 --no-autoupdate). 올릴 때는 이 태그만 바꾼다
+    image: cloudflare/cloudflared:2026.10.7
+    restart: unless-stopped
+    # 토큰 방식: 도메인과 경로는 운영 측이 Cloudflare 대시보드에서 정하고(서비스 주소 http://frontend:8080), 장비에는 토큰만 둔다
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # cloudflared가 TUNNEL_TOKEN 환경변수로 토큰을 읽는다. 비밀값이라 .env에만 둔다
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN을 .env에 설정하세요}
+      # 상태 확인 주소를 고정해 아래 healthcheck가 같은 주소를 읽게 한다. 컨테이너 안에서만 열린다(ports 없음)
+      TUNNEL_METRICS: 127.0.0.1:20241
+    healthcheck:
+      # 이미지에 셸이 없어 cloudflared 자체 명령으로 확인한다. Cloudflare와 연결이 하나 이상 맺어져 있으면 성공
+      test: ["CMD", "cloudflared", "tunnel", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      # 화면이 준비된 뒤 외부 요청을 받는다
+      frontend:
+        condition: service_healthy
+    mem_limit: ${CLOUDFLARED_MEM_LIMIT:-128m}

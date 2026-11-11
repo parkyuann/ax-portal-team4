@@ -3,7 +3,7 @@
 운영 장비에 포털을 설치하고, 재시작·버전 올리기·보안 수정 반영·복구를 하는 방법입니다.
 
 - **읽는 사람**: 1~6절과 8절은 운영 장비를 맡는 운영 담당자, 7절은 코드를 고치는 개발자용입니다. 운영 담당자는 7절을 건너뛰어도 됩니다.
-- **작성 기준**: `dev` `6cfabd5`(2026-11-06). 실제로 동작하는 구성(`db`, `backend`, `frontend`)만 적고, 아직 없는 기능은 [9절](#9-아직-없는-것)에 모았습니다.
+- **작성 기준**: `dev` `6cfabd5`(2026-11-06), 접속 프록시(2.5절)는 `5f50fc4`(2026-11-10). 실제로 동작하는 구성(`db`, `backend`, `frontend`, `cloudflared`)만 적고, 아직 없는 기능은 [9절](#9-아직-없는-것)에 모았습니다.
 
 | 역할 | 하는 일 |
 | --- | --- |
@@ -15,26 +15,27 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 운영 장비 | 사내 iMac 1대(Apple M1, 메모리 8GB, 같은 장비에서 CI 러너도 실행) + Colima(Mac에서 Docker 컨테이너를 돌리는 무료 프로그램) |
+| 운영 장비 | 사내 iMac 1대(Apple M1, 메모리 8GB) + Colima(Mac에서 Docker 컨테이너를 돌리는 무료 프로그램). CI 잡은 포털과 분리된 환경에서 돌립니다(운영 측 계획, 2026-11-11) |
 | 다른 장비 | Linux에서도 같은 명령으로 실행됩니다. linux/arm64는 CI(운영 측 공용 ARM64 러너)가 push마다 이미지를 빌드해 확인합니다. linux/amd64는 베이스 이미지가 지원하고 로컬(Windows x86_64) 빌드로 확인했지만 CI에서는 검증하지 않습니다. |
-| 메모리 | 포털 몫 최소 약 3.2GB(1.1절). Colima VM 크기는 운영 측이 장비 사정(CI 러너 포함)에 맞춰 정합니다. 서비스별 상한은 `.env`에서 조정 |
+| 메모리 | 포털 몫 최소 약 3.2GB(1.1절). Colima VM 크기는 운영 측이 정합니다. 서비스별 상한은 `.env`에서 조정 |
 | 데이터 위치 | DB는 `./data/postgres`, 업로드 파일은 `./data/uploads`. bind mount(컨테이너 밖 장비의 일반 폴더를 연결하는 방식)라 컨테이너를 지워도 남습니다. |
-| 외부 접속 | 운영 구성은 장비 포트를 하나도 열지 않습니다. 사내 도메인·HTTPS 접속은 접속 프록시로 붙입니다(아직 없음, #50). |
+| 외부 접속 | 운영 구성은 장비 포트를 하나도 열지 않습니다. 사내 도메인·HTTPS 접속은 접속 프록시(`compose.proxy.yaml`, 2.5절)로 붙입니다. |
 
 운영 장비에서는 항상 `-f compose.yaml`을 붙여 실행합니다. 붙이지 않으면 로컬 개발용 `compose.override.yaml`이 합쳐져 포트가 열립니다.
 
 ### 1.1 메모리 권장값 (운영 장비 8GB)
 
-운영 장비는 메모리 8GB를 macOS, CI 러너, Colima VM이 나눠 씁니다. 서비스별 상한은 모두 `.env`로 바꿀 수 있고, 기본값이 아래 권장값입니다. Colima VM 크기는 운영 측이 정하며, 아래는 포털이 필요로 하는 양입니다.
+운영 장비는 메모리 8GB를 macOS와 Colima VM이 나눠 씁니다. 서비스별 상한은 모두 `.env`로 바꿀 수 있고, 기본값이 아래 권장값입니다. Colima VM 크기는 운영 측이 정하며, 아래는 포털이 필요로 하는 양입니다.
 
 | 대상 | 권장값 | 설정 | 근거 (실측) |
 | --- | --- | --- | --- |
-| Colima VM (포털 몫) | 최소 약 3.2GB (제안 4GB) | 운영 측이 정함 (2.1절 예시) | 아래 컨테이너 상한 합계 약 2.7GB + VM 자체(리눅스 커널, Docker) 약 0.5GB(추정, 실측 아님). CI 러너가 같은 VM에서 Docker를 쓰면 러너 몫을 더합니다 |
+| Colima VM (포털 몫) | 최소 약 3.2GB (제안 4GB) | 운영 측이 정함 (2.1절 예시) | 아래 컨테이너 상한 합계 약 2.7GB + VM 자체(리눅스 커널, Docker) 약 0.5GB(추정, 실측 아님). |
 | `db` | `512m` | `DB_MEM_LIMIT` | 부하 중 최대 45MiB. 데이터가 늘어날 것(연 30만~50만 행)과 쿼리·정리 작업 여유를 둠 |
 | `backend` | `768m` | `BACKEND_MEM_LIMIT` | 힙은 상한의 75%(Dockerfile `MaxRAMPercentage=75`). 상한 512m에서 부하 중 최대 410MiB로 80%까지 차서, 데이터가 많은 목록 API를 생각해 한 단계 올림 |
 | `frontend` | `64m` | `FRONTEND_MEM_LIMIT` | nginx 정적 파일과 API 전달. 부하 중 최대 약 17MiB |
 | NLP(임베딩, 컨테이너 추가 전) | `1280m` 예상 | (추가 예정) | 같은 구성(sentence-transformers 6.2.0 + PyTorch CPU, `multilingual-e5-small`, 스레드 4)을 컨테이너에서 실행: 라이브러리 로드 약 420MiB, 모델 로드 후 약 790MiB, 색인 중 최대 약 1,010MiB. 상한 1g에서는 98%까지 차서 여유가 없음 |
-| 합계 | 약 2.7GB | | 위 4개(2,624MiB) + 접속 프록시(`cloudflared` 128m). Colima VM에 이 합계와 VM 자체 몫이 들어가야 합니다 |
+| `cloudflared` (접속 프록시, 2.5절) | `128m` | `CLOUDFLARED_MEM_LIMIT` | 터널 연결만 유지하는 단일 프로그램. 따로 재지 않았고 #49 리허설 때 잽니다 |
+| 합계 | 약 2.7GB | | 위 5개(2,752MiB). Colima VM에 이 합계와 VM 자체 몫이 들어가야 합니다 |
 
 - 측정 방법: 로컬(Windows x86_64, Docker Desktop)에서 예시 데이터를 넣고, 로그인 세션 하나로 조회 API를 동시 20개씩 약 50초 동안 반복 호출하면서 `docker stats`로 1초마다 기록했습니다(2026-11-10). 권장값(512m·768m·64m)에서 `backend` 최대 398MiB, `db` 45MiB, `frontend` 17MiB였고, 더 낮춘 상한(`db` 256m, `backend` 512m)에서도 OOM(메모리 초과로 강제 종료)이나 재시작은 없었습니다.
 - 예전 `.env`(`1g`, `128m`)를 그대로 쓰면 그 값이 기본값보다 우선합니다. 운영 장비의 `.env`는 위 권장값으로 바꿉니다.
@@ -48,7 +49,7 @@
 ```bash
 brew install colima docker docker-compose
 # VM 자원은 운영 장비 기준. 옵션 이름은 Colima 버전에 따라 다를 수 있어 공식 문서 확인 필요
-colima start --cpu 4 --memory 4 --disk 60 --vm-type vz   # 예시: 포털만 돌릴 때 기준(1.1절). CI 러너와 같은 VM이면 더 크게
+colima start --cpu 4 --memory 4 --disk 60 --vm-type vz   # 예시: 포털 기준(1.1절)
 docker info --format '{{.Architecture}}'   # aarch64 이면 Apple Silicon 네이티브로 실행 중
 ```
 
@@ -72,7 +73,7 @@ cp .env.example .env
 > **주의: 로그인 방식(`AUTH_MODE`)**
 > - 인수 시점에 구현된 로그인은 이메일·이름 확인 방식(`demo`)뿐입니다. 다른 값을 넣으면 로그인이 되지 않습니다. 회사 Google 계정 로그인은 운영 측이 붙이기로 했습니다.
 > - `demo`는 계정 소유를 증명하지 않습니다. 등록된 이메일과 이름을 아는 사람은 누구나 그 사람으로 로그인할 수 있습니다.
-> - 그래서 `demo`로 운영하는 동안에는 접속 프록시에서 사내 사용자만 들어오도록 접근을 제한하고(#50), 사내망 밖에 그대로 공개하지 않습니다. Google 로그인을 붙이면 그 방식으로 바꿉니다.
+> - 해커톤 기간에는 운영 측 결정(2026-11-10)에 따라 앞단 인증 없이 `demo`만 쓰고, 접속 주소를 외부에 공개하지 않습니다(2.5절). 주소를 아는 사람은 등록된 사용자로 로그인할 수 있으므로, 실제 운영 전에 `demo`를 끄고 Google 로그인으로 바꿉니다. 끄는 방법과 잘못된 값 검사는 #70에서 정리합니다.
 
 전체 목록과 기본값은 [README 환경변수 표](../README.md#환경변수)에 있습니다. `.env`는 저장소에 올리지 않습니다.
 
@@ -108,6 +109,52 @@ docker compose -f compose.yaml logs backend --tail 50
 - 빈 DB면 백엔드가 뜨면서 Flyway(DB 구조를 버전별로 바꾸는 도구)가 스키마를 최신 상태로 만듭니다. 별도 마이그레이션 명령은 없습니다.
 - `backend`는 DB 연결까지 포함한 상태 확인(`/actuator/health`)이 성공해야 healthy가 됩니다. 첫 기동은 1분 정도 걸립니다.
 - `BASE_PATH`(앱이 붙는 경로, 예: `/portal`)는 프론트 번들에 고정되므로 값을 바꾸면 `--build`로 다시 빌드합니다.
+
+### 2.5 접속 프록시 (Cloudflare Tunnel)
+
+사내 도메인 + HTTPS 접속은 `compose.proxy.yaml`의 `cloudflared`가 맡습니다. cloudflared가 장비 안에서 Cloudflare로 먼저 연결을 맺으므로 장비 포트를 열지 않습니다.
+
+```
+브라우저 ─HTTPS─ Cloudflare ─ cloudflared ─HTTP─ frontend(nginx) ─ backend
+```
+
+**운영 측(Cloudflare 계정 주인)이 할 일**
+
+1. Cloudflare 대시보드에서 Tunnel을 만들고, 사내 호스트명과 경로를 서비스 주소 `http://frontend:8080`으로 연결합니다. 도메인과 경로는 운영 측이 정합니다.
+2. `.env`에 값을 넣습니다. 토큰이 있으면 누구나 이 Tunnel에 연결할 수 있으므로 채팅·이슈에 붙이지 않습니다.
+
+   | 이름 | 값 |
+   | --- | --- |
+   | `CLOUDFLARE_TUNNEL_TOKEN` | 1번에서 받은 Tunnel 토큰 |
+   | `BASE_PATH` | 포털을 하위 경로에 붙이면 그 경로(예: `/portal`), 루트면 비움. 대시보드의 경로와 같아야 합니다 |
+
+**실행과 확인**
+
+```bash
+docker compose -f compose.yaml -f compose.proxy.yaml up -d --build
+docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (healthy)
+```
+
+- 브라우저에서 `https://<사내 호스트명><BASE_PATH>/`가 열리고 로그인되면 정상입니다.
+- 프록시를 끄려면 `-f compose.proxy.yaml`을 빼고 다시 실행합니다(`docker compose -f compose.yaml up -d --remove-orphans`).
+- 같은 도메인에 다른 서비스를 하위 경로로 붙일 때는 그 서비스를 `ax-portal` 네트워크에 연결하고, 대시보드에서 그 경로를 그 서비스 주소로 보내는 규칙을 추가합니다.
+
+**로그인과 외부 공개**
+
+해커톤 기간에는 시험용 로그인(`AUTH_MODE=demo`, 2.2절)만 쓰고 외부에 공개하지 않으므로 앞단 인증은 두지 않습니다(운영 측 확인, 2026-11-10). 외부에 공개하기 전에 시험용 로그인을 끄고 운영 로그인으로 바꿉니다.
+
+**프록시 뒤 동작 방식**
+
+- nginx가 `X-Forwarded-Proto`를 backend에 넘기고, backend는 사설 주소(Docker 네트워크)에서 온 이 헤더로 HTTPS 여부를 판단합니다(`server.forward-headers-strategy=native`).
+- HTTPS로 들어온 요청이면 세션 쿠키가 `Secure; HttpOnly; SameSite=Lax`로 나갑니다. 프록시 없이 `http`로 접속하면 `Secure`가 빠집니다(로컬 개발용).
+- 확인 상태: 로컬(Windows, Docker Desktop)에서 `BASE_PATH=/portal`로 띄우고, 같은 cloudflared 이미지의 임시 주소(Quick Tunnel, `trycloudflare.com`)를 거쳐 HTTPS로 확인했습니다(2026-11-10). 화면 200, 쿠키 `Path=/portal; Secure; HttpOnly; SameSite=Lax`, 로그인 200(세션 ID 교체), CSRF 없는 로그아웃 403, CSRF 있는 로그아웃 204, `cloudflared tunnel ready` 성공. 운영 측 토큰과 사내 도메인 연결은 운영 측이 운영 Mac에서 진행합니다.
+- 직접 확인하는 방법(토큰 없이, 확인 후 바로 지웁니다. 실행 중에는 임시 주소를 아는 누구나 접속할 수 있으므로 예시 데이터만 있는 개발 PC에서만 쓰고, 실제 데이터가 있는 운영 장비에서는 실행하지 않습니다):
+
+  ```bash
+  docker run -d --name cf-quick --network ax-portal cloudflare/cloudflared:2026.10.7 tunnel --no-autoupdate --url http://frontend:8080
+  docker logs cf-quick 2>&1 | grep trycloudflare   # 나온 https 주소 + BASE_PATH로 접속
+  docker rm -f cf-quick
+  ```
 
 ## 3. 재시작 후 자동 복구
 
@@ -234,6 +281,9 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 | 경로를 바꿨는데 화면이 안 바뀜 | `BASE_PATH`는 빌드 시 고정 | `up -d --build`로 다시 빌드합니다. |
 | Windows에서 포트를 열 수 없음 | Windows가 예약한 포트 범위 | `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인하고 `.env`의 `*_PORT`를 범위 밖 값으로 바꿉니다. |
 | 같은 장비에서 두 벌을 띄우면 서로 엉킴 | 네트워크 이름이 `ax-portal`로 고정(운영 측 서비스를 붙이기 위함)이라 두 벌이 같은 네트워크와 서비스 이름(`db` 등)을 함께 씀 | 한 장비에는 한 벌만 띄웁니다. |
+| `cloudflared`가 계속 unhealthy | `CLOUDFLARE_TUNNEL_TOKEN`이 틀림, 또는 장비에서 Cloudflare로 나가는 연결이 막힘 | `docker compose -f compose.yaml -f compose.proxy.yaml logs cloudflared`에서 인증·연결 오류를 확인합니다. |
+| 사용자에게 포털 대신 Cloudflare 오류 화면이 보임 | 터널이 끊김(`cloudflared` 중지, 장비·Colima 꺼짐, 나가는 연결 막힘), 또는 터널은 붙었지만 `frontend`가 응답하지 않음 | `docker compose -f compose.yaml -f compose.proxy.yaml ps`로 `cloudflared`와 `frontend`가 healthy인지 확인하고, 아니면 해당 서비스 로그를 봅니다. 장비를 고칠 수 없으면 운영 담당이 사용자에게 공지합니다. |
+| 프록시로 접속하면 로그인이 유지되지 않음 | `BASE_PATH`가 실제 접속 경로와 다름(쿠키 `Path`가 어긋남) | `.env`의 `BASE_PATH`를 접속 경로와 맞추고 `--build`로 다시 빌드합니다. |
 | 공휴일이 안 들어옴 | 키 없음 또는 외부 API 실패 | 백엔드 로그의 `공휴일 갱신` 줄을 확인하고, 관리자 화면에서 수동 갱신합니다. |
 
 ## 9. 아직 없는 것
@@ -242,7 +292,7 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 
 | 항목 | 명세 요구 | 상태 |
 | --- | --- | --- |
-| HTTPS 접속 프록시 | 사내 도메인 + HTTPS, 장비 포트 미개방 (`compose.proxy.yaml`) | 미구현 (#50) |
+| 사내 도메인 연결 | 사내 도메인 + HTTPS로 접속 | 구성과 임시 주소 확인은 2.5절. 토큰·도메인 연결은 운영 측이 운영 Mac에서 진행 |
 | 백업·복구 스크립트 | 일일 백업을 장비 밖으로 복사, 복구 절차 | 미구현 (#51). 4절의 임시 명령만 있음 |
 | 복구 리허설·장비 이전 절차서 | 빈 장비 복구 1회와 걸린 시간 기록 | 미실시 (#51) |
 | 운영 Mac 실측 | 운영 장비에서 설치·재부팅 확인 | 미실시 (#49). 현재 확인은 Windows(x86_64) 로컬과 CI(arm64 빌드) |
