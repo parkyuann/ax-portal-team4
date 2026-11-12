@@ -27,7 +27,8 @@ INSERT INTO org_units (business_id, code, name, display_order, active, is_public
                                                                                       ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG1', '조직 단위 1',        1, true,  false),
                                                                                       ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG2', '조직 단위 2',        2, true,  false),
                                                                                       ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG3', '조직 단위 3',        3, true,  false),
-                                                                                      ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG4', '조직 단위 4 (종료)', 4, true,  true);
+                                                                                      ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'ORG4', '조직 단위 4 (종료)', 4, true,  true),
+                                                                                      ((SELECT id FROM businesses WHERE code = 'BIZ2'), 'ORG5', '조직 단위 5', 5, true, false);
 
 -- =========================================================
 -- 3. 영역
@@ -36,7 +37,8 @@ INSERT INTO org_units (business_id, code, name, display_order, active, is_public
 INSERT INTO areas (business_id, code, name, display_order, active, allow_cross_area_read) VALUES
                                                                                               ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area1', '영역 1', 1, true, true),
                                                                                               ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area2', '영역 2', 2, true, true),
-                                                                                              ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area3', '영역 3', 3, true, false);
+                                                                                              ((SELECT id FROM businesses WHERE code = 'BIZ1'), 'area3', '영역 3', 3, true, false),
+                                                                                              ((SELECT id FROM businesses WHERE code = 'BIZ2'), 'area4', '영역 4', 4, true, false);
 
 -- =========================================================
 -- 4. 사용자

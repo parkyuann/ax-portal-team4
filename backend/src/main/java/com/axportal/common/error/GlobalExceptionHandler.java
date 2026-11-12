@@ -5,8 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +39,28 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLock(HttpServletRequest request) {
         return build(ErrorCode.VERSION_CONFLICT, List.of(), request);
+    }
+
+    /**
+     * 필수 쿼리 파라미터가 빠진 경우.
+     * 기본 처리로 두면 마지막 Exception 핸들러가 잡아 500이 나가므로
+     * 명세의 400 INVALID_QUERY 로 돌린다.
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParam(MissingServletRequestParameterException e,
+                                                            HttpServletRequest request) {
+        List<ApiException.FieldError> fields =
+                List.of(new ApiException.FieldError(e.getParameterName(), "REQUIRED", "필수 값입니다."));
+        return build(ErrorCode.INVALID_QUERY, fields, request);
+    }
+
+    /** 쿼리 파라미터 타입이 맞지 않는 경우(예: active=abc). */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e,
+                                                            HttpServletRequest request) {
+        List<ApiException.FieldError> fields =
+                List.of(new ApiException.FieldError(e.getName(), "INVALID", "형식을 확인해 주세요."));
+        return build(ErrorCode.INVALID_QUERY, fields, request);
     }
 
     @ExceptionHandler(Exception.class)

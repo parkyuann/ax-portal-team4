@@ -42,4 +42,27 @@ public class Area {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
+
+    public static Area create(Long businessId, String code, String name,
+                              boolean active, int displayOrder, boolean allowCrossAreaRead) {
+        Area a = new Area();
+        a.businessId = businessId;
+        a.code = code;
+        a.name = name;
+        a.active = active;
+        a.displayOrder = displayOrder;
+        a.allowCrossAreaRead = allowCrossAreaRead;
+        OffsetDateTime now = OffsetDateTime.now();
+        a.createdAt = now;
+        a.updatedAt = now;
+        return a;
+    }
+
+    public void update(String name, Boolean active, Integer displayOrder, Boolean allowCrossAreaRead) {
+        if (name != null) this.name = name;
+        if (active != null) this.active = active;
+        if (displayOrder != null) this.displayOrder = displayOrder;
+        if (allowCrossAreaRead != null) this.allowCrossAreaRead = allowCrossAreaRead;
+        this.updatedAt = OffsetDateTime.now();
+    }
 }
