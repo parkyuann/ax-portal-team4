@@ -3,6 +3,7 @@ package com.axportal.common.error;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -13,7 +14,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import java.util.List;
 import java.util.UUID;
 
-/** 모든 오류를 API 명세 형식으로 통일. 내부 예외와 스택은 노출하지 않음. */
+/**
+ * 모든 오류를 API 명세 형식으로 통일. 내부 예외와 스택은 노출하지 않음.
+ *
+ * 명세 1.3 기준으로 요청 본문 문제는 422 VALIDATION_ERROR, 쿼리 파라미터 문제는
+ * 400 INVALID_QUERY 로 나눈다.
+ */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -30,6 +36,16 @@ public class GlobalExceptionHandler {
                 .map(f -> new ApiException.FieldError(f.getField(), "INVALID", f.getDefaultMessage()))
                 .toList();
         return build(ErrorCode.VALIDATION_ERROR, fields, request);
+    }
+
+    /**
+     * 본문 JSON을 읽지 못할 때. 형식이 깨졌거나, 타입이 맞지 않거나,
+     * 정의되지 않은 필드가 들어온 경우다(명세 1.1).
+     * 파싱 메시지에 본문 일부가 들어 있을 수 있어 그대로 내보내지 않는다.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpServletRequest request) {
+        return build(ErrorCode.VALIDATION_ERROR, List.of(), request);
     }
 
     /**
@@ -54,7 +70,7 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.INVALID_QUERY, fields, request);
     }
 
-    /** 쿼리 파라미터 타입이 맞지 않는 경우(예: active=abc). */
+    /** 쿼리 파라미터 타입이 맞지 않는 경우(예: active=abc, status=FOO, page=abc). */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e,
                                                             HttpServletRequest request) {
