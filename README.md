@@ -84,9 +84,39 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | `FRONTEND_MEM_LIMIT`  | 아니요 | 프론트 컨테이너 메모리 상한                 | `64m`               |
 | `CLOUDFLARE_TUNNEL_TOKEN` | 프록시 사용 시 | Cloudflare Tunnel 토큰 (운영 측 계정에서 생성) | (비밀값, 운영 측 설정) |
 | `CLOUDFLARED_MEM_LIMIT` | 아니요 | 프록시 컨테이너 메모리 상한               | `128m`              |
+| `BACKUP_COPY_DIR`     | 운영 시 | 백업을 복사할 장비 밖 폴더 (운영: Google 공유 드라이브 동기화 폴더) | (빈 값 = 복사 안 함) |
+| `BACKUP_AGE_RECIPIENT` | `BACKUP_COPY_DIR` 사용 시 | 장비 밖 복사본 암호화용 age 공개키       | (운영 측 설정)      |
+| `BACKUP_KEEP_DAYS`    | 아니요 | 백업 보관 일수                              | `14`                |
+| `BACKUP_KEEP_MONTHS`  | 아니요 | 장비 밖에 매달 첫 백업을 따로 보관할 개월 수 | `0` (안 함)         |
 | `DB_PORT`             | 아니요 | 로컬 전용 DB 포트 (override에서만 사용)     | `5432`              |
 | `BACKEND_PORT`        | 아니요 | 로컬 전용 백엔드 포트 (override에서만 사용) | `8080`              |
 | `FRONTEND_PORT`       | 아니요 | 로컬 전용 웹 포트 (override에서만 사용)     | `3000`              |
+
+## 백업과 복원
+
+매일 `infra/backup/backup.sh`가 DB와 업로드 파일을 장비 안 `backups/`에 백업하고, `BACKUP_COPY_DIR`(운영: 운영 관리자만 접근하는 Google 공유 드라이브)로 **암호화해** 복사합니다. 설치·자동 실행·확인 방법은 [배포 가이드 4.3절](docs/DEPLOY.md#43-매일-백업과-장비-밖-복사)을 참고합니다.
+
+- 암호화는 [age](https://github.com/FiloSottile/age) 공개키 방식입니다. 장비에는 공개키(`BACKUP_AGE_RECIPIENT`)만 두고, 복호화 키는 운영 측이 장비 밖에 보관합니다. 장비 안 `backups/`는 암호화하지 않습니다.
+- 보관: 장비 안과 장비 밖 모두 `BACKUP_KEEP_DAYS`일(기본 14일). `BACKUP_KEEP_MONTHS`를 넣으면 장비 밖에 매달 첫 백업을 그 개월 수만큼 따로 둡니다.
+
+**장비 밖 백업에서 복원** (장비 고장·이전, [배포 가이드 4.4절](docs/DEPLOY.md#44-빈-장비-복구와-장비-이전)): 복호화 키 파일을 잠시 장비로 가져와 `-k`로 넘깁니다. 스크립트가 복호화한 뒤 복원합니다.
+
+```bash
+# 1) 복호화 키로 열리는지 먼저 확인한다 (PGDMP가 나오면 정상)
+age -d -i <복호화 키 파일> "<BACKUP_COPY_DIR>/db/portal-<시각>.dump.age" | head -c 5
+
+# 2) 복호화 후 복원. DB는 덤프 시점으로 되돌아가고, 업로드 파일을 덮어쓴다. 확인 질문에 yes를 입력한다
+infra/backup/restore.sh -k <복호화 키 파일> "<BACKUP_COPY_DIR>/db/portal-<시각>.dump.age" "<BACKUP_COPY_DIR>/uploads/uploads-<시각>.tar.age"
+
+# 3) 복원이 끝나면 키 파일을 장비에서 지운다
+rm <복호화 키 파일>
+```
+
+**장비 안 백업으로 되돌리기** (버전 올리기 실패 등, [배포 가이드 4.2절](docs/DEPLOY.md#42-되돌리기-최소-복구-명령)): 암호화하지 않았으므로 키가 필요 없습니다.
+
+```bash
+infra/backup/restore.sh backups/db/portal-<시각>.dump backups/uploads/<시각>
+```
 
 ## API 문서
 

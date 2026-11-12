@@ -17,7 +17,9 @@ services:
       # DB 파일은 컨테이너가 아니라 장비의 일반 폴더에 둔다 (인수 조건, 백업 대상)
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # -h 127.0.0.1(TCP)로 확인한다. 빈 DB 첫 기동 때 초기화용 임시 서버가 소켓으로만 잠깐 떴다가 내려가는데,
+      # 소켓으로 확인하면 그 사이에 healthy가 되어 복구·백엔드 접속이 "shutting down"으로 실패한다
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5

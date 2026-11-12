@@ -167,11 +167,8 @@ docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (h
 ### 4.1 버전 올리기
 
 ```bash
-# 1) 백업 (임시 명령. 백업·복구 스크립트는 #51에서 추가 예정)
-mkdir -p backups
-docker compose -f compose.yaml exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
-  > "backups/portal-$(date +%Y%m%d-%H%M).dump"
-tar czf "backups/uploads-$(date +%Y%m%d-%H%M).tgz" data/uploads
+# 1) 백업 (매일 자동 백업과 같은 스크립트, 4.3절). 마지막 줄에 만든 파일 이름이 나온다
+infra/backup/backup.sh
 
 # 2) 지금 버전을 적어 둔다 (되돌릴 때 필요)
 git rev-parse --short HEAD
@@ -186,35 +183,118 @@ docker compose -f compose.yaml ps
 ```
 
 - 스키마 변경은 백엔드가 뜰 때 Flyway가 자동으로 적용합니다. 이미 적용된 변경은 다시 돌지 않습니다.
-- 백업 파일은 운영 담당이 장비 밖 저장소로 복사합니다. 저장소 위치는 운영 측이 정합니다(미정, #51).
+- `BACKUP_COPY_DIR`을 설정했다면 백업 스크립트가 장비 밖 폴더로 암호화해 함께 복사합니다(4.3절).
 
 ### 4.2 되돌리기 (최소 복구 명령)
 
 새 버전이 뜨지 않거나 데이터가 잘못됐을 때, 4.1에서 만든 백업으로 되돌립니다. 백업 이후에 들어온 데이터는 사라집니다.
+
+복구하는 동안(로컬 시험 기준 1분 안팎) 포털에 접속할 수 없고, 접속 프록시를 쓰면 사용자에게 Cloudflare 오류 화면이 보입니다. 시작 전에 사용자에게 점검을 공지합니다.
 
 ```bash
 # 1) 이전 버전 코드로 돌아간다 (4.1의 2번에서 적어 둔 값)
 git checkout <이전 버전>
 docker compose -f compose.yaml build
 
-# 2) DB를 쓰는 서비스를 멈춘다 (db는 켜 둔다)
-docker compose -f compose.yaml stop backend frontend
-
-# 3) DB 복구. 백업 시점 상태로 테이블을 지우고 다시 만든다
-docker compose -f compose.yaml exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  < backups/portal-<날짜>.dump
-
-# 4) 업로드 파일 복구. 백업에 있던 파일을 덮어쓴다(백업 뒤에 새로 올린 파일은 남는다)
-tar xzf backups/uploads-<날짜>.tgz
-
-# 5) 다시 띄우고 확인
-docker compose -f compose.yaml up -d
-docker compose -f compose.yaml ps
+# 2) 4.1에서 만든 백업으로 복구한다. 확인 질문에 yes를 입력한다
+infra/backup/restore.sh backups/db/portal-<시각>.dump backups/uploads/<시각>
 ```
 
-1번 뒤에는 저장소가 특정 버전에 고정된 상태라 `git pull`이 되지 않습니다. 문제를 고친 새 버전으로 다시 올릴 때는 먼저 `git switch <원래 브랜치>`로 돌아갑니다.
+- `restore.sh`는 `db`만 켜고 `backend`·`frontend`를 멈춘 뒤 DB를 한 트랜잭션으로 복구합니다. 중간에 실패하면 복구 전 상태로 남습니다. 그다음 업로드 파일을 덮어쓰고(백업 뒤에 새로 올린 파일은 남습니다) 전체를 다시 띄워 healthy까지 기다립니다.
+- 업로드 파일을 되돌리지 않으려면 두 번째 인자를 빼면 됩니다.
+- 1번 뒤에는 저장소가 특정 버전에 고정된 상태라 `git pull`이 되지 않습니다. 문제를 고친 새 버전으로 다시 올릴 때는 먼저 `git switch <원래 브랜치>`로 돌아갑니다.
+- 복구는 반드시 1번(이전 버전 빌드) 뒤에 합니다. 새 버전 코드로 띄우면 백엔드가 복구한 DB에 새 마이그레이션을 다시 적용합니다. 이 스크립트가 들어오기 전(#51 이전) 버전에는 `restore.sh`가 없으므로, 그 버전으로 되돌려야 하면 개발 담당에게 연락합니다.
 
-확인 상태: 로컬(Windows, Docker Desktop)에서 시드를 넣은 DB를 백업하고 사용자 데이터를 지운 뒤 위 3~5번으로 복구해, 사용자 수(21건)와 업로드 파일 내용이 백업 시점과 같고 세 서비스가 healthy로 돌아오는 것을 확인했습니다. 빈 장비 복구 리허설과 걸린 시간 기록은 #51에서 합니다.
+### 4.3 매일 백업과 장비 밖 복사
+
+`infra/backup/backup.sh` 한 번이 다음을 합니다. 실패하면 0이 아닌 값으로 끝나고 로그에 `오류:` 줄을 남깁니다.
+
+| 대상 | 저장 위치 | 방식 |
+| --- | --- | --- |
+| DB | `backups/db/portal-<시각>.dump` | `pg_dump` 압축 형식. 받은 뒤 `pg_restore --list`로 읽히는지 확인하고 나서야 완성본 이름으로 바꿉니다 |
+| 업로드 파일 | `backups/uploads/<시각>/` | `rsync --link-dest` 스냅숏. 전날과 같은 파일은 하드링크라 날마다 전체를 복사하지 않습니다 |
+| 보관 정리 | 위 두 곳과 장비 밖 | `BACKUP_KEEP_DAYS`(기본 14일)가 지난 것을 지웁니다. 새 백업이 성공한 뒤에만 지웁니다 |
+| 장비 밖 복사 | `BACKUP_COPY_DIR/db/portal-<시각>.dump.age`, `BACKUP_COPY_DIR/uploads/uploads-<시각>.tar.age` | age 공개키(`BACKUP_AGE_RECIPIENT`)로 암호화합니다. 업로드 파일은 그날 스냅숏 전체를 tar 하나로 묶습니다 |
+| 월 보관 (선택) | `BACKUP_COPY_DIR/monthly/` | `BACKUP_KEEP_MONTHS`가 1 이상이면 매달 첫 백업을 따로 두고 그 개월 수만큼 보관합니다. 기본 0(안 함). 예: 6개월이면 `BACKUP_KEEP_MONTHS=6` |
+
+- 보관 기간과 장비 밖 저장소는 운영 측 답변(2026-11-10, 2026-11-11)을 따릅니다. `BACKUP_COPY_DIR`은 운영 관리자만 멤버인 Google 공유 드라이브를 운영 Mac에 동기화한 폴더입니다. 접근 권한은 운영 측이 공유 드라이브 멤버로 관리하고, 담당자가 바뀌면 멤버에서 빼서 회수합니다.
+- `BACKUP_COPY_DIR`을 비워 두면 장비 밖 복사를 건너뛰고 경고만 남깁니다. 값을 넣었는데 폴더가 없거나(Drive 연결 끊김) `BACKUP_AGE_RECIPIENT`가 비어 있으면 장비 밖에 아무것도 쓰지 않고 실패로 끝납니다(사용자 정보가 평문으로 올라가지 않게). 이때도 장비 안 백업은 만들어집니다.
+- 장비 안 `backups/`는 암호화하지 않습니다. 원본 DB와 같은 디스크에 있어 암호화로 지키는 것이 거의 없고, 4.2절 되돌리기를 장비 밖 키 없이 할 수 있게 하기 위해서입니다.
+- 장비 밖 업로드 백업은 날마다 전체를 올리므로 장비 밖 용량은 대략 "업로드 전체 크기 × 보관 일수"(월 보관을 켜면 개월 수만큼 더)입니다. 업로드가 크게 늘면 개발 담당에게 알립니다.
+- 백업과 복구는 `backups/.lock`으로 동시에 돌지 않습니다. 스크립트가 강제 종료되어 이 폴더가 남았다면, 다른 백업·복구가 없는 것을 확인하고 `rmdir backups/.lock`으로 지웁니다.
+- 백업에는 사용자 정보가 들어 있습니다. 화면에서 지운 데이터와 파일도 장비 안과 장비 밖 백업에 보관 기간(기본 14일) 동안 남고, 월 보관을 켜면 월 보관본에는 그 개월 수만큼 남습니다.
+
+**암호화 키 준비 (운영 측, 처음 한 번)**: 장비에는 공개키만 두고, 복호화 키는 장비 밖에 보관합니다.
+
+```bash
+brew install age                       # Ubuntu: sudo apt install age
+age-keygen -o portal-backup-key.txt    # 복호화 키 파일을 만든다. 화면의 "Public key: age1..." 값이 공개키다
+```
+
+- 공개키(`age1...`)를 `.env`의 `BACKUP_AGE_RECIPIENT`에 넣습니다. 공개키는 비밀값이 아니지만 다른 설정과 같이 `.env`에만 둡니다.
+- `portal-backup-key.txt`(복호화 키)는 아래 "백업 확인"의 등록한 날 확인을 마친 뒤 운영 측 보관 위치로 옮기고, 장비와 공유 드라이브에서는 지웁니다. **이 키를 잃으면 장비 밖 백업을 열 수 없습니다.**
+
+**Mac 자동 실행 (launchd)**: 아래를 `~/Library/LaunchAgents/com.axportal.backup.plist`로 저장합니다. `<저장소 경로>`는 실제 절대 경로로 바꿉니다. 매일 02:30에 실행합니다(공휴일 갱신 04:00과 겹치지 않게). Mac이 잠자기 중이었으면 깨어날 때 실행하고, 꺼져 있던 날은 건너뜁니다(launchd 동작, 공식 문서 확인 필요).
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.axportal.backup</string>
+  <key>ProgramArguments</key><array><string><저장소 경로>/infra/backup/backup.sh</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>30</integer></dict>
+  <!-- launchd는 PATH가 짧아 Homebrew로 설치한 docker를 찾지 못한다 -->
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StandardOutPath</key><string><저장소 경로>/backups/backup.log</string>
+  <key>StandardErrorPath</key><string><저장소 경로>/backups/backup.log</string>
+</dict>
+</plist>
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.axportal.backup.plist   # 등록
+launchctl kickstart gui/$(id -u)/com.axportal.backup                                # 지금 한 번 실행해 확인
+tail -n 20 backups/backup.log                                                        # "백업 완료" 줄 확인
+```
+
+- 저장소는 `~/Documents`나 `~/Desktop`이 아닌 곳(예: `~/ax-portal`)에 둡니다. macOS 개인정보 보호 설정 때문에 launchd에서 실행한 스크립트가 이 폴더들과 Google Drive 폴더를 읽지 못할 수 있습니다. `Operation not permitted`가 나오면 시스템 설정의 전체 디스크 접근 권한을 확인합니다(공식 문서 확인 필요).
+- Linux는 cron 한 줄로 같습니다: `30 2 * * * cd <저장소 경로> && infra/backup/backup.sh >> backups/backup.log 2>&1`
+
+**백업 확인 (운영 담당)**: 백업 실패 알림(9절, CL06)이 생기기 전까지는 실패해도 로그에만 남습니다.
+
+- 등록한 날: 위 `kickstart`로 한 번 돌려 `백업 완료` 줄과 `BACKUP_COPY_DIR`에 새 덤프가 생긴 것을 확인하고, 복호화 키로 열리는지 확인합니다: `age -d -i portal-backup-key.txt "<BACKUP_COPY_DIR>/db/portal-<시각>.dump.age" | head -c 5`가 `PGDMP`를 출력하면 정상입니다.
+- 그 뒤 주 1회: 아래로 최근 날짜의 `백업 완료`가 있는지, `오류:` 줄이 없는지 확인합니다. 문제가 있으면 개발 담당에게 로그를 전달합니다.
+
+```bash
+grep -E "백업 완료|오류:" backups/backup.log | tail -n 7
+```
+
+### 4.4 빈 장비 복구와 장비 이전
+
+장비가 고장 났거나 다른 장비로 옮길 때, 장비 밖 복사본(`BACKUP_COPY_DIR`)으로 새 장비에 포털을 되살립니다.
+
+```bash
+# 1) 새 장비에 2.1~2.2절대로 설치한다(clone, .env). 아직 up 하지 않는다
+#    .env는 기존 장비 값을 그대로 옮긴다(비밀번호가 달라도 복구는 되지만, 키·토큰을 다시 받지 않아도 된다)
+
+# 2) 복호화 키 파일을 잠시 장비로 가져와, 장비 밖 복사본의 가장 최근 덤프·업로드 백업(같은 시각)으로 복구한다
+#    스크립트가 복호화한 뒤 복구한다. db가 없으면 새로 만들어 복구한다
+infra/backup/restore.sh -k <복호화 키 파일> "<BACKUP_COPY_DIR>/db/portal-<시각>.dump.age" "<BACKUP_COPY_DIR>/uploads/uploads-<시각>.tar.age"
+rm <복호화 키 파일>   # 복구가 끝나면 장비에서 지운다
+
+# 3) 접속 프록시를 쓰면 함께 띄운다 (2.5절)
+docker compose -f compose.yaml -f compose.proxy.yaml up -d
+```
+
+- 기존 장비를 계속 쓸 수 있다면 사용자에게 점검을 공지하고, 이전 직전에 `infra/backup/backup.sh`를 한 번 더 돌려 최신 백업을 만들고, 기존 장비의 포털을 멈춘 뒤 옮깁니다(`docker compose -f compose.yaml down`. `-v`는 붙이지 않습니다).
+- 새 장비에 `age`를 설치하고(4.3절 암호화 키 준비의 `brew install age`. 키는 새로 만들지 않고 기존 공개키를 그대로 씁니다), 매일 백업(4.3절)을 다시 등록합니다. 기존 장비의 launchd 등록은 `launchctl bootout gui/$(id -u)/com.axportal.backup`으로 해제합니다.
+- 확인 상태(2026-11-11, 로컬 Windows + Docker Desktop, 스크립트는 Linux 컨테이너(alpine, GNU 도구)에서 실행):
+  - 백업: 예시 데이터 DB(덤프 120KB)와 시험 파일 2개를 백업하는 데 1초. 두 번째 백업의 업로드 파일이 첫 번째와 같은 inode(하드링크). 15일 지난 덤프·스냅숏이 장비 안과 장비 밖 폴더에서 지워짐. 장비 밖 폴더가 없으면, 보관 일수가 0이면, 잠금이 남아 있으면 각각 실패(종료 코드 1).
+  - 빈 장비 복구: 새로 clone한 폴더(`data/` 없음, `.env`는 다른 비밀번호)에서 장비 밖 복사본(암호화를 넣기 전 평문 형식)으로 `restore.sh`를 실행해 세 서비스 healthy까지 **44초**(이미지 빌드 19초 별도). 33개 테이블의 행 수와 업로드 파일 sha256이 원본과 같고, Flyway는 "up to date"로 마이그레이션을 다시 적용하지 않음.
+  - 기존 장비 복구(4.2절 경우): 35초, 행 수 일치. 확인 질문에 yes가 아니면 아무것도 바꾸지 않고 끝남.
+  - 암호화(age 1.2.1): 장비 밖 파일이 age 형식이고 평문 덤프 문자열이 없음. 복호화한 덤프의 sha256이 장비 안 덤프와 같음. 장비 밖 암호화 백업으로 기존 장비 복구 43초, 33개 테이블 행 수 일치, 지운 업로드 파일이 복원되어 sha256 일치. `-k`가 없거나 틀린 키면 서비스를 멈추기 전에 실패(종료 코드 1). 공개키 없이 `BACKUP_COPY_DIR`만 있으면 장비 밖에 쓰지 않고 실패. 15일 지난 장비 밖 파일과 200일 지난 월 보관본(6개월 설정)이 지워지고, 같은 달 두 번째 백업은 월 보관본을 늘리지 않음.
+  - 확인하지 못한 것: Mac(launchd 실행, macOS 기본 `rsync`의 `--link-dest`와 `tar`, Homebrew `age`, Google 공유 드라이브 폴더 권한)과 실제 규모 데이터의 백업·복구 시간. #49 리허설에서 확인합니다.
 
 ## 5. 보안 수정 반영
 
@@ -293,8 +373,7 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 | 항목 | 명세 요구 | 상태 |
 | --- | --- | --- |
 | 사내 도메인 연결 | 사내 도메인 + HTTPS로 접속 | 구성과 임시 주소 확인은 2.5절. 토큰·도메인 연결은 운영 측이 운영 Mac에서 진행 |
-| 백업·복구 스크립트 | 일일 백업을 장비 밖으로 복사, 복구 절차 | 미구현 (#51). 4절의 임시 명령만 있음 |
-| 복구 리허설·장비 이전 절차서 | 빈 장비 복구 1회와 걸린 시간 기록 | 미실시 (#51) |
+| 백업 실패 알림 | 백업이 실패하면 운영 담당이 알 수 있어야 함 | 미구현. 지금은 종료 코드와 `backups/backup.log`만 남고, 운영 담당이 주 1회 확인(4.3절). 메신저 알림(CL06)이 생기면 연결 |
 | 운영 Mac 실측 | 운영 장비에서 설치·재부팅 확인 | 미실시 (#49). 현재 확인은 Windows(x86_64) 로컬과 CI(arm64 빌드) |
 | 운영 관찰 | 로그 14일 보관, 디스크 사용량 경고 | 미구현 (#52) |
 | 예시 데이터 지우기 | 한 명령으로 예시 데이터만 삭제 | 미구현 (#53) |
