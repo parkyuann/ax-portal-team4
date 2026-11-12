@@ -5,3 +5,4 @@ export { FeedbackState } from './FeedbackState.tsx';
 export { ConfirmDialog } from './ConfirmDialog.tsx';
 export { PageLayout } from './PageLayout.tsx';
 export { AppIcon, iconNames } from './AppIcon.tsx';
+export { CalendarDatePicker } from './CalendarDatePicker.tsx';

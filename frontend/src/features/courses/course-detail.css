@@ -1,0 +1,18 @@
+.course-detail { display: grid; gap: 24px; min-width: 0; }
+.course-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.course-detail-heading h1 { margin: 0 0 6px; font-size: 28px; }
+.course-detail-heading p { margin: 0; }
+.course-detail-overview { display: grid; grid-template-columns: minmax(0,1fr) 330px; gap: 32px; }
+.course-detail-overview p { margin: 8px 0 0; }
+.course-detail-columns { display: grid; grid-template-columns: minmax(0,1fr) 340px; align-items: start; gap: 20px; }
+.course-detail-stack { display: grid; gap: 20px; min-width: 0; }
+.course-detail .ant-tabs-nav { margin-bottom: 0; }
+.course-detail-form-type { color: var(--ds-primary); font-weight: 600; margin: 20px 0; }
+.course-detail-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.course-detail-notice { display: flex; align-items: flex-start; gap: 10px; background: var(--ds-warningBg); padding: 14px; border-radius: 6px; }
+.course-task-title.ant-btn { padding: 0; height: auto; white-space: normal; text-align: left; font-weight: 600; color: var(--ds-text); }
+.course-detail .course-task-overdue > td { background: var(--ds-dangerBg); }
+.course-deadline-shift { font-size: 11px; color: var(--ds-warning); }
+.course-detail .ant-form-item { margin-bottom: 20px; }
+.course-detail-metadata { margin-top: 12px; }
+@media (max-width: 1200px) { .course-detail-columns { grid-template-columns: minmax(0,1fr); } .course-detail-overview { grid-template-columns: minmax(0,1fr); } }

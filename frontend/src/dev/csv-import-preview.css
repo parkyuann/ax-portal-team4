@@ -1,0 +1,24 @@
+.csv-import { display: flex; flex-direction: column; gap: 24px; }
+.csv-import-steps { display: flex; align-items: center; gap: 16px; color: var(--ds-secondary); flex-wrap: wrap; }
+.csv-import .ant-card { border-radius: 12px; }
+.csv-import .ant-card-head { border-bottom: 0; min-height: 60px; }
+.csv-import .ant-card-head-title { font-size: 18px; }
+.csv-import .ant-card-body { padding: 0 24px 24px; }
+.csv-import .ant-card-extra { font-size: 12px; }
+.csv-import-file { display: grid; grid-template-columns: minmax(0,1fr) 290px; gap: 24px; align-items: center; }
+.csv-import-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px; background: var(--ds-page); border: 1px dashed var(--ds-border); border-radius: 8px; text-align: center; overflow-wrap: anywhere; }
+.csv-import-drop .ds-muted, .csv-import-validation .ds-muted { font-size: 12px; }
+.csv-import-validation { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.csv-import-file + .ant-alert { margin-top: 20px; }
+.csv-import-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
+.csv-import-summary .ant-card-body { padding: 20px; }
+.csv-import-summary .ant-card-body > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 12px; }
+.csv-import-summary strong { font-size: 30px; }
+.csv-count-1 { color: var(--ds-primary); }
+.csv-count-2, .csv-import-error { color: var(--ds-danger); }
+.csv-import-notice { display: flex; gap: 12px; align-items: center; background: var(--ds-dangerBg); padding: 16px; border-radius: 6px; }
+.csv-import-bottom { display: flex; justify-content: space-between; gap: 20px; align-items: center; }
+.csv-import-bottom > div { display: flex; gap: 8px; flex-shrink: 0; }
+.csv-import .ant-table-cell { vertical-align: middle; }
+.csv-import .ds-status { border-radius: 4px; padding: 2px 8px; }
+@media (max-width: 1100px) { .csv-import-file { grid-template-columns: 1fr; } .csv-import-validation { flex-direction: row; flex-wrap: wrap; align-items: center; } .csv-import-summary { grid-template-columns: repeat(2,minmax(0,1fr)); } .csv-import-bottom { align-items: flex-start; flex-direction: column; } }

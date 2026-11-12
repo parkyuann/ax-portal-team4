@@ -65,3 +65,18 @@ npm run preview
 
 - [Tailwind CSS Vite 설정](https://tailwindcss.com/docs/installation/using-vite)
 - [Ant Design Vite 설정](https://ant.design/docs/react/use-with-vite/)
+
+## 관리자 과정 관리 목업 검수
+
+`npm run dev`로 실행한 개발 서버에서 다음 주소를 엽니다. BASE_PATH 설정이 있다면 해당 접두사를 붙입니다.
+
+| 시나리오 | 경로 |
+| --- | --- |
+| 목록 복원 | `/workspace?view=courses&q=COURSE&page=2` → 상세 → 목록으로 |
+| 조직·상태 필터 복원 | `/workspace?view=courses&q=COURSE&orgUnitId=org-1&status=ONGOING` → 상세 → 목록으로 |
+| 정상 상세 | `/workspace?view=courses&courseId=course-1` |
+| 수정 진입 | `/workspace?view=courses&courseId=course-1&mode=edit` |
+| 접근 거부 | `/workspace?view=courses&courseId=course-forbidden` |
+| 과정 없음 | `/workspace?view=courses&courseId=course-missing` |
+
+FE03.01의 상세·수정 진입 및 접근 오류는 목업으로 처리합니다. 상세 조회는 동기 목업이므로 별도 로딩 상태가 없고, 조회 대상이 없으면 404 화면을 표시합니다. 403·404는 재시도 대신 목록 복귀를 제공합니다. 수정 입력·저장은 FE03.02, 실제 권한·조회 및 서버 오류 검증은 FE03.90 범위입니다.

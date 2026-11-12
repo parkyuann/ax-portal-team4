@@ -9,7 +9,7 @@ let server;
 let ApprovalPage;
 let LoginPage;
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ ApprovalPage } = await server.ssrLoadModule('/src/features/auth/ApprovalPage.tsx'));
   ({ LoginPage } = await server.ssrLoadModule('/src/features/auth/LoginPage.tsx'));
 });

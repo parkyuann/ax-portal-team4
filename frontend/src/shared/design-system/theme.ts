@@ -31,6 +31,7 @@ export function createComponentTokens(mode: 'light' | 'dark') {
       fontWeight: 600 },
     Card: { borderRadiusLG: foundations.radius.card, bodyPadding: 24, headerFontSize: 18 },
     Input: { activeBorderColor: p.focus, hoverBorderColor: p.primary, activeShadow: `0 0 0 2px ${p.infoBg}` },
+    DatePicker: { cellWidth: 40, cellHeight: 28, textHeight: 40 },
     Select: { activeBorderColor: p.focus, hoverBorderColor: p.primary, optionSelectedBg: p.infoBg },
     Modal: { borderRadiusLG: foundations.radius.card, contentBg: p.overlay, headerBg: p.overlay },
     Tag: { borderRadiusSM: foundations.radius.pill },
