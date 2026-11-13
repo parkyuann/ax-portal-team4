@@ -91,3 +91,85 @@ CI 성공은 이전 커밋의 결과이며 새 로컬 코드의 GitHub CI 성공
 증적은 NLP 로컬 close_1102_eval_v1, reviewed_routing_replay_v1,
 gate_connection_audit_v1과 close_1102_work_v1에 보존한다. 검수 표현 밖의 자연어,
 실제 사용자 선택, HTTP/인증/DB/로그/관리 반영, 팀 리뷰·신규 CI는 미완료다.
+
+## 11/11 색인 HTTP·V3 검색 통합 검수
+
+공식 명세를 2026-11-11 재조회했다. 페이지 마지막 수정 시각은
+2026-10-28T01:39:26.934Z이며 관련 필수 요구는 F16 문서명·쪽·구절 검색과 F18 사업 범위다.
+NLP 색인 접수·폴링과 V3 저장, 서버가 허용한 문서의 현재 색인 검색을 구현했다.
+
+| 검수 | 환경과 실제 결과 |
+| --- | --- |
+| 기본 단위 테스트 | Python 3.13, 70개 통과 |
+| V3 정확 검색 | Docker PostgreSQL 17.11·pgvector 0.8.6, 실제 psycopg 연결로 8개 통과. 권한 범위·빈 범위·교체 진행·실패·전환·비활성·미완료·모델 리비전을 확인했다. HNSW가 있어도 정확 검색 쿼리가 해당 벡터 인덱스를 사용하지 않는 실행 계획과 동일 결과를 확인했다. 테스트 행과 임시 인덱스는 롤백했다. |
+| Spring 경유 색인·실패 | 백엔드 `feat/nlp-index-client` `c6b80ff`와 10개 통과. 정상 PDF는 3쪽·3청크로 커밋됐다. 파일 없음·해시/크기 불일치·텍스트 없음·두 번째 쪽 청크 INSERT 실패를 구분했다. 저장 실패는 버전과 청크가 모두 0행이었다. |
+| 조회 장애 | NLP 404·503·응답 지연·서비스 중단이 현재 포털에서 모두 HTTP 200·빈 본문으로 나타났다. 이는 현재 동작을 재현한 결과다. Spring 오류 구분은 연동 합의 대상이다. |
+
+검색 순위 회귀는 통제한 합성 벡터를 사용했다. 색인 통합 검수는 로컬의 실제 더미 PDF와
+고정 E5 CPU 모델을 사용했다. 위 결과의 측정 환경은 Windows 개발 PC이며
+운영 Mac의 지연·재현율과 ASK01·DOC03·파일 교체의 전체 동작은 후속 검수 대상이다.
+팀 리뷰와 이 변경분의 원격 CI 결과는 PR에서 확인한다.
+
+### 선택 검수 실행
+
+별도 V3 개발 DB에 팀 마이그레이션과 `seed/dev-seed.sql`을 적용하고,
+아래 환경 변수를 실행할 셸에 설정한다. 비밀값은 로컬에서 관리한다.
+
+- `NLP_TEST_DATABASE_URL`은 검수 DB 접속 정보다.
+- `NLP_TEST_UPLOAD_ROOT`는 Spring과 NLP가 함께 읽는 테스트 업로드 폴더다.
+- `NLP_TEST_MODEL_CACHE`는 고정 E5 모델 캐시 폴더다.
+- `NLP_TEST_SAMPLE_PDF`는 텍스트가 있는 2쪽 이상 테스트 PDF의 실제 경로다.
+- `NLP_TEST_PORTAL_URL`은 관리자 로그인과 수동 트리거를 사용할 포털 주소다.
+- `NLP_TEST_PORT`의 기본값은18000이다. 컨테이너의 `NLP_BASE_URL`을
+  `http://host.docker.internal:18000`으로 맞추고 `NLP_MANUAL_TRIGGER=true`로 실행한다.
+
+위 여섯 변수는 통합 검수 스크립트에서 사용하는 값이다. 실행할 셸에서 설정한다.
+
+```dotenv
+NLP_TEST_DATABASE_URL=
+NLP_TEST_UPLOAD_ROOT=
+NLP_TEST_MODEL_CACHE=
+NLP_TEST_SAMPLE_PDF=
+NLP_TEST_PORTAL_URL=http://localhost:18080
+NLP_TEST_PORT=18000
+```
+
+저장소의 `nlp/`에서 필요한 패키지를 설치하고 실행한다.
+
+```bash
+python -m pip install -r requirements-index-api.txt
+PYTHONPATH=. python tests/verify_postgres_search.py --output search-result.json
+PYTHONPATH=. python tests/verify_spring_index.py --output spring-result.json
+```
+
+PowerShell에서는 `$env:PYTHONPATH = (Get-Location).Path`를 설정하고 같은 Python 명령을 실행한다.
+Spring 검수 스크립트는 루프백에 NLP 서버를 띄웠다가 종료한다. 검수용 문서와 PDF는
+결과 대조를 위해 남기고, 실패 주입용 DB 제약은 종료 시 제거한다.
+타임아웃 재현은 백엔드 읽기 제한10초에 맞춰12초 지연을 주입한다.
+검수 스크립트는 기본 단위 테스트 탐색과 별도로 실행한다.
+
+## 2026-11-13 리뷰 반영 후 검수
+
+백엔드 PR #83 `063db05`를 다시 빌드한 별도 Compose에서 위 명령으로 실행했다.
+Windows 호스트의 실제 E5 모델·공유 PDF와 PostgreSQL17/pgvector0.8.6을 사용했다.
+일반 배포나 운영 Mac 성능 검수가 아니다.
+
+| 검수 | 실제 결과 |
+|---|---|
+| 기본 단위 테스트 | 70개 통과 |
+| `tests/verify_index_retry.py` | 7개 통과. 상태별 재접수, 실패 이력 보존, 32개 동시 요청, 두 HTTP 경로·404 확인 |
+| `tests/verify_spring_index.py` | 15개 항목 통과. 정상·실패·권한·입력·통신 오류의 현재 동작 대조 |
+| `tests/verify_postgres_search.py` | 8개 항목 통과. 범위·활성 판·교체 실패·새 판 전환 대조, fixture 전부 롤백 |
+
+정상 PDF는3쪽·3청크·색인1행으로 저장됐고 문자열 `indexVersionId`가 DB와 일치했다.
+실패4종의 최초 접수와 재시도에서 색인·청크0행을 확인했다. 빈 PDF는 `NO_TEXT`였다.
+비관리자의 접수·조회403, 없는 작업404와 `retryable: false`, NLP503·타임아웃·중단 후
+접수/조회503과 `retryable: true`를 확인했다. 잘못된 `fileVersion`은 공통 입력 규약의422다.
+
+검수15개 통과는 모든 오류 정책이 적합하다는 의미가 아니다. NLP409·422가 포털에서
+재시도 가능한503으로 바뀌는 현재 동작도 재현했으며 백엔드 후속 수정이 필요하다.
+첫 실행은 입력 오류를400으로 가정한 검수 기대값 때문에 중단됐다. 공통 API 규약과
+실제422 `VALIDATION_ERROR`를 대조한 뒤 기대값을 수정하고 새 fixture로 다시 실행했다.
+
+작업 상태는 메모리여서 재시작하면 유실된다. 기본 재시도 검사도 영속화·다중 프로세스·
+실제 포털 스케줄러를 검증하지 않는다. 업로드·파일 교체·활성 포인터 전환·운영 성능은 미검증이다.

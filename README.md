@@ -79,6 +79,9 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | `BASE_PATH`           | 아니요 | 앱이 붙는 경로                              | (빈 값 = 루트)      |
 | `ALERT_WEBHOOK_URL`   | 아니요 | 메신저 알림 웹훅 URL                        | (비밀값, 각자 설정) |
 | `HOLIDAY_API_KEY`     | 아니요 | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
+| `NLP_UPLOAD_ROOT`     | NLP 로컬 실행 시 | 공유 PDF 폴더 | (각자 설정) |
+| `NLP_MODEL_CACHE`     | NLP 로컬 실행 시 | 고정 E5 모델 캐시 폴더 | (각자 설정) |
+| `NLP_INDEX_DATABASE_URL` | NLP 로컬 실행 시 | 색인용 V3 PostgreSQL 접속 정보 | (비밀값, 각자 설정) |
 | `DB_MEM_LIMIT`        | 아니요 | DB 컨테이너 메모리 상한                     | `512m`              |
 | `BACKEND_MEM_LIMIT`   | 아니요 | 백엔드 컨테이너 메모리 상한 (힙은 이 값의 75%) | `768m`         |
 | `FRONTEND_MEM_LIMIT`  | 아니요 | 프론트 컨테이너 메모리 상한                 | `64m`               |

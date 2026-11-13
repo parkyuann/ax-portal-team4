@@ -4,6 +4,9 @@
 |---|---|---|
 | 로컬 임베딩 | sentence-transformers 6.2.0 | Apache-2.0 |
 | 쪽별 PDF 추출 | pypdf 6.10.0 | BSD-3-Clause |
+| 색인 HTTP 계약·검증 | FastAPI 0.162.2, Pydantic 2.14.3 | MIT |
+| 로컬 색인 HTTP 실행 | Uvicorn 0.54.0 | BSD-3-Clause |
+| V3 트랜잭션 저장 | psycopg 및 psycopg-binary 3.3.8 | LGPL-3.0-only |
 | 고정 모델 | intfloat/multilingual-e5-small | MIT, revision 614241f622f53c4eeff9890bdc4f31cfecc418b3 |
 
 추가 이유는 로컬 문장/구절 임베딩과 쪽별 원문 추출이다. 1차 생성형 모델이나 유료
