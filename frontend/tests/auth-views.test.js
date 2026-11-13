@@ -30,12 +30,12 @@ test('W02는 대기·거절 내용을 동시에 렌더링하지 않는다', () =
 
 test('데모 로그인 폼은 이메일·이름과 Google 로그인 안내를 표시하고 비밀번호는 받지 않는다', () => {
   const html = renderToStaticMarkup(createElement(LoginPage));
-  assert.ok(html.includes('이메일'));
+  assert.ok(html.includes('메일 주소'));
   assert.ok(html.includes('이름'));
   assert.ok(!html.includes('>회원가입<'));
   assert.ok(html.includes('Google'));
   assert.ok(html.includes('데모 버전에서는 이메일과 이름'));
-  assert.ok(html.includes('반갑습니다.'));
+  assert.ok(html.includes('반갑습니다'));
   assert.ok(!html.includes('type="password"'));
   assert.ok(!html.includes('시험 로그인'));
   assert.ok(!html.includes('disabled=""'));

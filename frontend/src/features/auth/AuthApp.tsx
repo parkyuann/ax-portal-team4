@@ -5,6 +5,7 @@ import { AuthLayout } from './AuthLayout.tsx';
 import { LoginPage } from './LoginPage.tsx';
 import { ApprovalPage } from './ApprovalPage.tsx';
 import { ApiError, authApi, getDestination, loginWithApplication, paths } from './authApi.ts';
+import { useDesignSystem } from '../../shared/design-system/DesignSystemProvider.tsx';
 import { previewContext } from './preview.ts';
 
 export function AuthApp() {
@@ -16,14 +17,8 @@ export function AuthApp() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [dialog, setDialog] = useState<AuthDialog | null>(null);
-  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
-
-  useEffect(() => {
-    const query = matchMedia('(prefers-color-scheme: dark)');
-    const listener = (event: MediaQueryListEvent) => setDark(event.matches);
-    query.addEventListener('change', listener);
-    return () => query.removeEventListener('change', listener);
-  }, []);
+  const { resolvedMode } = useDesignSystem();
+  const dark = resolvedMode === 'dark';
 
   const acceptContext = useCallback((next: AuthContext) => {
     getDestination(next);
@@ -104,14 +99,15 @@ export function AuthApp() {
     finally { setBusy(false); }
   }
   return <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: {
-    colorPrimary: '#ff6000', borderRadius: 6, fontFamily: '"Noto Sans KR", "Malgun Gothic", sans-serif',
-    colorText: dark ? '#f3f4f6' : '#1c1c1c', controlHeight: 36,
+    colorPrimary: '#ff6000', borderRadius: 6, fontFamily: 'Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif',
+    colorText: dark ? '#f9f9f9' : '#1c1c1c', controlHeight: 36,
+    ...(dark ? { colorBgContainer: '#24272f', colorBgElevated: '#24272f', colorTextSecondary: '#adb2bc', colorBorder: '#3a3f4b' } : {}),
   } }}>
     <AuthLayout user={context?.user} busy={busy} onLogout={logout} onInfo={setDialog}>
-      {preview && <div className="preview-banner">개발용 화면 미리보기 · 실제 로그인 및 데이터 저장이 수행되지 않습니다.</div>}
-      {error && <div className="page-feedback"><Alert title={error} type="error" showIcon /></div>}
-      {loading ? <div className="loading-state" role="status"><Spin size="large" /><p>로그인 상태를 확인하고 있어요.</p></div> : context?.user ?
-        <ApprovalPage key={context.user.status} context={context} application={application} preview={Boolean(preview)} busy={busy} onRefresh={refresh} onInfo={setDialog} notice={notice} onSessionExpired={() => { setContext(null); setApplication(null); history.replaceState(null, '', paths.login); setError('로그인이 만료되었습니다. 다시 로그인해 주세요.'); }} /> :
+      {preview && <div className="bg-[var(--auth-tag-bg)] px-6 py-2 text-center text-xs text-[var(--auth-tag-text)] min-[801px]:py-1">개발용 화면 미리보기 · 실제 로그인 및 데이터 저장이 수행되지 않습니다.</div>}
+      {error && <div className="pb-4"><Alert title={error} type="error" showIcon /></div>}
+      {loading ? <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 text-[var(--auth-muted)]" role="status"><Spin size="large" /><p>로그인 상태를 확인하고 있어요.</p></div> : context?.user ?
+        <ApprovalPage dark={dark} key={context.user.status} context={context} application={application} preview={Boolean(preview)} busy={busy} onRefresh={refresh} onInfo={setDialog} notice={notice} onBack={logout} onSessionExpired={() => { setContext(null); setApplication(null); history.replaceState(null, '', paths.login); setError('로그인이 만료되었습니다. 다시 로그인해 주세요.'); }} /> :
         <LoginPage busy={busy} onLogin={submitCredentials} onInfo={setDialog} />}
     </AuthLayout>
     <Modal title={dialog?.title} open={Boolean(dialog)} onCancel={() => setDialog(null)} footer={<Button onClick={() => setDialog(null)}>확인</Button>}><p>{dialog?.body}</p></Modal>
