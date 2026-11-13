@@ -97,7 +97,7 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 매일 `infra/backup/backup.sh`가 DB와 업로드 파일을 장비 안 `backups/`에 백업하고, `BACKUP_COPY_DIR`(운영: 운영 관리자만 접근하는 Google 공유 드라이브)로 **암호화해** 복사합니다. 설치·자동 실행·확인 방법은 [배포 가이드 4.3절](docs/DEPLOY.md#43-매일-백업과-장비-밖-복사)을 참고합니다.
 
 - 암호화는 [age](https://github.com/FiloSottile/age) 공개키 방식입니다. 장비에는 공개키(`BACKUP_AGE_RECIPIENT`)만 두고, 복호화 키는 운영 측이 장비 밖에 보관합니다. 장비 안 `backups/`는 암호화하지 않습니다.
-- 보관: 장비 안과 장비 밖 모두 `BACKUP_KEEP_DAYS`일(기본 14일). `BACKUP_KEEP_MONTHS`를 넣으면 장비 밖에 매달 첫 백업을 그 개월 수만큼 따로 둡니다.
+- 보관: 장비 안과 장비 밖 모두 `BACKUP_KEEP_DAYS`일(기본 14일). `BACKUP_KEEP_MONTHS`를 넣으면 장비 밖에 매달 첫 백업을 그 개월 수만큼 따로 둡니다. 이 경우 화면에서 지운 데이터와 파일도 월 보관본에 그 개월 수만큼 남습니다.
 
 **장비 밖 백업에서 복원** (장비 고장·이전, [배포 가이드 4.4절](docs/DEPLOY.md#44-빈-장비-복구와-장비-이전)): 복호화 키 파일을 잠시 장비로 가져와 `-k`로 넘깁니다. 스크립트가 복호화한 뒤 복원합니다.
 
