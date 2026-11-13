@@ -30,6 +30,9 @@ public enum ErrorCode {
     HOLIDAY_PROVIDER_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "공휴일 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요."),
     // 다시 시도해도 풀리지 않는 설정 문제라 일시 장애(502)와 코드를 나눈다
     HOLIDAY_PROVIDER_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "공휴일 연동 설정이 필요합니다. 운영 담당자에게 문의해 주세요."),
+    // 외부 연동에 일시적으로 닿지 못한 경우. 작업의 성공·실패를 알 수 없는 상태라
+    // 호출한 쪽이 잠시 뒤 다시 물어봐야 한다
+    SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "요청을 처리하지 못했습니다.");
 
     private final HttpStatus status;

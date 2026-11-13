@@ -40,6 +40,8 @@ services:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       BASE_PATH: ${BASE_PATH:-}
       UPLOAD_DIR: /app/data/uploads
+      NLP_BASE_URL: ${NLP_BASE_URL:-http://nlp:8000}
+      NLP_MANUAL_TRIGGER: ${NLP_MANUAL_TRIGGER:-false}
     volumes:
       # 업로드 파일은 컨테이너가 아니라 장비의 일반 폴더에 둔다 (인수 조건, 백업 대상)
       - ./data/uploads:/app/data/uploads
