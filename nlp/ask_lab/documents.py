@@ -187,6 +187,16 @@ def split_page(page, tokenizer, limit=240):
     return result
 
 
+def encode_pages(pages, encoder):
+    chunks = [chunk for page in pages for chunk in split_page(page, encoder.tokenizer)]
+    if not chunks or any(chunk["token_count"] > 512 for chunk in chunks):
+        raise ValueError("Empty index or truncation")
+    vectors = encoder.encode(["passage: " + chunk["text"] for chunk in chunks], normalize_embeddings=True,
+                             convert_to_numpy=True, batch_size=16, show_progress_bar=False, prompt="")
+    validate_vectors(vectors, len(chunks))
+    return chunks, vectors
+
+
 def build_index(extraction, output, cache, device, threads):
     import numpy as np
     output = new_output(output, extraction, cache)
@@ -198,12 +208,7 @@ def build_index(extraction, output, cache, device, threads):
         if any(p["extraction_status"] != "TEXT_EXTRACTED" for p in pages):
             raise ValueError("Non-text pages require explicit review before index publication")
         encoder, metadata = load_encoder(cache, device, threads)
-        chunks = [c for p in pages for c in split_page(p, encoder.tokenizer)]
-        if not chunks or any(c["token_count"] > 512 for c in chunks):
-            raise ValueError("Empty index or truncation")
-        vectors = encoder.encode(["passage: " + c["text"] for c in chunks], normalize_embeddings=True,
-                                 convert_to_numpy=True, batch_size=16, show_progress_bar=False, prompt="")
-        validate_vectors(vectors, len(chunks))
+        chunks, vectors = encode_pages(pages, encoder)
         write_json(output / "chunks.json", chunks)
         np.save(output / "vectors.npy", vectors, allow_pickle=False)
         write_json(output / "model.json", metadata)

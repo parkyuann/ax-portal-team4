@@ -40,7 +40,7 @@ public class UserRole {
     @Column(name = "scope_org_unit_id")
     private Long scopeOrgUnitId;
 
-    /** 리더 범위가 조직 단위로 확정되어 현재는 쓰지 않는다. */
+    /** 영역 범위 리더의 담당 영역. 가입 승인 범위 판정에 쓴다. */
     @Column(name = "scope_area_id")
     private Long scopeAreaId;
 

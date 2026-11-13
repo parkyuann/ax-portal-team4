@@ -7,7 +7,7 @@ let server;
 let StatusTag;
 let FeedbackState;
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ StatusTag } = await server.ssrLoadModule('/src/shared/design-system/StatusTag.tsx'));
   ({ FeedbackState } = await server.ssrLoadModule('/src/shared/design-system/FeedbackState.tsx'));
 });

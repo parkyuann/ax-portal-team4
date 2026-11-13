@@ -25,7 +25,7 @@ export const palettes = {
   light: {
     page: '#F9F9F9', surface: '#F9F9F9', subtle: '#F3F4F6', overlay: '#FFFFFF',
     text: '#24272E', secondary: '#657084', disabled: '#ADB2BC', border: '#E0E3E8',
-    primary: '#FF6000', primaryHover: '#FF7A29', primaryActive: '#E85600', primaryText: '#1C1C1C',
+    primaryBg: '#FFF4E8', primary: '#B84000', primaryHover: '#C44700', primaryActive: '#A63A00', primaryText: '#FFFFFF',
     link: '#B84300', focus: '#2453B3', track: '#ECEEF2',
     info: '#2453B3', infoBg: '#EFF6FF', success: '#06785F', successBg: '#ECFDF5',
     warning: '#956A12', warningBg: '#FFFBEB', danger: '#BD3434', dangerBg: '#FFF0F0',
@@ -34,7 +34,7 @@ export const palettes = {
   dark: {
     page: '#1C1C1C', surface: '#24272F', subtle: '#181A20', overlay: '#24272F',
     text: '#F3F4F7', secondary: '#B0C4E3', disabled: '#6B717C', border: '#3A3F4B',
-    primary: '#FF6000', primaryHover: '#FF7A29', primaryActive: '#E85600', primaryText: '#1C1C1C',
+    primaryBg: '#30251F', primary: '#B84000', primaryHover: '#C44700', primaryActive: '#A63A00', primaryText: '#FFFFFF',
     link: '#FF914D', focus: '#B6D5FF', track: '#3A3F4B',
     info: '#B6D5FF', infoBg: '#20273D', success: '#65E6B9', successBg: '#193B32',
     warning: '#F5D765', warningBg: '#30251F', danger: '#FF9999', dangerBg: '#3D2528',
@@ -63,3 +63,5 @@ export function createCssVariables(mode: 'light' | 'dark') {
   variables['--ds-header-height'] = `${foundations.layout.header}px`;
   return variables;
 }
+
+

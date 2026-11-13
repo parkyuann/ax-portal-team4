@@ -47,6 +47,9 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	testLogging {
+		events 'passed', 'failed', 'skipped'
+	}
 }
 
 tasks.withType(JavaCompile) {

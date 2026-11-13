@@ -19,7 +19,8 @@ permissions:
   contents: read
 
 # 외부 action은 commit SHA로 고정한다. 태그는 다른 commit으로 옮겨질 수 있다
-# 운영 측 공용 러너(iMac, ARM64, 2대를 모든 조가 나눠 씀)에서 돈다
+# 운영 측 공용 러너(iMac, ARM64, 모든 조가 나눠 씀)에서 돈다
+# docker, services:, sudo를 쓰지 않는 짧은 잡은 빠른 줄(itlab-fast)로 보내 무거운 빌드 뒤에서 기다리지 않게 한다
 # 멈춘 잡이 다른 조 차례까지 막지 않게 잡마다 timeout-minutes를 둔다
 jobs:
   backend:
@@ -68,7 +69,7 @@ jobs:
         run: cat build/test-results/test/*.xml
 
   frontend:
-    runs-on: [self-hosted, linux, itlab]
+    runs-on: [self-hosted, linux, itlab-fast]
     timeout-minutes: 15
     defaults:
       run:

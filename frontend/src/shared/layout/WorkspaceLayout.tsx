@@ -23,7 +23,7 @@ export function WorkspaceLayout({
   roles = [], roleId, onRoleChange, organizationName,
   activeSection = 'home', onSectionChange, navigationTitle, menuItems = [],
   activeMenu, onMenuChange, scopeLines = [], title, description, actions,
-  breadcrumb, children, footer, notificationCount = 0, onNotifications,
+  breadcrumb, children, footer, className, notificationCount = 0, onNotifications,
   onGuide, onSupport, onLogout,
 }: {
   userName?: string; businesses?: { value: string; label: string }[]; businessId?: 'business-1' | 'business-2';
@@ -34,12 +34,12 @@ export function WorkspaceLayout({
   navigationTitle?: string; menuItems?: { key: string; label: string; disabled?: boolean }[];
   activeMenu?: string; onMenuChange?: (value: string) => void; scopeLines?: string[];
   title?: React.ReactNode; description?: React.ReactNode; actions?: React.ReactNode;
-  breadcrumb?: React.ReactNode; children?: React.ReactNode; footer?: React.ReactNode;
+  className?: string; breadcrumb?: React.ReactNode; children?: React.ReactNode; footer?: React.ReactNode;
   notificationCount?: number; onNotifications?: () => void; onGuide?: () => void;
   onSupport?: () => void; onLogout?: () => void;
 }) {
   const { mode, setMode } = useDesignSystem();
-  return <div className="workspace">
+  return <div className={className ? "workspace " + className : "workspace"}>
     <a className="ds-skip-link" href="#workspace-content">본문으로 바로가기</a>
     <header className="workspace-header flex min-h-(--workspace-header-height) items-center gap-6 px-6 py-4 max-[1280px]:flex-wrap max-[1280px]:gap-y-3 max-[800px]:px-4">
       <div className="workspace-brand flex w-[244px] shrink-0 items-center gap-2.5 max-[800px]:mr-auto max-[800px]:w-auto"><span className="workspace-symbol grid size-8 place-items-center">AX</span><span>IT Lab AX System</span></div>
@@ -63,7 +63,7 @@ export function WorkspaceLayout({
       <div className="flex min-w-0 flex-1 flex-col">
         <main id="workspace-content" className="workspace-content flex-1 p-8 max-[800px]:px-4 max-[800px]:py-6" tabIndex={-1}>
           {breadcrumb && <p className="workspace-breadcrumb">{breadcrumb}</p>}
-          <div className="workspace-page-heading mb-6 flex items-center justify-between gap-6 max-[800px]:flex-wrap"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="flex flex-wrap gap-3">{actions}</div>}</div>
+          {(title || description || actions) && <div className="workspace-page-heading mb-6 flex items-center justify-between gap-6 max-[800px]:flex-wrap"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="flex flex-wrap gap-3">{actions}</div>}</div>}
           {children}
         </main>
         <footer className="workspace-footer flex flex-wrap justify-between gap-3 px-8 pb-7 max-[800px]:px-4 max-[800px]:pb-6">{footer}<span>© IT Lab · 업무의 흐름을 하나로</span></footer>

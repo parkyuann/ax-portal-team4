@@ -36,4 +36,24 @@ public class Business {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
+
+    public static Business create(String code, String name, boolean active, int displayOrder) {
+        Business b = new Business();
+        b.code = code;
+        b.name = name;
+        b.active = active;
+        b.displayOrder = displayOrder;
+        OffsetDateTime now = OffsetDateTime.now();
+        b.createdAt = now;
+        b.updatedAt = now;
+        return b;
+    }
+
+    /** PATCH는 누락=유지다. null로 온 필드는 건드리지 않는다. */
+    public void update(String name, Boolean active, Integer displayOrder) {
+        if (name != null) this.name = name;
+        if (active != null) this.active = active;
+        if (displayOrder != null) this.displayOrder = displayOrder;
+        this.updatedAt = OffsetDateTime.now();
+    }
 }

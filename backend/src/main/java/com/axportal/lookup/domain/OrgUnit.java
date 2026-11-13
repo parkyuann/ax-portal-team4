@@ -42,4 +42,27 @@ public class OrgUnit {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
+
+    public static OrgUnit create(Long businessId, String code, String name,
+                                 boolean active, int displayOrder, boolean isPublic) {
+        OrgUnit o = new OrgUnit();
+        o.businessId = businessId;
+        o.code = code;
+        o.name = name;
+        o.active = active;
+        o.displayOrder = displayOrder;
+        o.isPublic = isPublic;
+        OffsetDateTime now = OffsetDateTime.now();
+        o.createdAt = now;
+        o.updatedAt = now;
+        return o;
+    }
+
+    public void update(String name, Boolean active, Integer displayOrder, Boolean isPublic) {
+        if (name != null) this.name = name;
+        if (active != null) this.active = active;
+        if (displayOrder != null) this.displayOrder = displayOrder;
+        if (isPublic != null) this.isPublic = isPublic;
+        this.updatedAt = OffsetDateTime.now();
+    }
 }

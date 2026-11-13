@@ -1,0 +1,4 @@
+.service-token-preview { display: grid; gap: 20px; }
+.service-token-columns { display: grid; grid-template-columns: minmax(0, 2.24fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+.service-token-columns > div { display: grid; gap: 20px; min-width: 0; }
+@media (max-width: 1050px) { .service-token-columns { grid-template-columns: minmax(0, 1fr); } }

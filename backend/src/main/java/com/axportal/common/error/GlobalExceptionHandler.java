@@ -3,15 +3,23 @@ package com.axportal.common.error;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
 import java.util.UUID;
 
-/** 모든 오류를 API 명세 형식으로 통일. 내부 예외와 스택은 노출하지 않음. */
+/**
+ * 모든 오류를 API 명세 형식으로 통일. 내부 예외와 스택은 노출하지 않음.
+ *
+ * 명세 1.3 기준으로 요청 본문 문제는 422 VALIDATION_ERROR, 쿼리 파라미터 문제는
+ * 400 INVALID_QUERY 로 나눈다.
+ */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -31,12 +39,44 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 본문 JSON을 읽지 못할 때. 형식이 깨졌거나, 타입이 맞지 않거나,
+     * 정의되지 않은 필드가 들어온 경우다(명세 1.1).
+     * 파싱 메시지에 본문 일부가 들어 있을 수 있어 그대로 내보내지 않는다.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpServletRequest request) {
+        return build(ErrorCode.VALIDATION_ERROR, List.of(), request);
+    }
+
+    /**
      * 두 사람이 같은 대상을 동시에 바꾸면 커밋 시점에 터진다.
      * version 을 미리 비교해도 커밋 직전에 끼어든 요청까지는 막지 못한다.
      */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLock(HttpServletRequest request) {
         return build(ErrorCode.VERSION_CONFLICT, List.of(), request);
+    }
+
+    /**
+     * 필수 쿼리 파라미터가 빠진 경우.
+     * 기본 처리로 두면 마지막 Exception 핸들러가 잡아 500이 나가므로
+     * 명세의 400 INVALID_QUERY 로 돌린다.
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParam(MissingServletRequestParameterException e,
+                                                            HttpServletRequest request) {
+        List<ApiException.FieldError> fields =
+                List.of(new ApiException.FieldError(e.getParameterName(), "REQUIRED", "필수 값입니다."));
+        return build(ErrorCode.INVALID_QUERY, fields, request);
+    }
+
+    /** 쿼리 파라미터 타입이 맞지 않는 경우(예: active=abc, status=FOO, page=abc). */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e,
+                                                            HttpServletRequest request) {
+        List<ApiException.FieldError> fields =
+                List.of(new ApiException.FieldError(e.getName(), "INVALID", "형식을 확인해 주세요."));
+        return build(ErrorCode.INVALID_QUERY, fields, request);
     }
 
     @ExceptionHandler(Exception.class)

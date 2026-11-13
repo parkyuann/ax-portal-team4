@@ -1,6 +1,10 @@
 # IT Lab AX 포털 API 명세서
 
-버전 **0.7.0** · 수정일 **2026-11-02** · 상태 **계약 초안**
+버전 **0.8.1** · 수정일 **2026-11-11** · 상태 **계약 초안**
+
+0.8.1 변경: 가입 승인 권한 범위를 정리했습니다. 가입 신청에 배정된 영역(areaIds)을 담습니다. 신청자가 입력하지 않고 사전등록 정보에서 복사하며, 승인은 신청에 적힌 조직·영역을 확인하는 행위입니다. 조직 범위 리더는 자기 조직의 신청을, 영역 범위 리더는 배정 영역이 모두 자신의 담당 영역이고 소속 조직이 같은 신청을 승인·거절할 수 있습니다. 조직 범위 리더는 해당 조직의 리더까지 역할을 부여할 수 있습니다. 가입 승인·거절은 권한 검사를 상태·버전 검사보다 먼저 수행합니다.
+
+0.8.0 변경: 문서 파일 교체(DOC06)·삭제(DOC07)·파일 제거(DOC08)를 추가했습니다. 잘못 등록한 파일을 바로잡을 방법이 비활성화뿐이어서 생긴 보완입니다. 내용 개정은 기존대로 새 문서 등록 + 기존 문서 비활성화를 사용하고, 교체는 같은 내용을 바로잡는 경우, 삭제는 아직 참조가 없는 문서를 없애는 경우, 파일 제거는 참조가 있어도 내용만 지워야 하는 경우로 구분합니다. 1.3절 오류 표에 본문에서 이미 쓰이던 코드를 반영했습니다.
 
 0.7.0 변경: 별도 회원가입 화면과 AUTH12·AUTH13 계약을 폐기했습니다. 이메일·이름으로 DB 사전등록 정보를 조회하고 최초 로그인에서 가입 승인 요청을 자동 생성합니다. 기존 ACTIVE 계정은 승인 완료 상태, PENDING은 승인 대기, REJECTED는 거절·재신청 화면으로 이동합니다. 소속·역할·상태를 FE에서 지정하지 않습니다. 본래 운영 인증은 Google 로그인이며 데모는 이메일·이름을 사용합니다. 백엔드 구현은 별도 작업입니다.
 
@@ -55,12 +59,12 @@
 | PENDING | /me, /auth/config·logout | 업무 API403 APPROVAL_REQUIRED |
 | PENDING/REJECTED 가입 신청 | /me/application, /me/application/org-units(거절 상태만) | REJECTED 본인의 /me/application/reapply만 허용. 업무 API는403 APPROVAL_REQUIRED |
 | 담당자 ASSIGNEE | 배정 과정, 담당 영역(허용 정책상 전체 영역 열람 가능) | 자기 담당 할 일 완료/취소만 |
-| 리더 LEADER / ORG_UNIT | 해당 조직 과정·할 일 | 해당 조직 완료 건 확인, 해당 조직 담당자 승인 |
-| 리더 LEADER / AREA | 모든 조직 중 지정 영역의 할 일 | 지정 영역 확인, 해당 영역 담당자 승인 |
+| 리더 LEADER / ORG_UNIT | 해당 조직 과정·할 일 | 해당 조직 완료 건 확인, 해당 조직 신청자 승인·거절. 담당자와 해당 조직 리더까지 역할 부여 |
+| 리더 LEADER / AREA | 모든 조직 중 지정 영역의 할 일 | 지정 영역 확인, 본인 소속 조직의 신청자 승인·거절. 배정 영역이 모두 자기 담당 영역일 때, 담당자 역할만 부여 |
 | 관리자 ADMIN | 전체 | 설정·과정·템플릿·사용자·토큰·문서·지식 관리 |
 | 서비스 토큰 READ | integration 경로 중 허용 사업만 | 일반 API/완료/관리자 API 호출 불가 |
 
-한 사람의 여러 역할은 서로 다른 roleAssignmentId로 관리합니다. 공개 조직은 모든 리더에게 조회만 허용하고 처리 확인 권한은 해당 조직 리더/관리자에게만 있습니다. 화면 숨김과 별개로 모든 서버 요청/파일 다운로드에서 검사합니다. 열람 전용 VIEWER는 활성화된 환경에서만 사용하며 쓰기 요청은 허용하지 않습니다.
+한 사람의 여러 역할은 서로 다른 roleAssignmentId로 관리합니다. 공개 조직은 모든 리더에게 조회만 허용하고 처리 확인 권한은 해당 조직 리더/관리자에게만 있습니다. 화면 숨김과 별개로 모든 서버 요청/파일 다운로드에서 검사합니다. 열람 전용 VIEWER는 활성화된 환경에서만 사용하며 쓰기 요청은 허용하지 않습니다. 영역 범위 리더의 가입 처리는 본인이 소속된 조직 단위의 신청자로 한정하며, 신청에 배정된 영역이 모두 자신의 담당 영역일 때만 허용합니다(#65). 가입 승인·거절은 권한 검사를 상태·버전 검사보다 먼저 수행해, 범위 밖 요청에는 대상 상태와 관계없이 403을 반환합니다.
 
 ### 1.3 오류·동시성·재시도
 
@@ -87,10 +91,10 @@
 | HTTP | 코드 예 | FE 처리 |
 | --- | --- | --- |
 | 400 | INVALID_QUERY, INVALID_CURSOR | 검색/요청 조건 수정 |
-| 401 | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE | 세션 재로그인 또는 서비스 토큰 교체 |
+| 401 | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE, EMPLOYEE_NOT_FOUND | 세션 재로그인 또는 서비스 토큰 교체. EMPLOYEE_NOT_FOUND는 사전등록 정보 없음 안내 |
 | 403 | FORBIDDEN, APPROVAL_REQUIRED, USER_INACTIVE, CSRF_INVALID | 권한/승인 안내; 재시도 반복 금지 |
-| 404 | NOT_FOUND | 삭제/접근 불가 안내 |
-| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, INVALID_TASK_STATE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT, HOLIDAY_ALREADY_EXISTS, HOLIDAY_NOT_MANUAL | 최신값 재조회 후 재확인 |
+| 404 | NOT_FOUND, APPLICATION_NOT_FOUND | 삭제/접근 불가 안내 |
+| 409 | VERSION_CONFLICT, ALREADY_COMPLETED, ALREADY_APPROVED, ALREADY_REVIEWED, INVALID_TASK_STATE, INVALID_USER_STATE, INVALID_APPLICATION_STATE, NOT_FILE_DOCUMENT, DOCUMENT_IN_USE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT, IDEMPOTENCY_KEY_REUSED, REQUEST_IN_PROGRESS, HOLIDAY_ALREADY_EXISTS, HOLIDAY_NOT_MANUAL | 최신값 재조회 후 재확인 |
 | 413 | FILE_TOO_LARGE | 파일 제한 안내 |
 | 415 | UNSUPPORTED_MEDIA_TYPE | CSV/PDF/JSON 형식 안내 |
 | 422 | VALIDATION_ERROR, PERSONAL_DATA_DETECTED, IMPORT_HAS_ERRORS | 필드/행/민감정보 안내 |
@@ -143,7 +147,7 @@
 
 데모 전용이며 AUTH_MODE=demo에서만 활성화합니다. 입력 이메일(최대254자)·이름(공백 제거 후1~200자)을 서버의 사전등록 사용자/인사 DB와 대조합니다. 일치 정보가 없으면401 EMPLOYEE_NOT_FOUND로 거부하며 입력만으로 임의 계정을 만들지 않습니다.
 
-- 최초 진입: 일치한 DB 정보의 이름·이메일·조직·신청 역할을 복사하여 포털 계정(PENDING, roles=[])과 최초 가입 신청·감사 로그를 한 트랜잭션으로 생성하고 UserContext를 반환합니다. UI는 GET /me/application으로 자동 채워진 정보를 표시합니다.
+- 최초 진입: 일치한 DB 정보의 이름·이메일·조직·배정 영역·신청 역할을 복사하여 포털 계정(PENDING, roles=[])과 최초 가입 신청·감사 로그를 한 트랜잭션으로 생성하고 UserContext를 반환합니다. UI는 GET /me/application으로 자동 채워진 정보를 표시합니다.
 - 기존 ACTIVE+역할 보유: 동일 계정 세션을 발급하며 FE는 가입 상태 화면에서 승인 완료를 표시합니다. 업무 홈은 별도 미구현입니다.
 - 기존 PENDING: 기존 신청을 반환하며 중복 생성하지 않습니다. 새 신청·신청 시각 변경·중복 알림이 없어야 합니다.
 - 기존 REJECTED: 거절 상태와 사유를 보존합니다. 로그인으로 재신청하지 않으며 AUTH10을 통한 명시적 재신청만 허용합니다.
@@ -229,7 +233,7 @@ PENDING은 본인 상태 조회만 가능. 활성 역할은 roleAssignmentId로 
 | 요청 | {roles:RoleAssignmentInput[], orgUnitId:ID\|null, areaIds:ID[], version:int} |
 | 성공 응답 | 200 User |
 
-리더는 자기 조직/영역의 담당자만 승인 가능. 이미 승인/버전 충돌 409. 승인 감사 로그.
+승인은 신청에 적힌 조직·영역을 확인하는 행위입니다. 요청의 orgUnitId·areaIds가 신청 값과 다르면 422 VALIDATION_ERROR. 조직 리더는 자기 조직의 신청자를 승인하며 담당자와 해당 조직 리더까지 역할을 부여할 수 있습니다. 영역 리더는 본인 소속 조직의 신청자만, 배정 영역이 모두 자신의 담당 영역일 때 담당자 역할로만 승인할 수 있습니다. 관리자가 아니면 관리자 역할을 부여할 수 없고, 역할 범위는 ORG_UNIT과 신청 조직으로 강제하며 어긋나면 422 VALIDATION_ERROR. 권한 검사를 상태·버전 검사보다 먼저 수행하므로 범위 밖은 403 FORBIDDEN이며, 권한이 있을 때만 이미 승인·버전 충돌 409를 반환합니다. 승인 감사 로그.
 
 ### PATCH /api/admin/users/{userId}
 
@@ -243,6 +247,20 @@ PENDING은 본인 상태 조회만 가능. 활성 역할은 roleAssignmentId로 
 | 성공 응답 | 200 User |
 
 복수 역할/리더 범위 설정. 역할 임의 상승 차단 및 변경 로그. 리더는 이 API 사용 불가.
+
+### POST /api/users/{userId}/reject
+
+- **API ID:** USR05
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자 또는 해당 조직/영역의 승인 권한 리더 + CSRF |
+| 요청 | {reason:string, version:int} |
+| 성공 응답 | 200 SignupApplication |
+
+PENDING만 REJECTED로 전이. 리더는 기존 승인과 동일하게 자기 범위의 담당자 신청만 거절할 수 있습니다. 범위 밖 403, 빈 사유/2000자 초과 422 VALIDATION_ERROR, 상태·버전 충돌 409 VERSION_CONFLICT 또는 INVALID_APPLICATION_STATE. 요청 전체가 성공할 때만 상태·처리자·처리 시각·거절 사유·버전 증가·감사 로그를 한 트랜잭션으로 저장합니다. 역할·권한을 부여하지 않습니다. 원문 신청과 기존 처리 이력은 보존합니다. 이 API의 관리 화면은 이번 W01·W02 구현 범위가 아닙니다.
+
 
 
 ### GET /api/me/application
@@ -262,7 +280,7 @@ PENDING은 본인 상태 조회만 가능. 활성 역할은 roleAssignmentId로 
 ### GET /api/me/application/org-units
 
 - **API ID:** AUTH09
-- **방식:** HTTP API
+- **방식:** 폐기
 
 | 항목 | 계약 |
 | --- | --- |
@@ -272,19 +290,6 @@ PENDING은 본인 상태 조회만 가능. 활성 역할은 roleAssignmentId로 
 
 재신청 가능한 활성 조직의 식별자·이름만 반환합니다. 업무 데이터·구성원 목록은 반환하지 않습니다. 목록에 있다는 사실이 역할이나 업무 접근 권한을 부여하지 않습니다. 서버 정책으로 선택 가능한 범위를 제한하며 POST에서도 재검사합니다. 상태 불일치409 INVALID_APPLICATION_STATE.
 
-### POST /api/users/{userId}/reject
-
-- **API ID:** USR05
-- **방식:** HTTP API
-
-| 항목 | 계약 |
-| --- | --- |
-| 인증·권한 | 관리자 또는 해당 조직/영역의 승인 권한 리더 + CSRF |
-| 요청 | {reason:string, version:int} |
-| 성공 응답 | 200 SignupApplication |
-
-PENDING만 REJECTED로 전이. 리더는 기존 승인과 동일하게 자기 범위의 담당자 신청만 거절할 수 있습니다. 범위 밖403, 빈 사유/2000자 초과422 VALIDATION_ERROR, 상태·버전 충돌409 VERSION_CONFLICT 또는 INVALID_APPLICATION_STATE. 요청 전체가 성공할 때만 상태·처리자·처리 시각·거절 사유·버전 증가·감사 로그를 한 트랜잭션으로 저장합니다. 역할·권한을 부여하지 않습니다. 원문 신청과 기존 처리 이력은 보존합니다. 이 API의 관리 화면은 이번 W01·W02 구현 범위가 아닙니다.
-
 ### POST /api/me/application/reapply
 
 - **API ID:** AUTH10
@@ -293,16 +298,17 @@ PENDING만 REJECTED로 전이. 리더는 기존 승인과 동일하게 자기 �
 | 항목 | 계약 |
 | --- | --- |
 | 인증·권한 | REJECTED 본인 세션 + CSRF |
-| 요청 | {orgUnitId:ID, version:int} |
+| 요청 | {version:int} |
 | 성공 응답 | 200 SignupApplication (status=PENDING) |
 
-본인 최신 신청을 기준으로 REJECTED→PENDING 전이. userId·이메일·역할·승인 상태를 입력받지 않습니다. 요청 역할은 기존 신청의 ASSIGNEE를 유지하며 다른 역할 부여는 관리자가 담당합니다. 활성 조직·선택 범위를 서버에서 다시 검사하고, 잘못된 조직은422 VALIDATION_ERROR(field=orgUnitId). INACTIVE는 재신청 불가403 USER_INACTIVE. 버전 충돌409 VERSION_CONFLICT, 이미 재신청/승인된 상태409 INVALID_APPLICATION_STATE. 현재 신청 버전 비교와 상태 전이·새 신청 기록·감사 로그 저장은 원자적으로 처리해 중복 클릭/동시 요청에 한 번만 성공합니다. 기존 신청·거절 기록은 삭제하지 않고 새 신청 시각을 저장합니다. 응답 후에도 업무 화면은 접근 불가하며 /me로 상태를 다시 조회합니다. 서버는 응답 유실 후 중복 재요청을409로 반환하고 클라이언트는 상태 재조회로 복구합니다.
+본인 최신 신청을 기준으로 REJECTED→PENDING 전이. userId·이메일·조직·영역·역할·승인 상태를 입력받지 않습니다. 조직과 영역은 사전등록에서 복사하며, 소속이 잘못된 경우는 인사·관리자가 사전등록을 고쳐야 합니다. 요청 역할은 기존 신청의 ASSIGNEE를 유지하며 다른 역할 부여는 관리자가 담당합니다. INACTIVE는 재신청 불가 403 USER_INACTIVE. 버전 충돌 409 VERSION_CONFLICT, 이미 재신청/승인된 상태409 INVALID_APPLICATION_STATE. 현재 신청 버전 비교와 상태 전이·새 신청 기록·감사 로그 저장은 원자적으로 처리해 중복 클릭/동시 요청에 한 번만 성공합니다. 기존 신청·거절 기록은 삭제하지 않고 새 신청 시각을 저장합니다. 응답 후에도 업무 화면은 접근 불가하며 /me로 상태를 다시 조회합니다. 서버는 응답 유실 후 중복 재요청을409로 반환하고 클라이언트는 상태 재조회로 복구합니다.
 
 ### SignupApplication
 
 ```text
 status:PENDING|REJECTED
 orgUnit:{id:ID,name:string}|null
+areaIds:ID[]
 requestedRole:ASSIGNEE
 appliedAt:RFC3339
 reviewedAt:RFC3339|null
@@ -310,7 +316,7 @@ rejectionReason:string|null
 version:int
 ```
 
-PENDING은 reviewedAt/rejectionReason=null. REJECTED는 둘 다 필수. 적용 전 서버·DB·권한 검증 구현 및 테스트가 필요합니다. 프론트엔드는 이 값을 임의 생성하거나 INACTIVE를 거절로 해석하지 않습니다.
+PENDING은 reviewedAt/rejectionReason=null. REJECTED는 둘 다 필수. 적용 전 서버·DB·권한 검증 구현 및 테스트가 필요합니다. 프론트엔드는 이 값을 임의 생성하거나 INACTIVE를 거절로 해석하지 않습니다. areaIds는 사전등록에서 복사한 배정 영역이며 신청자가 입력하지 않습니다. 사전등록에 영역이 없으면 빈 배열이고, 그 경우 영역 범위 리더는 범위를 판정할 수 없어 관리자와 해당 조직의 조직 리더만 처리합니다.
 
 ## 4. 사업·분류 Lists
 
@@ -733,7 +739,7 @@ CSV/JSON 또는 export 포맷 검증. 엔터티 key/code로 참조 재연결·�
 | 요청 | query businessId:ID,q?,typeId?,page?,size? |
 | 성공 응답 | 200 `Page<Document>` |
 
-권한 사업 문서만.
+권한 사업 문서만. 비활성(active=false) 문서는 목록·상세·파일 열람·물어보기 검색에서 모두 제외합니다.
 
 ### GET /api/documents/{documentId}
 
@@ -759,7 +765,7 @@ CSV/JSON 또는 export 포맷 검증. 엔터티 key/code로 참조 재연결·�
 | 요청 | header Range?:bytes=... |
 | 성공 응답 | 200 application/pdf 또는 206 |
 
-유효하지 않은 Range는 416. PDF byte range 지원·Content-Disposition inline, 사설 파일 직접 공개 금지. LINK 문서는 409 NOT_FILE_DOCUMENT; 외부 URL은 메타데이터에서 안전한 HTTPS 링크로 열기.
+유효하지 않은 Range는 416. PDF byte range 지원·Content-Disposition inline, 사설 파일 직접 공개 금지. LINK 문서는 409 NOT_FILE_DOCUMENT; 외부 URL은 메타데이터에서 안전한 HTTPS 링크로 열기. DOC08로 파일이 제거된 문서는 404입니다.
 
 ### POST /api/admin/documents
 
@@ -785,7 +791,68 @@ FILE/LINK 중 해당 값 하나만 필수. PDF MIME+서명 검사, 최대20MB �
 | 요청 | {title?,typeId?,effectiveDate?,active?,version:int} |
 | 성공 응답 | 200 Document |
 
-메타데이터/비활성화 변경 및 감사 로그. 파일 교체·문서 버전 관리 API는 포함하지 않습니다.
+메타데이터/비활성화 변경 및 감사 로그. 파일 교체는 DOC06을 사용하며, 문서 버전 관리 API는 포함하지 않습니다.
+
+### PUT /api/admin/documents/{documentId}/file
+
+- **API ID:** DOC06
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | multipart file:PDF, version:int |
+| 성공 응답 | 200 Document |
+
+잘못 올린 파일이나 오타를 바로잡는 용도입니다. 제목·종류·시행일은 바꾸지 않으며, 내용이 개정된 문서는 교체가 아니라 DOC04로 새로 등록하고 기존 문서를 DOC05로 비활성화합니다. 시행일별 이력을 남기기 위해서입니다.
+
+FILE 문서만 허용하고 LINK 문서는 409 NOT_FILE_DOCUMENT입니다. PDF MIME·서명 검사와 크기 제한은 DOC04와 같습니다. 버전 충돌은 409 VERSION_CONFLICT입니다.
+
+파일과 색인은 세대로 함께 움직입니다. 교체하면 새 파일을 이전 파일과 다른 경로에 저장하고 색인 상태를 QUEUED로 되돌려 재색인을 요청합니다. 재색인 중에도 해당 문서는 물어보기 검색 범위에 남아 있으며, 검색과 파일 열람(DOC03) 모두 교체 전 판을 제공합니다. 새 색인이 READY가 되는 시점에 검색 대상과 열람 대상을 함께 새 판으로 바꾸고, 그 뒤에 이전 파일과 이전 색인(추출 본문 포함)을 삭제합니다. 두 판이 섞여 보이는 구간은 없습니다. 저장 경로 규칙은 CL05를 따릅니다.
+
+색인에 실패하면 전환하지 않습니다. 검색과 열람 모두 이전 판으로 계속 동작하고, 교체하려던 파일은 지우지 않고 다음 시도를 위해 남겨 둡니다. 서버는 간격을 늘려가며 최대 2회까지 색인을 다시 요청합니다. 간격은 서버 설정값이며 기본값은 1분·5분입니다. 그래도 실패하면 상태를 FAILED로 두고 멈춥니다. 깨지거나 암호가 걸린 파일처럼 다시 시도해도 풀리지 않는 경우에는 관리자가 다른 파일로 DOC06을 호출하면 남아 있던 실패 파일을 대체하고 처음부터 진행합니다.
+
+indexStatus는 마지막 색인 시도의 결과이고, 검색 가능 여부는 현재 색인이 있는지로 따로 판단합니다. 교체 색인이 실패해 indexStatus가 FAILED여도 이전 색인이 남아 있으면 그 문서는 계속 검색됩니다. 최초 색인이 실패한 경우에만 검색 대상에서 빠집니다.
+
+교체한 파일은 전환이 끝나야 사용자에게 보입니다. 관리자 화면에서는 indexStatus로 "색인 갱신 중, 완료되면 반영됩니다"를 안내합니다. 교체 시각은 fileReplacedAt으로 제공해 "파일 수정됨(날짜)"을 표시할 수 있습니다.
+
+감사 로그 DOCUMENT_FILE_REPLACE를 남깁니다. 이전·새 파일의 해시와 크기를 changes에 기록하며, 현재 감사 로그 엔티티가 changes를 매핑하지 않아 구현 시 추가가 필요합니다.
+
+### DELETE /api/admin/documents/{documentId}
+
+- **API ID:** DOC07
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | path documentId:ID; query reason:PERSONAL_DATA\|WRONG_FILE\|DUPLICATE\|OTHER |
+| 성공 응답 | 204 |
+
+문서를 목록에서 내리는 일반적인 경우에는 DOC05의 active=false를 사용합니다. 삭제는 되돌릴 수 없고 참조가 하나라도 있으면 거부되므로, 등록 직후 아직 어디에서도 사용하지 않은 문서를 없앨 때만 쓸 수 있습니다. 이미 사용 중인 문서의 내용을 지워야 한다면 DOC08을 사용합니다.
+
+삭제하면 문서 메타데이터, 추출된 본문·색인 결과, 저장된 파일을 모두 제거합니다. Q&A·의도·템플릿·할 일이 참조 중이면 409 DOCUMENT_IN_USE로 거부하고, fields에 참조 종류별로 한 항목씩 담습니다. Q&A·의도·템플릿은 이름을 최대 20건까지 함께 제공하고, 할 일은 템플릿에서 복사된 값이라 관리자가 정리할 수 없으므로 건수만 제공합니다.
+
+이미 삭제된 문서를 포함해 존재하지 않는 id는 404입니다. reason은 필수이며 정해진 값 외에는 422입니다. 자유 입력을 받지 않는 이유는 삭제 사유에 개인정보가 들어가지 않게 하기 위해서입니다. 감사 로그 DOCUMENT_DELETE는 문서 ID와 reason만 남기며 제목·파일명·본문은 기록하지 않습니다.
+
+운영 중인 서버에서는 즉시 제거되지만 정기 백업에는 보관 기간 동안 남아 있습니다. 백업까지 포함한 완전한 제거는 보관 기간이 지나야 완료되며, 보관 기간은 기본 14일이며 월 보관을 켜면 월 보관본에는 그 개월 수만큼 남습니다(배포 가이드 4.3절).
+
+### DELETE /api/admin/documents/{documentId}/file
+
+- **API ID:** DOC08
+- **방식:** HTTP API
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 관리자+CSRF |
+| 요청 | path documentId:ID; query reason:PERSONAL_DATA\|WRONG_FILE\|DUPLICATE\|OTHER |
+| 성공 응답 | 204 |
+
+저장된 파일, 추출된 본문, 색인 결과를 모두 제거하고 색인 상태를 NONE으로 되돌립니다. 파일 이름에도 개인정보가 들어갈 수 있으므로 파일 경로·이름·크기·해시를 함께 비웁니다. 색인은 해당 문서의 모든 색인 실행과 구절을 지우고 현재 색인 참조를 비웁니다. 파일 교체(DOC06)가 진행 중이면 아직 전환되지 않은 새 파일과 그 색인도 함께 제거합니다. 참조가 있어도 호출할 수 있고 문서 행은 그대로 남아 목록과 상세에 계속 나타납니다. 제목이나 시행일에도 지워야 할 내용이 있다면 DOC05로 함께 수정합니다.
+
+파일을 제거한 뒤 DOC03으로 파일을 요청하면 404입니다. LINK 문서의 409 NOT_FILE_DOCUMENT와 구분됩니다. LINK는 애초에 파일 문서가 아니고, 이쪽은 파일 문서였으나 내용이 제거된 상태입니다.
+
+FILE 문서만 허용하고 LINK 문서는 409 NOT_FILE_DOCUMENT입니다. 이미 파일이 없는 문서에 다시 호출하면 204입니다. 되돌릴 수 없으며 다시 사용하려면 DOC06으로 파일을 새로 올립니다. reason 규칙은 DOC07과 같습니다. 감사 로그 DOCUMENT_FILE_PURGE는 문서 ID와 reason만 남깁니다. DOC07과 마찬가지로 정기 백업에는 보관 기간 동안 남아 있습니다.
 
 ## 11. 물어보기 Ask
 
@@ -1025,9 +1092,9 @@ API 및 수동 출처 표시.
 | --- | --- |
 | 인증·권한 | 관리자+CSRF |
 | 요청 | {year:int} |
-| 성공 응답 | 200 {added:int,updated:int,unchanged:int} |
+| 성공 응답 | 200 {added:int,updated:int,unchanged:int,removed:int,removalSkipped:boolean} |
 
-서버 공휴일 API 갱신, 외부 실패는 502 HOLIDAY_PROVIDER_UNAVAILABLE(retryable=true), API 키 미설정은 외부를 호출하지 않고 503 HOLIDAY_PROVIDER_NOT_CONFIGURED(retryable=false)이며, 두 경우 모두 기존 데이터는 바꾸지 않습니다. 새 날짜만 추가하므로 updated는 현재 항상 0입니다. 감사 로그 HOLIDAY_REFRESH(대상 ID는 연도). 자동 주기는 서버 설정/스케줄러.
+서버 공휴일 API 갱신, 외부 실패는 502 HOLIDAY_PROVIDER_UNAVAILABLE(retryable=true), API 키 미설정은 외부를 호출하지 않고 503 HOLIDAY_PROVIDER_NOT_CONFIGURED(retryable=false)이며, 두 경우 모두 기존 데이터는 바꾸지 않습니다. 그 해의 API 공휴일을 제공 측 응답과 맞춰, 응답에 새로 생긴 것은 추가하고 응답에서 빠진 것(취소·날짜 변경)은 지웁니다(removed, 감사 로그 HOLIDAY_API_REMOVE, 대상 ID는 날짜, 처리자는 비워 시스템이 지운 것으로 표시하고 수동 갱신을 누른 관리자는 HOLIDAY_REFRESH에 남음). 회사 휴무일(MANUAL)은 지우지 않습니다. 응답이 비었거나 기존 API 공휴일의 절반 미만이면 제공 측 장애로 보고 삭제는 건너뛰고 추가만 하며 removalSkipped=true로 알립니다(화면 안내용). 날짜나 이름이 바뀐 공휴일은 removed 1 + added 1로 세므로 updated는 항상 0입니다. 감사 로그 HOLIDAY_REFRESH(대상 ID는 연도). 자동 주기는 서버 설정/스케줄러.
 
 ### GET /api/admin/audit-logs
 
@@ -1343,13 +1410,15 @@ url:string|null
 fileName:string|null
 fileSize:int|null
 pageCount:int|null
-indexStatus:QUEUED|PROCESSING|READY|NO_TEXT|FAILED
+indexStatus:NONE|QUEUED|PROCESSING|READY|NO_TEXT|FAILED
+fileReplacedAt:RFC3339|null
+fileRemovedAt:RFC3339|null
 active:boolean
 version:int
 createdAt:RFC3339
 ```
 
-파일 접근은 DOC03; 링크는 추출하지 않고 안내용. NO_TEXT 문서는검색제외. 문서 버전 번호가 아니라 동시 수정용 version.
+파일 접근은 DOC03; 링크는 추출하지 않고 안내용. NO_TEXT 문서는 검색 제외. LINK 문서는 색인 대상이 아니라 indexStatus가 NONE입니다. indexStatus는 마지막 색인 시도의 결과이며 검색 가능 여부와 별개입니다. fileReplacedAt은 DOC06으로 파일을 교체한 시각이며 메타데이터만 수정한 경우에는 바뀌지 않습니다. 문서 버전 번호가 아니라 동시 수정용 version. 
 
 ### Intent
 

@@ -61,9 +61,9 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 - Linux에서는 첫 실행 전에 업로드 폴더 권한을 맞춥니다. 백엔드는 UID 10001로 실행됩니다: `mkdir -p data/uploads && sudo chown 10001:10001 data/uploads`
 
 - `BASE_PATH`는 `/portal`처럼 `/`로 시작하고 끝에 `/`를 붙이지 않습니다. 프론트 번들에 고정되므로 값을 바꾸면 `docker compose up -d --build`로 다시 빌드합니다.
-- `AUTH_MODE=demo`는 이메일과 이름만 확인하므로 계정 소유를 증명하지 않습니다. 지금 구현된 로그인은 `demo`뿐이라, 운영에서는 접속 프록시로 접근을 제한한 뒤 쓰고 Google 로그인이 붙으면 바꿉니다([배포 가이드 2.2절](docs/DEPLOY.md#22-저장소와-환경-변수)).
+- `AUTH_MODE=demo`는 이메일과 이름만 확인하므로 계정 소유를 증명하지 않습니다. 해커톤 기간에는 주소를 외부에 공개하지 않고 `demo`만 쓰며, 실제 운영 전에 `demo`를 끄고 Google 로그인으로 바꿉니다([배포 가이드 2.2절](docs/DEPLOY.md#22-저장소와-환경-변수)).
 
-현재 Compose에는 `db`, `backend`, `frontend`가 있습니다. NLP와 접속 프록시는 이후 추가합니다.
+현재 Compose에는 `db`, `backend`, `frontend`가 있고, 사내 도메인 + HTTPS 접속 프록시(`cloudflared`)는 `compose.proxy.yaml`에 따로 있습니다: `docker compose -f compose.yaml -f compose.proxy.yaml up -d --build` ([배포 가이드 2.5절](docs/DEPLOY.md#25-접속-프록시-cloudflare-tunnel)). NLP는 이후 추가합니다.
 
 ## 환경변수
 
@@ -72,19 +72,54 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | 이름                  | 필수 | 설명                                          | 기본값              |
 | --------------------- | ---- | --------------------------------------------- | ------------------- |
 | `POSTGRES_PASSWORD`   | 예   | DB 비밀번호. 비어 있으면 기동 거부            | (비밀값, 각자 설정) |
-| `AUTH_MODE`           | 예   | 로그인 방식. `demo`일 때만 데모 로그인 활성   | 없음                |
+| `AUTH_MODE`           | 예   | 로그인 방식. `demo`(데모 로그인) 또는 `google`(데모 로그인 차단). 다른 값이면 기동 실패 | 없음 |
 | `POSTGRES_DB`         | 아니요 | DB 이름                                     | `portal`            |
 | `POSTGRES_USER`       | 아니요 | DB 사용자                                   | `portal`            |
 | `TZ`                  | 아니요 | 시간대                                      | `Asia/Seoul`        |
 | `BASE_PATH`           | 아니요 | 앱이 붙는 경로                              | (빈 값 = 루트)      |
 | `ALERT_WEBHOOK_URL`   | 아니요 | 메신저 알림 웹훅 URL                        | (비밀값, 각자 설정) |
 | `HOLIDAY_API_KEY`     | 아니요 | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
-| `DB_MEM_LIMIT`        | 아니요 | DB 컨테이너 메모리 상한                     | `1g`                |
-| `BACKEND_MEM_LIMIT`   | 아니요 | 백엔드 컨테이너 메모리 상한                 | `1g`                |
-| `FRONTEND_MEM_LIMIT`  | 아니요 | 프론트 컨테이너 메모리 상한                 | `128m`              |
+| `NLP_UPLOAD_ROOT`     | NLP 로컬 실행 시 | 공유 PDF 폴더 | (각자 설정) |
+| `NLP_MODEL_CACHE`     | NLP 로컬 실행 시 | 고정 E5 모델 캐시 폴더 | (각자 설정) |
+| `NLP_INDEX_DATABASE_URL` | NLP 로컬 실행 시 | 색인용 V3 PostgreSQL 접속 정보 | (비밀값, 각자 설정) |
+| `DB_MEM_LIMIT`        | 아니요 | DB 컨테이너 메모리 상한                     | `512m`              |
+| `BACKEND_MEM_LIMIT`   | 아니요 | 백엔드 컨테이너 메모리 상한 (힙은 이 값의 75%) | `768m`         |
+| `FRONTEND_MEM_LIMIT`  | 아니요 | 프론트 컨테이너 메모리 상한                 | `64m`               |
+| `CLOUDFLARE_TUNNEL_TOKEN` | 프록시 사용 시 | Cloudflare Tunnel 토큰 (운영 측 계정에서 생성) | (비밀값, 운영 측 설정) |
+| `CLOUDFLARED_MEM_LIMIT` | 아니요 | 프록시 컨테이너 메모리 상한               | `128m`              |
+| `BACKUP_COPY_DIR`     | 운영 시 | 백업을 복사할 장비 밖 폴더 (운영: Google 공유 드라이브 동기화 폴더) | (빈 값 = 복사 안 함) |
+| `BACKUP_AGE_RECIPIENT` | `BACKUP_COPY_DIR` 사용 시 | 장비 밖 복사본 암호화용 age 공개키       | (운영 측 설정)      |
+| `BACKUP_KEEP_DAYS`    | 아니요 | 백업 보관 일수                              | `14`                |
+| `BACKUP_KEEP_MONTHS`  | 아니요 | 장비 밖에 매달 첫 백업을 따로 보관할 개월 수 | `0` (안 함)         |
 | `DB_PORT`             | 아니요 | 로컬 전용 DB 포트 (override에서만 사용)     | `5432`              |
 | `BACKEND_PORT`        | 아니요 | 로컬 전용 백엔드 포트 (override에서만 사용) | `8080`              |
 | `FRONTEND_PORT`       | 아니요 | 로컬 전용 웹 포트 (override에서만 사용)     | `3000`              |
+
+## 백업과 복원
+
+매일 `infra/backup/backup.sh`가 DB와 업로드 파일을 장비 안 `backups/`에 백업하고, `BACKUP_COPY_DIR`(운영: 운영 관리자만 접근하는 Google 공유 드라이브)로 **암호화해** 복사합니다. 설치·자동 실행·확인 방법은 [배포 가이드 4.3절](docs/DEPLOY.md#43-매일-백업과-장비-밖-복사)을 참고합니다.
+
+- 암호화는 [age](https://github.com/FiloSottile/age) 공개키 방식입니다. 장비에는 공개키(`BACKUP_AGE_RECIPIENT`)만 두고, 복호화 키는 운영 측이 장비 밖에 보관합니다. 장비 안 `backups/`는 암호화하지 않습니다.
+- 보관: 장비 안과 장비 밖 모두 `BACKUP_KEEP_DAYS`일(기본 14일). `BACKUP_KEEP_MONTHS`를 넣으면 장비 밖에 매달 첫 백업을 그 개월 수만큼 따로 둡니다. 이 경우 화면에서 지운 데이터와 파일도 월 보관본에 그 개월 수만큼 남습니다.
+
+**장비 밖 백업에서 복원** (장비 고장·이전, [배포 가이드 4.4절](docs/DEPLOY.md#44-빈-장비-복구와-장비-이전)): 복호화 키 파일을 잠시 장비로 가져와 `-k`로 넘깁니다. 스크립트가 복호화한 뒤 복원합니다.
+
+```bash
+# 1) 복호화 키로 열리는지 먼저 확인한다 (PGDMP가 나오면 정상)
+age -d -i <복호화 키 파일> "<BACKUP_COPY_DIR>/db/portal-<시각>.dump.age" | head -c 5
+
+# 2) 복호화 후 복원. DB는 덤프 시점으로 되돌아가고, 업로드 파일을 덮어쓴다. 확인 질문에 yes를 입력한다
+infra/backup/restore.sh -k <복호화 키 파일> "<BACKUP_COPY_DIR>/db/portal-<시각>.dump.age" "<BACKUP_COPY_DIR>/uploads/uploads-<시각>.tar.age"
+
+# 3) 복원이 끝나면 키 파일을 장비에서 지운다
+rm <복호화 키 파일>
+```
+
+**장비 안 백업으로 되돌리기** (버전 올리기 실패 등, [배포 가이드 4.2절](docs/DEPLOY.md#42-되돌리기-최소-복구-명령)): 암호화하지 않았으므로 키가 필요 없습니다.
+
+```bash
+infra/backup/restore.sh backups/db/portal-<시각>.dump backups/uploads/<시각>
+```
 
 ## API 문서
 

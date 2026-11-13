@@ -3,16 +3,21 @@ package com.axportal.user;
 import com.axportal.auth.UserContextAssembler;
 import com.axportal.common.audit.AuditLog;
 import com.axportal.common.audit.AuditLogRepository;
+import com.axportal.common.dto.PageResponse;
 import com.axportal.common.error.ApiException;
 import com.axportal.common.error.ErrorCode;
+import com.axportal.common.security.AdminGuard;
 import com.axportal.user.domain.*;
 import com.axportal.user.dto.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,18 +29,181 @@ public class UserService {
     private final UserRoleRepository userRoleRepository;
     private final UserAreaRepository userAreaRepository;
     private final AuditLogRepository auditLogRepository;
+    private final AdminGuard adminGuard;
     private final UserContextAssembler userContextAssembler;
     private final SignupApplicationRepository applicationRepository;
     private final SignupApplicationService signupApplicationService;
 
+    /** 명세 1.1 query 제안값. size 는 최대 100 이다. */
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_Q_LENGTH = 200;
+    /** 빈 목록을 IN 에 넣을 수 없어 채우는 값. 실제 id 와 겹치지 않는다. */
+    private static final long NO_MATCH = -1L;
+
     /**
-     * USR03 승인. 상태를 ACTIVE로 올리고 소속 조직·담당 영역·역할을 지정한다.
+     * USR01 사용자 목록. 관리자 화면과 리더 승인 화면이 함께 쓴다.
+     *
+     * 조회 범위를 가입 처리 범위와 같게 맞춘다. 목록에 보이는 사람은 내가 승인·거절할
+     * 수 있는 사람이라, 화면에 떠 있는데 누르면 403 이 나는 일이 없다.
+     *   관리자      전체
+     *   조직 리더   내가 리더인 조직의 사용자
+     *   영역 리더   내 소속 조직이면서 배정 영역이 모두 내 담당인 사용자
+     *
+     * 범위 밖 orgUnitId·areaId 는 403 이 아니라 빈 목록이다. 남의 조직이 있는지
+     * 없는지를 응답 코드로 알 수 없게 한다.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<UserResponse> search(Long actorId, UserSearchQuery query,
+                                             int page, int size) {
+        // 쿼리 파라미터 문제는 명세 1.3 에 따라 400 INVALID_QUERY 다.
+        // 본문 문제의 422 와 구별한다
+        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new ApiException(ErrorCode.INVALID_QUERY);
+        }
+
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+        List<UserRole> actorRoles = userRoleRepository.findByUserId(actorId);
+
+        boolean admin = adminGuard.isGlobalAdmin(actorId);
+        List<Long> myOrgUnits = scopeIds(actorRoles, ScopeType.ORG_UNIT);
+        List<Long> myAreas = scopeIds(actorRoles, ScopeType.AREA);
+
+        // 관리자도 범위 리더도 아니면 목록 자체를 볼 수 없다
+        if (!admin && myOrgUnits.isEmpty() && myAreas.isEmpty()) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+
+        Page<User> found = userRepository.search(
+                admin,
+                orNoMatch(myOrgUnits),
+                actor.getOrgUnitId(),
+                orNoMatch(myAreas),
+                query.status() == null ? null : query.status().name(),
+                toId(query.orgUnitId()),
+                toId(query.areaId()),
+                normalizeKeyword(query.q()),
+                PageRequest.of(page - 1, size));
+
+        return PageResponse.of(found,
+                userContextAssembler.toUserResponses(found.getContent()));
+    }
+
+    /** 리더로 가진 범위의 식별자. 담당자 역할은 범위를 주지 않으므로 뺀다. */
+    private List<Long> scopeIds(List<UserRole> actorRoles, ScopeType scopeType) {
+        return actorRoles.stream()
+                .filter(role -> role.getRole() == Role.LEADER
+                        && role.getScopeType() == scopeType)
+                .map(UserRole::scopeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    private List<Long> orNoMatch(List<Long> ids) {
+        if (!ids.isEmpty()) {
+            return ids;
+        }
+        List<Long> fallback = new ArrayList<>(1);
+        fallback.add(NO_MATCH);
+        return fallback;
+    }
+
+    /** 공백만 있는 검색어는 조건으로 치지 않는다. */
+    private String normalizeKeyword(String q) {
+        if (q == null) {
+            return null;
+        }
+        String trimmed = q.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_Q_LENGTH) {
+            throw new ApiException(ErrorCode.INVALID_QUERY);
+        }
+        return trimmed;
+    }
+
+    /**
+     * USR02 사용자 상세. 목록과 같은 범위로 검사한다.
+     *
+     * 목록에 안 나온다고 끝이 아니다. id를 직접 호출하는 경로도 막아야 한다.
+     * 범위 밖은 403이 아니라 404다. 403을 주면 그 id가 존재한다는 사실이 드러나,
+     * 번호를 올려가며 찔러 보는 것만으로 사용자 수와 id 범위를 알 수 있다.
+     * USR01이 범위 밖 조건에 빈 목록을 주는 것과 같은 이유다.
+     */
+    @Transactional(readOnly = true)
+    public UserResponse get(Long actorId, String targetUserId) {
+        User target = userRepository.findById(parseId(targetUserId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+        List<UserRole> actorRoles = userRoleRepository.findByUserId(actorId);
+
+        if (!isVisible(adminGuard.isGlobalAdmin(actorId), actor, actorRoles, target)) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        return userContextAssembler.toUserResponse(target);
+    }
+
+    /**
+     * 이 사용자를 열람할 수 있는지. USR01 쿼리의 범위 조건과 같은 규칙이다.
+     * 한쪽만 고치면 목록에는 보이는데 상세는 404가 되므로 함께 고쳐야 한다.
+     */
+    private boolean isVisible(boolean admin, User actor, List<UserRole> actorRoles,
+                              User target) {
+        if (admin) {
+            return true;
+        }
+        if (target.getOrgUnitId() != null
+                && isOrgLeaderOf(actorRoles, target.getOrgUnitId())) {
+            return true;
+        }
+
+        if (actor.getOrgUnitId() == null
+                || !actor.getOrgUnitId().equals(target.getOrgUnitId())) {
+            return false;
+        }
+
+        Set<Long> targetAreas = assignedAreas(target.getId());
+        Set<Long> myAreas = Set.copyOf(scopeIds(actorRoles, ScopeType.AREA));
+        return !myAreas.isEmpty() && !targetAreas.isEmpty()
+                && myAreas.containsAll(targetAreas);
+    }
+
+    /**
+     * USR03 승인. 상태를 ACTIVE로 올리고 역할을 지정한다.
      * 전부 한 트랜잭션에서 처리한다.
+     *
+     * 조직과 영역은 사전등록에서 온 배정 사실이므로 승인자가 고르지 않는다.
+     * 요청의 orgUnitId·areaIds는 확인용이며 신청 값과 달라지면 거부한다.
      */
     @Transactional
     public UserResponse approve(Long actorId, String targetUserId, UserApproveRequest request) {
         User target = userRepository.findById(parseId(targetUserId))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+
+        Long orgUnitId = toId(request.orgUnitId());
+        Set<Long> requestedAreas = request.areaIds().stream()
+                .map(this::parseId)
+                .collect(Collectors.toSet());
+        List<UserRole> actorRoles = userRoleRepository.findByUserId(actorId);
+
+        // 권한을 상태·버전보다 먼저 본다.
+        // 뒤에 두면 권한 없는 사람이 응답 코드로 남의 승인 상태를 알아낼 수 있다.
+        // 판정 기준은 신청에 적힌 조직이다. 요청 값으로 판정하면 요청자가 고를 수 있어
+        // 먼저 검사하는 의미가 없다. 상태를 가리지 않고 최신 신청을 읽어야
+        // 이미 승인된 사용자도 ALREADY_APPROVED로 떨어진다
+        Long scopeOrgUnitId = applicationRepository
+                .findFirstByUserIdOrderByAppliedAtDescIdDesc(target.getId())
+                .map(SignupApplication::getOrgUnitId)
+                .orElse(target.getOrgUnitId());
+        Set<Long> assignedAreas = assignedAreas(target.getId());
+        boolean admin = adminGuard.isGlobalAdmin(actorId);
+        requireSignupReviewer(admin, actorRoles, actor.getOrgUnitId(), scopeOrgUnitId,
+                assignedAreas);
 
         if (target.getStatus() == UserStatus.ACTIVE) {
             throw new ApiException(ErrorCode.ALREADY_APPROVED);
@@ -47,34 +215,25 @@ public class UserService {
             throw new ApiException(ErrorCode.VERSION_CONFLICT);
         }
 
-
-        Long orgUnitId = toId(request.orgUnitId());
-        List<Long> areaIds = request.areaIds().stream().map(this::parseId).toList();
-        List<UserRole> actorRoles = userRoleRepository.findByUserId(actorId);
-
-        // 신청서에 적힌 조직과 승인 요청의 조직이 같아야 한다.
-        // 승인자가 조직을 고르는 게 아니라 신청 내용을 확인하는 구조로 만든다
         SignupApplication application = applicationRepository
                 .findByUserIdAndStatus(target.getId(), SignupApplicationStatus.PENDING)
                 .orElseThrow(() -> new ApiException(ErrorCode.APPLICATION_NOT_FOUND));
 
+        // 승인자가 조직·영역을 고르는 게 아니라 신청 내용을 확인하는 구조로 만든다.
+        // 값이 다르면 화면이 오래된 정보를 보고 있다는 뜻이라 거부한다
         if (!Objects.equals(application.getOrgUnitId(), orgUnitId)) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR);
         }
+        if (!assignedAreas.equals(requestedAreas)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
 
-
-        validateApprover(actorRoles, orgUnitId, areaIds);
-        validateRoles(actorRoles, request.roles(), orgUnitId);
+        validateRoles(admin, actorRoles, request.roles(), orgUnitId);
 
         target.approve(orgUnitId);
 
-        // 담당 영역과 역할은 통채로 교체한다
-        userAreaRepository.deleteByUserId(target.getId());
-        userAreaRepository.flush();
-        userAreaRepository.saveAll(areaIds.stream()
-                .map(areaId -> UserArea.of(target.getId(), areaId))
-                .toList());
-
+        // 담당 영역은 사전등록 시점부터 user_areas에 있다. 승인은 그 배정을 확정할 뿐이라
+        // 행을 다시 쓰지 않는다. 역할만 통채로 교체한다
         userRoleRepository.deleteByUserId(target.getId());
         userRoleRepository.flush();
         userRoleRepository.saveAll(request.roles().stream()
@@ -97,6 +256,18 @@ public class UserService {
                                             UserRejectRequest request) {
         User target = userRepository.findById(parseId(targetUserId))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+
+        List<UserRole> actorRoles = userRoleRepository.findByUserId(actorId);
+
+        // 승인과 같은 이유로 권한을 상태·버전보다 먼저 본다
+        Long scopeOrgUnitId = applicationRepository
+                .findFirstByUserIdOrderByAppliedAtDescIdDesc(target.getId())
+                .map(SignupApplication::getOrgUnitId)
+                .orElse(target.getOrgUnitId());
+        requireSignupReviewer(adminGuard.isGlobalAdmin(actorId), actorRoles,
+                actor.getOrgUnitId(), scopeOrgUnitId, assignedAreas(target.getId()));
 
         // 승인된 사람의 신청도 PENDING으로 남으므로 사용자 상태를 먼저 본다
         if (target.getStatus() != UserStatus.PENDING) {
@@ -111,9 +282,6 @@ public class UserService {
             throw new ApiException(ErrorCode.VERSION_CONFLICT);
         }
 
-        List<UserRole> actorRoles = userRoleRepository.findByUserId(actorId);
-        validateRejecter(actorRoles, application.getOrgUnitId());
-
         application.reject(actorId, request.reason().trim());
         target.reject();
         // 응답에 담을 version을 올리려면 여기서 한번 더 밀어 넣어야 한다
@@ -126,76 +294,99 @@ public class UserService {
     }
 
     /**
-     * 거절할 수 있는 사람인지 본다.
-     * 신청에는 조직만 적혀 있고 영역 정보가 없어, 영역 리더는 범위를 판단할 수 없다.
-     * 그래서 관리자와 해당 조직의 리더만 허용한다.
+     * 가입 처리(승인·거절) 권한을 본다. 승인과 거절이 같은 범위를 쓴다.
+     *
+     * 관리자는 전부, 조직 리더는 자기 조직의 신청을, 영역 리더는 본인 소속 조직의
+     * 신청 중 배정 영역이 모두 자기 담당 영역인 것만 처리한다.
+     *
+     * 영역은 사전등록에서 복사된 배정 사실이지 신청자나 승인자가 고르는 값이 아니다.
+     * 그래서 영역 리더가 "이 신청이 내 영역 건인가"를 판정할 수 있다.
+     * 사전등록에 영역이 없으면 판정 근거가 없어 관리자와 조직 리더만 처리한다.
+     *
+     * #65: 영역 리더도 자기 조직 단위에 신청한 사람만 처리할 수 있다.
+     *      "자기 조직"은 영역 리더 본인의 소속 조직 단위로 해석했다.
      */
-    private void validateRejecter(List<UserRole> actorRoles, Long orgUnitId) {
-        if (isAdmin(actorRoles)) {
+    private void requireSignupReviewer(boolean admin, List<UserRole> actorRoles,
+                                       Long actorOrgUnitId, Long orgUnitId,
+                                       Set<Long> assignedAreas) {
+        if (admin) {
             return;
         }
 
-        boolean orgLeader = actorRoles.stream()
-                .anyMatch(role -> role.getRole() == Role.LEADER
-                        && role.getScopeType() == ScopeType.ORG_UNIT
-                        && role.scopeId().equals(orgUnitId));
+        if (isOrgLeaderOf(actorRoles, orgUnitId)) {
+            return;
+        }
 
-        if (!orgLeader) {
+        // 조직 리더가 모르는 사이에 그 조직에 사람이 추가되는 것을 막는다
+        if (actorOrgUnitId == null || !actorOrgUnitId.equals(orgUnitId)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
-    }
 
-    /**
-     * 승인자가 이 대상을 승인할 수 있는지 본다.
-     * 관리자는 전부, 조직 리더는 자기 조직의 신청만,
-     * 영역 리더는 요청한 영역이 모두 자기 영역 안에 있을 때만 승인한다.
-     */
-    private void validateApprover(List<UserRole> actorRoles, Long orgUnitId, List<Long> areaIds) {
-        if (isAdmin(actorRoles)) {
-            return;
-        }
-
-        boolean orgLeader = actorRoles.stream()
-                .anyMatch(role -> role.getRole() == Role.LEADER
-                        && role.getScopeType() == ScopeType.ORG_UNIT
-                        && role.scopeId().equals(orgUnitId));
-
-        // 자기 영역을 하나만 끼워 넣고 남의 영역까지 배정하는 것을 막기 위해
-        // 요청한 영역 전부가 자기 범위 안에 있어야 한다
         Set<Long> myAreas = actorRoles.stream()
                 .filter(role -> role.getRole() == Role.LEADER
                         && role.getScopeType() == ScopeType.AREA)
                 .map(UserRole::scopeId)
                 .collect(Collectors.toSet());
-        boolean areaLeader = !myAreas.isEmpty()
-                && !areaIds.isEmpty()
-                && myAreas.containsAll(areaIds);
 
-        if (!orgLeader && !areaLeader) {
+        // 배정 영역 일부만 담당하는 리더가 그 사람을 처리하는 것을 막는다
+        if (myAreas.isEmpty() || assignedAreas.isEmpty()
+                || !myAreas.containsAll(assignedAreas)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
     }
 
+    /** 사전등록에서 배정된 영역. 승인 전에는 희망이 아니라 이미 정해진 값이다. */
+    private Set<Long> assignedAreas(Long userId) {
+        return userAreaRepository.findByUserId(userId).stream()
+                .map(UserArea::getAreaId)
+                .collect(Collectors.toSet());
+    }
+
+    /** 이 조직의 조직 리더인지. 조직 리더 역할을 가졌는지가 아니다. */
+    private boolean isOrgLeaderOf(List<UserRole> actorRoles, Long orgUnitId) {
+        return actorRoles.stream()
+                .anyMatch(role -> role.getRole() == Role.LEADER
+                        && role.getScopeType() == ScopeType.ORG_UNIT
+                        && Objects.equals(role.scopeId(), orgUnitId));
+    }
+
     /**
      * 부여하려는 역할이 타당한지 본다.
-     * 리더는 담당자만 줄 수 있고, 담당자의 범위는 소속 조직과 같아야 한다.
+     *
+     * 운영 측 확인(2026-11): 조직단위 1리더는 단위 1의 리더까지만 역할을 줍니다.
+     *           조직단위가 다른 경우는 상위 혹은 관리자에서만 처리합니다.
+     * 요구사항 표는 리더에게 담당자 역할만 허용하지만 운영 답이 더 넓다.
+     * 그 조직의 조직 리더에게만 LEADER 부여를 열어 준다.
+     * VIEWER는 validateScopePair에서 전원 차단된다.
      */
-    private void validateRoles(List<UserRole> actorRoles,
+    private void validateRoles(boolean admin, List<UserRole> actorRoles,
                                List<RoleAssignmentInput> inputs,
                                Long orgUnitId) {
-        boolean admin = isAdmin(actorRoles);
+        boolean orgLeader = isOrgLeaderOf(actorRoles, orgUnitId);
+
         for (RoleAssignmentInput input : inputs) {
             validateScopePair(input);
 
-            // 리더가 상대에게 자기보다 높은 역할을 주지 못하게 막는다
-            if (!admin && input.role() != Role.ASSIGNEE) {
+            if (admin) {
+                continue;
+            }
+
+            // 리더가 관리자를 만들지 못하게 막는다
+            if (input.role() == Role.ADMIN) {
                 throw new ApiException(ErrorCode.FORBIDDEN);
             }
 
-            // 소속은 조직 2로 적어 승인자 검사를 통과한 뒤
-            // 역할 범위만 조직 1로 적어 권한을 넓히는 우회를 막는다
-            if (input.role() == Role.ASSIGNEE
-                    && !Objects.equals(toId(input.scopeId()), orgUnitId)) {
+            // 영역 경로로 승인한 사람이 남의 조직 리더를 만드는 것을 막는다
+            if (input.role() == Role.LEADER && !orgLeader) {
+                throw new ApiException(ErrorCode.FORBIDDEN);
+            }
+
+            // 소속은 조직 2로 적어 승인자 검사를 통과한 뒤 역할 범위만 조직 1로
+            // 적어 권한을 넓히는 우회를 막는다.
+            // scopeType까지 보는 이유는 LEADER/AREA로 영역 리더를 만드는 것을
+            // 막기 위해서다
+            if (input.scopeType() != ScopeType.ORG_UNIT
+                    || !Objects.equals(toId(input.scopeId()), orgUnitId)) {
                 throw new ApiException(ErrorCode.VALIDATION_ERROR);
             }
         }
@@ -208,16 +399,12 @@ public class UserService {
             case LEADER -> (input.scopeType() == ScopeType.ORG_UNIT
                     || input.scopeType() == ScopeType.AREA) && input.scopeId() != null;
             case ASSIGNEE -> input.scopeType() == ScopeType.ORG_UNIT && input.scopeId() != null;
-            // VIEWER 는 명세에 범위 규칙이 없어 이번 범위에서 제외한다
+            // VIEWER는 명세에 범위 규칙이 없어 이번 범위에서 제외한다
             case VIEWER -> false;
         };
         if (!valid) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR);
         }
-    }
-
-    private boolean isAdmin(List<UserRole> roles) {
-        return roles.stream().anyMatch(UserRole::isGlobalAdmin);
     }
 
     private Long parseId(String value) {

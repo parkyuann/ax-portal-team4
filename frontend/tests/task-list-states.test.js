@@ -9,7 +9,7 @@ let AssigneeCourseTasks;
 let LeaderPendingSubmissions;
 let DesignSystemProvider;
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ AssigneeCourseTasks } = await server.ssrLoadModule('/src/features/assignee/AssigneeCourseTasks.tsx'));
   ({ LeaderPendingSubmissions } = await server.ssrLoadModule('/src/features/leader/LeaderPendingSubmissions.tsx'));
   ({ DesignSystemProvider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));

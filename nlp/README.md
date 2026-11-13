@@ -19,8 +19,10 @@ F10·F15·F16·F22의 로컬 구현이며, F17·F18·F26의 실제 서버/관리
 - `ask_lab/audit.py`, `baseline.py`: CSV/연결 검사와 키워드 기준선.
 - `embedding.py`, `calibration.py`: 고정 E5 분류·후보/답 없음 기준값 비교 및 오류/분모 보존.
 - `documents.py`: 쪽별 추출·분할·E5 구절 색인/검색과 출처 보존.
+- `index_api.py`, `index_job.py`: PDF 색인 접수·상태 조회, 해시·크기 검증과 V3 트랜잭션 저장.
+- `document_search_db.py`: 서버가 허용한 문서의 현재 활성 색인에서 정확 코사인 검색.
 - `local_flow.py`: 후보 선택 후 QA/DOC/SCREEN 확인, 범위/버전 검사, 조건 미검수 분기 보류.
-- `tests/`: 총61개 검사. `tests/fixtures/catalog.json`은 테스트만을 위해 만든 작은 가짜 자료다.
+- `tests/`: 기본 단위 테스트70개와 선택적 PostgreSQL·Spring 검수 스크립트. `tests/fixtures/catalog.json`은 테스트만을 위해 만든 작은 가짜 자료다.
   테스트 실행 중 임시 CSV/가짜 PDF 바이트를 생성하며 프로젝트 더미팩·실제 PDF·저장 색인·모델이 필요 없다.
 
 저장소의 `nlp/`에서 실행한다.
@@ -32,6 +34,13 @@ python -m unittest discover -s tests -v
 기본 검사/테스트는 Python 표준 라이브러리만 사용한다. 모델은 requirements-embedding.txt,
 PDF 추출은 requirements-documents.txt가 필요하다. 관련 라이선스·이식 한계는
 [DEPENDENCIES.md](DEPENDENCIES.md), 실제 실행과 미완료 구분은 [VALIDATION.md](VALIDATION.md)를 따른다.
+
+색인 HTTP 서비스는 `requirements-index-api.txt`를 설치한 환경에서 별도로 실행한다.
+색인 재시도 회귀 검사는 같은 환경에서 `PYTHONPATH=.`를 설정하고
+`python tests/verify_index_retry.py`로 실행한다. 모델·DB 대신 테스트 실행기를 사용하며,
+실제 로컬 HTTP로 두 접수·조회 경로와 404 응답도 확인한다.
+경로·DB 접속·포털 호출 계약은 [INTEGRATION.md](INTEGRATION.md)에 있다.
+실제 DB와 Spring 검수는 [VALIDATION.md](VALIDATION.md)의 11/11 실행 절차를 따른다.
 
 NLP 담당자는 별도로 보관한 실제 경로를 명시해 개발 자료를 검사·평가한다.
 
