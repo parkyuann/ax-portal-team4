@@ -51,7 +51,6 @@ public class User {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
-    /** 첫 로그인으로 만들어지는 승인 대기 계정. 역할이 지정될 때까지 업무 화면에 들어갈 수 없음 */
     /**
      * 첫 로그인으로 만들어지는 승인 대기 계정.
      * 사전등록 인사 DB 연동(AUTH11)이 정해지면 그때 사용한다.
@@ -93,6 +92,42 @@ public class User {
     /** 재신청. 거절 상태에서만 호출한다. */
     public void reapply() {
         this.status = UserStatus.PENDING;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * USR04 소속 변경. null이면 어느 조직에도 속하지 않는다.
+     * 관리자처럼 특정 조직에 매이지 않는 사람이 있다.
+     */
+    public void changeOrgUnit(Long orgUnitId) {
+        this.orgUnitId = orgUnitId;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * USR04 이용 재개. 승인(approve)과 달리 소속을 건드리지 않는다.
+     * ACTIVE와 INACTIVE 사이만 오간다. PENDING을 여기로 올리면 승인 절차를 건너뛴다.
+     */
+    public void activate() {
+        this.status = UserStatus.ACTIVE;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /** USR04 이용 중지. 거절(reject)과 달리 재신청 대상이 아니다. */
+    public void deactivate() {
+        this.status = UserStatus.INACTIVE;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * 이 행이 바뀌었다고 표시한다.
+     *
+     * 역할과 담당 영역은 다른 테이블에 있어, 그것만 고치면 users 행이 그대로라
+     * @Version 이 오르지 않는다. 그러면 관리자 둘이 같은 사용자의 역할을 동시에
+     * 바꿀 때 둘 다 저장에 성공하고 먼저 한 쪽의 변경이 사라진다.
+     * 행을 건드려 두면 늦게 저장하는 쪽이 낙관적 잠금에 걸려 409가 된다.
+     */
+    public void markUpdated() {
         this.updatedAt = OffsetDateTime.now();
     }
 }

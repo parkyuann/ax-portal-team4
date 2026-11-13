@@ -29,7 +29,6 @@ public class UserStatusFilter extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/me",
             "/api/me/application",
-            "/api/me/application/org-units",
             "/api/me/application/reapply");
 
     private final UserRepository userRepository;

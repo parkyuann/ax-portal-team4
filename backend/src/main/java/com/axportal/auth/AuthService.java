@@ -1,18 +1,25 @@
 package com.axportal.auth;
 
 import com.axportal.auth.dto.AuthConfigResponse;
+import com.axportal.auth.dto.ContextRequest;
 import com.axportal.auth.dto.LoginRequest;
 import com.axportal.common.audit.AuditLog;
 import com.axportal.common.audit.AuditLogRepository;
 import com.axportal.common.error.ApiException;
 import com.axportal.common.error.ErrorCode;
+import com.axportal.lookup.BusinessRepository;
+import com.axportal.lookup.domain.Business;
 import com.axportal.user.SignupApplicationRepository;
 import com.axportal.user.UserRepository;
+import com.axportal.user.UserRoleRepository;
 import com.axportal.user.domain.AuthProviderType;
 import com.axportal.user.domain.SignupApplication;
 import com.axportal.user.domain.SignupApplicationStatus;
 import com.axportal.user.domain.User;
 import com.axportal.user.domain.UserStatus;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +34,8 @@ public class AuthService {
     private final UserRepository userRepository;
     private final SignupApplicationRepository applicationRepository;
     private final AuditLogRepository auditLogRepository;
+    private final BusinessRepository businessRepository;
+    private final UserRoleRepository userRoleRepository;
 
     @Value("${app.auth.mode}")
     private String configuredMode;
@@ -96,6 +105,47 @@ public class AuthService {
     }
 
     /**
+     * AUTH07. 고른 사업·역할이 본인 것인지 본다. 저장은 호출한 쪽이 한다.
+     *
+     * 403과 422를 나누는 기준은 "네 것이냐"와 "조합이 맞느냐"다.
+     * 접근할 수 없는 사업이나 남의 역할은 403, 둘 다 본인 것인데 역할이 그 사업
+     * 소속이 아니면 422다.
+     *
+     * 없는 ID에도 403을 준다. 404로 답하면 어떤 ID가 존재하는지 흘린다.
+     */
+    @Transactional(readOnly = true)
+    public ActiveContext validateContext(Long userId, ContextRequest request) {
+        Long businessId = parseId(request.businessId(), "businessId");
+
+        boolean accessible = businessRepository.findAccessibleByUserId(userId).stream()
+                .map(Business::getId)
+                .anyMatch(businessId::equals);
+        if (!accessible) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+
+        // 역할 없이 보기. 소속 때문에 접근은 되지만 역할이 없는 사업이 있다
+        if (request.roleAssignmentId() == null) {
+            return new ActiveContext(businessId, null);
+        }
+
+        Long roleAssignmentId = parseId(request.roleAssignmentId(), "roleAssignmentId");
+        Map<Long, Long> businessByRole = businessByRole(userId);
+        if (!businessByRole.containsKey(roleAssignmentId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+
+        Long roleBusinessId = businessByRole.get(roleAssignmentId);
+        // GLOBAL 역할은 사업에 묶이지 않아 어느 사업에서나 쓸 수 있다
+        if (roleBusinessId != null && !roleBusinessId.equals(businessId)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                    new ApiException.FieldError("roleAssignmentId", "BUSINESS_MISMATCH",
+                            "선택한 사업의 역할이 아닙니다.")));
+        }
+        return new ActiveContext(businessId, roleAssignmentId);
+    }
+
+    /**
      * 대기 중 신청이 없으면 만든다. 로그인마다 불리므로 이미 있으면 아무것도 하지 않는다.
      * 조직은 사전등록 정보에서 복사하고, 승인자는 그 값을 확인만 한다.
      * 사전등록에 소속이 없으면 null로 들어가며 그 경우 관리자만 승인할 수 있다.
@@ -119,6 +169,24 @@ public class AuthService {
                     "USER_SIGNUP", "USER", String.valueOf(user.getId()), user.getId()));
         } catch (DataIntegrityViolationException e) {
             // 다른 요청이 먼저 만들었다. 로그인은 그대로 진행한다
+        }
+    }
+
+    /** GLOBAL 역할은 값이 null이라 Collectors.toMap을 쓰지 못한다. */
+    private Map<Long, Long> businessByRole(Long userId) {
+        Map<Long, Long> byRole = new HashMap<>();
+        for (UserRoleRepository.RoleBusiness row : userRoleRepository.findRoleBusinessIds(userId)) {
+            byRole.put(row.getRoleId(), row.getBusinessId());
+        }
+        return byRole;
+    }
+
+    private Long parseId(String value, String field) {
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                    new ApiException.FieldError(field, "INVALID", "형식을 확인해 주세요.")));
         }
     }
 }

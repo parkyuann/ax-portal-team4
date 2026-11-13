@@ -3,6 +3,7 @@ package com.axportal.user;
 import com.axportal.common.dto.PageResponse;
 import com.axportal.common.security.UserPrincipal;
 import com.axportal.user.domain.UserStatus;
+import com.axportal.user.dto.AdminUserUpdateRequest;
 import com.axportal.user.dto.SignupApplicationResponse;
 import com.axportal.user.dto.UserApproveRequest;
 import com.axportal.user.dto.UserRejectRequest;
@@ -12,6 +13,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -62,6 +64,17 @@ public class UserController {
                                 @PathVariable String userId,
                                 @Valid @RequestBody UserApproveRequest request) {
         return userService.approve(principal.userId(), userId, request);
+    }
+
+    /**
+     * USR04. 관리자가 승인된 사용자의 상태·소속·영역·역할을 고친다.
+     * 보내지 않은 필드는 그대로 둔다.
+     */
+    @PatchMapping("/admin/users/{userId}")
+    public UserResponse updateByAdmin(@AuthenticationPrincipal UserPrincipal principal,
+                                      @PathVariable String userId,
+                                      @Valid @RequestBody AdminUserUpdateRequest request) {
+        return userService.updateByAdmin(principal.userId(), userId, request);
     }
 
     /** USR05. 가입 신청을 거절한다. 사유를 남기고 재신청할 수 있게 둔다. */
