@@ -13,6 +13,7 @@ import com.axportal.user.domain.SignupApplication;
 import com.axportal.user.domain.SignupApplicationStatus;
 import com.axportal.user.domain.User;
 import com.axportal.user.domain.UserStatus;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,9 +30,24 @@ public class AuthService {
 
     @Value("${app.auth.mode}")
     private String configuredMode;
+    private AuthMode mode;
+
+    /**
+     * AUTH_MODE를 기동 시 한 번 검사한다(#70). 잘못된 값이면 빈 생성이 실패해 서버가 뜨지 않는다.
+     * 요청마다 검사하면 서버는 healthy로 뜨고 로그인 때마다 500이 나서, 운영 담당이 설정 오류를 늦게 안다.
+     */
+    @PostConstruct
+    void checkMode() {
+        try {
+            mode = AuthMode.valueOf(configuredMode.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "AUTH_MODE는 demo 또는 google이어야 합니다: '" + configuredMode + "'", e);
+        }
+    }
 
     public AuthMode mode() {
-        return AuthMode.valueOf(configuredMode.trim().toUpperCase());
+        return mode;
     }
 
     public AuthConfigResponse config(String csrfToken) {

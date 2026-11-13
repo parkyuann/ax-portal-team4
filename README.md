@@ -61,7 +61,7 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 - Linux에서는 첫 실행 전에 업로드 폴더 권한을 맞춥니다. 백엔드는 UID 10001로 실행됩니다: `mkdir -p data/uploads && sudo chown 10001:10001 data/uploads`
 
 - `BASE_PATH`는 `/portal`처럼 `/`로 시작하고 끝에 `/`를 붙이지 않습니다. 프론트 번들에 고정되므로 값을 바꾸면 `docker compose up -d --build`로 다시 빌드합니다.
-- `AUTH_MODE=demo`는 이메일과 이름만 확인하므로 계정 소유를 증명하지 않습니다. 해커톤 기간에는 주소를 외부에 공개하지 않고 `demo`만 쓰며, 실제 운영 전에 `demo`를 끄고 Google 로그인으로 바꿉니다([배포 가이드 2.2절](docs/DEPLOY.md#22-저장소와-환경-변수), #70).
+- `AUTH_MODE=demo`는 이메일과 이름만 확인하므로 계정 소유를 증명하지 않습니다. 해커톤 기간에는 주소를 외부에 공개하지 않고 `demo`만 쓰며, 실제 운영 전에 `demo`를 끄고 Google 로그인으로 바꿉니다([배포 가이드 2.2절](docs/DEPLOY.md#22-저장소와-환경-변수)).
 
 현재 Compose에는 `db`, `backend`, `frontend`가 있고, 사내 도메인 + HTTPS 접속 프록시(`cloudflared`)는 `compose.proxy.yaml`에 따로 있습니다: `docker compose -f compose.yaml -f compose.proxy.yaml up -d --build` ([배포 가이드 2.5절](docs/DEPLOY.md#25-접속-프록시-cloudflare-tunnel)). NLP는 이후 추가합니다.
 
@@ -72,7 +72,7 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | 이름                  | 필수 | 설명                                          | 기본값              |
 | --------------------- | ---- | --------------------------------------------- | ------------------- |
 | `POSTGRES_PASSWORD`   | 예   | DB 비밀번호. 비어 있으면 기동 거부            | (비밀값, 각자 설정) |
-| `AUTH_MODE`           | 예   | 로그인 방식. `demo`일 때만 데모 로그인 활성   | 없음                |
+| `AUTH_MODE`           | 예   | 로그인 방식. `demo`(데모 로그인) 또는 `google`(데모 로그인 차단). 다른 값이면 기동 실패 | 없음 |
 | `POSTGRES_DB`         | 아니요 | DB 이름                                     | `portal`            |
 | `POSTGRES_USER`       | 아니요 | DB 사용자                                   | `portal`            |
 | `TZ`                  | 아니요 | 시간대                                      | `Asia/Seoul`        |
