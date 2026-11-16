@@ -24,7 +24,19 @@ public enum ErrorCode {
     ALREADY_APPROVED(HttpStatus.CONFLICT, "이미 승인된 사용자입니다."),
     INVALID_APPLICATION_STATE(HttpStatus.CONFLICT, "현재 신청 상태에서는 처리할 수 없습니다."),
     INVALID_USER_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다."),
+    // 같은 사업 안에서 외부 키는 하나뿐이다. 가져오기는 이 키로 기존 과정을 찾아 고친다
+    EXTERNAL_KEY_EXISTS(HttpStatus.CONFLICT, "이미 등록된 외부 키입니다."),
+    ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 완료된 할 일입니다."),
+    ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 확인된 할 일입니다."),
+    // 완료가 아닌 할 일을 취소하거나, 마감 없는 상시 업무를 완료하려는 경우다
+    INVALID_TASK_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다."),
+    // 파일 문서가 아닌데 파일을 요구한 경우다. LINK 문서에 DOC03·DOC06·DOC08을 부르면 여기다
+    NOT_FILE_DOCUMENT(HttpStatus.CONFLICT, "파일 문서가 아닙니다."),
+    // 템플릿·할 일·Q&A·의도가 참조 중인 문서는 지울 수 없다. 내리려면 active=false를 쓴다
+    DOCUMENT_IN_USE(HttpStatus.CONFLICT, "사용 중인 문서라 삭제할 수 없습니다."),
     VALIDATION_ERROR(HttpStatus.UNPROCESSABLE_CONTENT, "입력값을 확인해 주세요."),
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "파일이 너무 큽니다."),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 파일 형식입니다."),
     HOLIDAY_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 쉬는 날로 등록된 날짜입니다."),
     HOLIDAY_NOT_MANUAL(HttpStatus.CONFLICT, "공휴일은 자동으로 관리되어 삭제할 수 없습니다."),
     HOLIDAY_PROVIDER_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "공휴일 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요."),

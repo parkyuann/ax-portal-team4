@@ -2,7 +2,7 @@ package com.axportal.lookup;
 
 import com.axportal.common.error.ApiException;
 import com.axportal.common.error.ErrorCode;
-import com.axportal.common.security.AdminGuard;
+import com.axportal.common.security.BusinessAccessGuard;
 import com.axportal.lookup.domain.Business;
 import com.axportal.lookup.dto.BusinessItemsResponse;
 import com.axportal.lookup.dto.BusinessResponse;
@@ -23,7 +23,7 @@ public class LookupService {
     private final OrgUnitRepository orgUnitRepository;
     private final AreaRepository areaRepository;
     private final DocumentTypeRepository documentTypeRepository;
-    private final AdminGuard adminGuard;
+    private final BusinessAccessGuard businessAccessGuard;
 
     /** LST01. 역할이 없으면 빈 목록이다. 승인은 됐지만 역할 배정을 기다리는 상태다. */
     public BusinessItemsResponse listBusinesses(Long userId) {
@@ -79,24 +79,11 @@ public class LookupService {
      * businessId는 필터이지 권한이 아니다(명세 1.1).
      * 값을 바꿔 남의 사업 조직 구조를 보는 것을 여기서 막는다.
      *
-     * 관리자는 비활성 사업도 조회할 수 있다. findAccessibleByUserId는
-     * active=true만 돌려주므로 그대로 쓰면 관리자도 403이 되고,
-     * 사업을 되살리기 전에 안의 조직·영역을 확인할 수 없다.
-     * 존재하지 않는 사업도 403으로 두어 존재 여부를 흘리지 않는다.
+     * 판정은 BusinessAccessGuard에 있다. 문서(DOC01·DOC02)가 같은 검사를 쓰는데
+     * 복사해 두면 한쪽만 고쳤을 때 조용히 어긋난다.
      */
     private void requireBusinessAccess(Long userId, Long businessId) {
-        if (adminGuard.isGlobalAdmin(userId)) {
-            if (!businessRepository.existsById(businessId)) {
-                throw new ApiException(ErrorCode.FORBIDDEN);
-            }
-            return;
-        }
-
-        boolean allowed = businessRepository.findAccessibleByUserId(userId).stream()
-                .anyMatch(b -> b.getId().equals(businessId));
-        if (!allowed) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        businessAccessGuard.require(userId, businessId);
     }
 
     private BusinessResponse toBusinessResponse(Business b) {
