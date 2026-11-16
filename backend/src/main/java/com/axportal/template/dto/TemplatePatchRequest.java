@@ -4,6 +4,7 @@ import com.axportal.template.domain.TemplateBase;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import lombok.Getter;
@@ -32,10 +33,18 @@ import lombok.Setter;
 @Setter
 public class TemplatePatchRequest {
 
+    /**
+     * 보내지 않으면 그대로 둔다. 다만 공백만 보내는 것은 막는다.
+     *
+     * trim하면 빈 문자열이 되는데 DB가 NOT NULL이라 저장은 되고 제목 없는 템플릿이
+     * 남는다. 등록은 @NotBlank로 막고 있어 규칙을 맞춘다(명세 1.1).
+     */
     @Size(max = 200)
+    @Pattern(regexp = "(?s).*\\S.*", message = "공백만 보낼 수 없습니다.")
     private String name;
 
     @Size(max = 100)
+    @Pattern(regexp = "(?s).*\\S.*", message = "공백만 보낼 수 없습니다.")
     private String stage;
 
     private String areaId;

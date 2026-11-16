@@ -52,6 +52,10 @@ class TemplateAdminTest {
         return login("t-admin@example.com", "테스트관리자");
     }
 
+    private MockHttpSession loginAsLeader() throws Exception {
+        return login("t-lead1@example.com", "테스트리더1");
+    }
+
     private Long businessId(String code) {
         return jdbc.queryForObject("SELECT id FROM businesses WHERE code = ?", Long.class, code);
     }
@@ -125,17 +129,26 @@ class TemplateAdminTest {
     }
 
     @Test
-    @DisplayName("관리자가 아니면 만들 수 없다")
-    void 리더는_만들_수_없다() throws Exception {
-        MockHttpSession session = login("t-lead1@example.com", "테스트리더1");
+    @DisplayName("키는 대문자로 맞춰 저장한다")
+    void 키를_대문자로_맞춘다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
 
         mockMvc.perform(post("/api/admin/templates")
                         .session(session)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(writeBody("TPL-A", "수강생 등록", areaId("TAREA1"), ""))
+                        .content(writeBody("tpl-a", "수강생 등록", areaId("TAREA1"), ""))
                         .with(csrf()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.key").value("TPL-A"));
+
+        // 대소문자만 다른 키는 같은 키로 본다
+        mockMvc.perform(post("/api/admin/templates")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(writeBody("TPL-A", "다른 이름", areaId("TAREA1"), ""))
+                        .with(csrf()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.fields[0].code").value("DUPLICATE"));
     }
 
     @Test
@@ -152,6 +165,38 @@ class TemplateAdminTest {
                                 .formatted(businessId("TBIZ"), areaId("TAREA1")))
                         .with(csrf()))
                 .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    @DisplayName("내려둔 영역에는 만들 수 없다")
+    void 비활성_영역은_거부한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        // 픽스처를 고치지 않고 이 테스트 안에서만 내린다. 끝나면 되돌아간다
+        jdbc.update("UPDATE areas SET active = false WHERE code = 'TAREA1'");
+
+        mockMvc.perform(post("/api/admin/templates")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(writeBody("TPL-A", "수강생 등록", areaId("TAREA1"), ""))
+                        .with(csrf()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.fields[0].code").value("INACTIVE"));
+    }
+
+    @Test
+    @DisplayName("없는 문서를 붙이면 422다")
+    void 없는_문서는_거부한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+
+        // documents에 엔티티가 없어 FK가 잡는다. 키 중복으로 잘못 보고하지 않는지 본다
+        mockMvc.perform(post("/api/admin/templates")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(writeBody("TPL-A", "수강생 등록", areaId("TAREA1"),
+                                ",\"documentId\":\"999999\""))
+                        .with(csrf()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.fields[0].field").value("documentId"));
     }
 
     // =====================================================
@@ -172,6 +217,35 @@ class TemplateAdminTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].key").value("TPL-B"));
+    }
+
+    @Test
+    @DisplayName("q 없이 목록을 부른다")
+    void q_없이_목록을_부른다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        create(session, "TPL-A", "수강생 등록");
+
+        // q가 null일 때 파라미터 타입이 정해지지 않아 500이 나던 자리다.
+        // 다른 테스트가 먼저 q를 넘기면 가려지므로 q만 빼고 부르는 경우를 따로 둔다
+        mockMvc.perform(get("/api/admin/templates")
+                        .session(session)
+                        .param("businessId", String.valueOf(businessId("TBIZ"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].name").value("수강생 등록"));
+    }
+
+    @Test
+    @DisplayName("active만 주고 q를 빼도 목록이 나온다")
+    void active만_줘도_목록이_나온다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        create(session, "TPL-A", "수강생 등록");
+
+        mockMvc.perform(get("/api/admin/templates")
+                        .session(session)
+                        .param("businessId", String.valueOf(businessId("TBIZ")))
+                        .param("active", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].name").value("수강생 등록"));
     }
 
     @Test
@@ -259,6 +333,42 @@ class TemplateAdminTest {
     }
 
     @Test
+    @DisplayName("영역이 내려가도 같은 영역을 다시 보내면 수정된다")
+    void 같은_영역은_비활성이어도_통과한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        Created created = create(session, "TPL-A", "수강생 등록");
+        // 영역을 내린 뒤 그 아래 템플릿을 정리하는 순서다. 수정 폼이 기존 areaId를
+        // 함께 보내도 막히지 않아야 한다
+        jdbc.update("UPDATE areas SET active = false WHERE code = 'TAREA1'");
+
+        mockMvc.perform(patch("/api/admin/templates/" + created.id())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"areaId":"%d","active":false,"version":%d}"""
+                                .formatted(areaId("TAREA1"), created.version()))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    @DisplayName("공백만 보낸 이름은 422다")
+    void 공백만_보낸_이름은_422다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        Created created = create(session, "TPL-A", "수강생 등록");
+
+        mockMvc.perform(patch("/api/admin/templates/" + created.id())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"   ","version":%d}""".formatted(created.version()))
+                        .with(csrf()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.fields[0].field").value("name"));
+    }
+
+    @Test
     @DisplayName("version이 다르면 409다")
     void 버전이_다르면_거부한다() throws Exception {
         MockHttpSession session = loginAsAdmin();
@@ -292,5 +402,67 @@ class TemplateAdminTest {
                         .with(csrf()))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.error.fields[0].field").value("areaId"));
+    }
+
+    // =====================================================
+    // 권한
+    //
+    // 네 개 모두 관리자 전용이다. 경로가 /api/admin으로 시작하지만
+    // SecurityConfig는 anyRequest().authenticated()만 걸어 접두사로 걸러내지
+    // 않으므로, 서비스의 adminGuard가 실제로 도는지 네 개를 각각 확인한다.
+    // =====================================================
+
+    @Test
+    @DisplayName("관리자가 아니면 만들 수 없다")
+    void 리더는_만들_수_없다() throws Exception {
+        MockHttpSession session = loginAsLeader();
+
+        mockMvc.perform(post("/api/admin/templates")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(writeBody("TPL-A", "수강생 등록", areaId("TAREA1"), ""))
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @DisplayName("관리자가 아니면 목록을 볼 수 없다")
+    void 리더는_목록을_볼_수_없다() throws Exception {
+        MockHttpSession session = loginAsLeader();
+
+        mockMvc.perform(get("/api/admin/templates")
+                        .session(session)
+                        .param("businessId", String.valueOf(businessId("TBIZ"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @DisplayName("관리자가 아니면 상세를 볼 수 없다")
+    void 리더는_상세를_볼_수_없다() throws Exception {
+        Created created = create(loginAsAdmin(), "TPL-A", "수강생 등록");
+        MockHttpSession leader = loginAsLeader();
+
+        mockMvc.perform(get("/api/admin/templates/" + created.id()).session(leader))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @DisplayName("관리자가 아니면 수정할 수 없다")
+    void 리더는_수정할_수_없다() throws Exception {
+        Created created = create(loginAsAdmin(), "TPL-A", "수강생 등록");
+        MockHttpSession leader = loginAsLeader();
+
+        mockMvc.perform(patch("/api/admin/templates/" + created.id())
+                        .session(leader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"새 이름","version":%d}"""
+                                .formatted(created.version()))
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
     }
 }

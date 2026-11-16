@@ -15,7 +15,7 @@ import com.axportal.template.dto.TaskTemplateResponse;
 import com.axportal.template.dto.TemplatePatchRequest;
 import com.axportal.template.dto.TemplateWriteRequest;
 import java.util.List;
-import java.util.function.Supplier;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -58,7 +58,7 @@ public class TemplateAdminService {
         }
 
         Page<TaskTemplate> found = templateRepository.search(
-                queryId(businessId), normalizeKeyword(q), active,
+                queryId(businessId), keywordPattern(q), active,
                 PageRequest.of(page - 1, size));
 
         return PageResponse.of(found, found.getContent().stream()
@@ -79,10 +79,12 @@ public class TemplateAdminService {
 
         Long businessId = requireActiveBusiness(request.businessId());
         Long areaId = requireAreaOfBusiness(request.areaId(), businessId);
+        String key = normalizeKey(request.key());
+        requireUniqueKey(businessId, key);
 
         TaskTemplate template = TaskTemplate.create(
                 businessId,
-                request.key().trim(),
+                key,
                 request.name().trim(),
                 request.stage().trim(),
                 areaId,
@@ -97,9 +99,15 @@ public class TemplateAdminService {
                 request.needsReview() != null && request.needsReview(),
                 request.active() == null || request.active());
 
-        TaskTemplate saved = saveOrDuplicate(() -> templateRepository.saveAndFlush(template));
-        audit("TEMPLATE_CREATE", saved.getId(), actorId);
-        return toResponse(saved);
+        try {
+            templateRepository.saveAndFlush(template);
+        } catch (DataIntegrityViolationException e) {
+            // 키는 위에서 봤고 사업·영역도 먼저 봤다. 남는 제약은 문서 FK뿐이다
+            throw documentNotFound();
+        }
+
+        audit("TEMPLATE_CREATE", template.getId(), actorId);
+        return toResponse(template);
     }
 
     /** TPL04 수정. 보내지 않은 필드는 그대로 둔다. */
@@ -117,7 +125,14 @@ public class TemplateAdminService {
             template.changeStage(request.getStage().trim());
         }
         if (request.getAreaId() != null) {
-            template.changeArea(requireAreaOfBusiness(request.getAreaId(), template.getBusinessId()));
+            // 같은 영역을 다시 보내면 검사하지 않는다. 영역을 내린 뒤 그 아래 템플릿을
+            // 정리하려는데 수정 폼이 기존 areaId를 함께 보내면, 이름 수정이나 템플릿을
+            // 내리는 것까지 비활성 영역이라는 이유로 막힌다
+            Long areaId = bodyId(request.getAreaId());
+            if (!areaId.equals(template.getAreaId())) {
+                template.changeArea(
+                        requireAreaOfBusiness(request.getAreaId(), template.getBusinessId()));
+            }
         }
         if (request.getTags() != null) {
             template.changeTags(request.getTags());
@@ -145,10 +160,8 @@ public class TemplateAdminService {
         try {
             templateRepository.saveAndFlush(template);
         } catch (DataIntegrityViolationException e) {
-            // 없는 문서 id를 보낸 경우다
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
-                    new ApiException.FieldError("documentId", "NOT_FOUND",
-                            "문서를 찾을 수 없습니다.")));
+            // 수정은 키를 건드리지 않아 문서 FK만 남는다
+            throw documentNotFound();
         }
 
         audit("TEMPLATE_UPDATE", template.getId(), actorId);
@@ -190,9 +203,10 @@ public class TemplateAdminService {
     }
 
     /**
-     * 영역이 그 사업의 것인지 본다.
+     * 영역이 그 사업의 것이고 쓸 수 있는 상태인지 본다.
      * FK는 영역이 존재하는지만 보장한다. 남의 사업 영역을 붙이면 그 템플릿으로
      * 만든 할 일이 엉뚱한 사업의 담당자에게 간다.
+     * 내려둔 영역에 새로 다는 것도 막는다. 사업 검사와 같은 규칙이다.
      */
     private Long requireAreaOfBusiness(String areaId, Long businessId) {
         Long id = bodyId(areaId);
@@ -205,6 +219,12 @@ public class TemplateAdminService {
                     new ApiException.FieldError("areaId", "BUSINESS_MISMATCH",
                             "이 사업의 영역이 아닙니다.")));
         }
+        // 남의 것이면 활성 여부를 알려 주지 않는다. 소속 검사가 먼저다
+        if (!area.isActive()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                    new ApiException.FieldError("areaId", "INACTIVE",
+                            "사용하지 않는 영역입니다.")));
+        }
         return id;
     }
 
@@ -214,15 +234,46 @@ public class TemplateAdminService {
         }
     }
 
-    /** (business_id, template_key) 유일 제약 위반을 422로 바꾼다. */
-    private <T> T saveOrDuplicate(Supplier<T> save) {
-        try {
-            return save.get();
-        } catch (DataIntegrityViolationException e) {
+    /**
+     * 키를 대문자로 맞춘다.
+     *
+     * 유일 제약이 대소문자를 구분해서, 그대로 두면 한 사업에 TPL-A와 tpl-a가
+     * 둘 다 들어간다. 가져오기가 이 값으로 기존 행을 찾으므로 같은 템플릿이
+     * 두 줄이 되고, 그 과정에 할 일도 두 번 생긴다.
+     *
+     * 명세에 키 형식 규정이 없어 여기서 정한 값이다.
+     * 터키어 로캘에서 i가 İ로 올라가는 것을 피하려고 Locale.ROOT를 쓴다.
+     */
+    private String normalizeKey(String key) {
+        return key.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * 키 중복을 저장 전에 본다.
+     *
+     * DB가 잡게 두면 문서 FK 위반과 구분할 수 없다. 둘 다 같은 예외로 올라와서,
+     * 없는 문서를 붙인 사람이 "이미 사용 중인 키입니다"를 받게 된다.
+     * 먼저 걸러 두면 저장에서 남는 무결성 위반은 문서 FK 하나뿐이다.
+     *
+     * 관리자 둘이 같은 키를 같은 순간에 등록하면 늦은 쪽이 유일 제약에 걸려
+     * 문서 오류 메시지를 받는다. 저장 자체는 막히고 드문 경우라 이대로 둔다.
+     */
+    private void requireUniqueKey(Long businessId, String key) {
+        if (templateRepository.existsByBusinessIdAndTemplateKey(businessId, key)) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
                     new ApiException.FieldError("key", "DUPLICATE",
                             "이미 사용 중인 키입니다.")));
         }
+    }
+
+    /**
+     * documents에 엔티티가 아직 없어 문서 존재 확인을 FK에 맡긴다.
+     * 문서 기능이 붙으면 다른 값들처럼 저장 전에 검사하도록 바꾼다.
+     */
+    private ApiException documentNotFound() {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                new ApiException.FieldError("documentId", "NOT_FOUND",
+                        "문서를 찾을 수 없습니다.")));
     }
 
     private void audit(String action, Long targetId, Long actorId) {
@@ -230,7 +281,15 @@ public class TemplateAdminService {
                 AuditLog.of(action, "TASK_TEMPLATE", String.valueOf(targetId), actorId));
     }
 
-    private String normalizeKeyword(String q) {
+    /**
+     * 찾을 말을 소문자 LIKE 패턴으로 바꾼다.
+     *
+     * 쿼리에서 concat으로 붙이지 않는 이유는 값이 null일 때 그 파라미터의 타입이
+     * 정해지지 않아서다. Postgres가 bytea로 읽고 lower()에 넣을 수 없다고 거부해
+     * q 없이 목록을 부르면 500이 난다. 여기서 패턴을 만들어 넘기면 쿼리의 lower()가
+     * 컬럼에만 걸려 그 문제가 사라진다. 과정·문서 목록도 같은 모양이다.
+     */
+    private String keywordPattern(String q) {
         if (q == null) {
             return null;
         }
@@ -241,7 +300,7 @@ public class TemplateAdminService {
         if (trimmed.length() > MAX_Q_LENGTH) {
             throw new ApiException(ErrorCode.INVALID_QUERY);
         }
-        return trimmed;
+        return "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
     }
 
     /** 쿼리 파라미터와 경로 변수는 400, 요청 본문은 422다(명세 1.3). */
