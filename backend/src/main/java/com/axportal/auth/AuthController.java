@@ -104,6 +104,8 @@ public class AuthController {
      */
     private void authenticate(User user, HttpServletRequest request, HttpServletResponse response) {
         // 로그인 직전 세션을 버리고 새로 만든다 (세션 고정 공격 방지)
+        // SessionMaxAgeFilter는 이 덕분에 "세션 생성 시각 = 로그인 시각"으로 최대 12시간을 잰다(#71).
+        // 기존 세션을 이어 쓰도록 바꾸면 로그인 전 CSRF 조회 시각부터 재게 되어 최대 시간이 조용히 어긋난다
         HttpSession existing = request.getSession(false);
         if (existing != null) {
             existing.invalidate();

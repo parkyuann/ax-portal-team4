@@ -28,7 +28,12 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
     public void commence(HttpServletRequest request,
                          HttpServletResponse response,
                          AuthenticationException exception) throws IOException {
-        ErrorCode code = ErrorCode.UNAUTHENTICATED;
+        // 세션 쿠키를 보냈는데 그 세션이 없으면 로그인했다가 만료된 것이다(#71).
+        // 유휴 4시간(Tomcat이 지움), 최대 12시간(SessionMaxAgeFilter가 지움),
+        // 백엔드 재시작(세션이 메모리에만 있음)이 모두 여기에 해당한다
+        boolean expired = request.getRequestedSessionId() != null
+                && !request.isRequestedSessionIdValid();
+        ErrorCode code = expired ? ErrorCode.SESSION_EXPIRED : ErrorCode.UNAUTHENTICATED;
         response.setStatus(code.getStatus().value());
         response.setContentType("application/json;charset=UTF-8");
         objectMapper.writeValue(response.getWriter(),

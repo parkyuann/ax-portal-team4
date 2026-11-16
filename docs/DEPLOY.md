@@ -149,6 +149,7 @@ docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (h
 
 - nginx가 `X-Forwarded-Proto`를 backend에 넘기고, backend는 사설 주소(Docker 네트워크)에서 온 이 헤더로 HTTPS 여부를 판단합니다(`server.forward-headers-strategy=native`).
 - HTTPS로 들어온 요청이면 세션 쿠키가 `Secure; HttpOnly; SameSite=Lax`로 나갑니다. 프록시 없이 `http`로 접속하면 `Secure`가 빠집니다(로컬 개발용).
+- 세션은 마지막 요청 후 4시간, 로그인 후 최대 12시간이 지나면 만료되고 다음 요청이 401 `SESSION_EXPIRED`입니다(#71, 운영 측 질의응답 기준). 값은 `backend/src/main/resources/application.properties`의 `server.servlet.session.timeout`, `app.session.max-age`입니다.
 - 확인 상태: 로컬(Windows, Docker Desktop)에서 `BASE_PATH=/portal`로 띄우고, 같은 cloudflared 이미지의 임시 주소(Quick Tunnel, `trycloudflare.com`)를 거쳐 HTTPS로 확인했습니다(2026-11-10). 화면 200, 쿠키 `Path=/portal; Secure; HttpOnly; SameSite=Lax`, 로그인 200(세션 ID 교체), CSRF 없는 로그아웃 403, CSRF 있는 로그아웃 204, `cloudflared tunnel ready` 성공. 운영 측 토큰과 사내 도메인 연결은 운영 측이 운영 Mac에서 진행합니다.
 - 직접 확인하는 방법(토큰 없이, 확인 후 바로 지웁니다. 실행 중에는 임시 주소를 아는 누구나 접속할 수 있으므로 예시 데이터만 있는 개발 PC에서만 쓰고, 실제 데이터가 있는 운영 장비에서는 실행하지 않습니다):
 
