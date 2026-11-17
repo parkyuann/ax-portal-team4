@@ -3,7 +3,7 @@ import { AuthApp } from './features/auth/AuthApp.tsx';
 import { FeedbackState } from './shared/design-system/index.ts';
 
 const previews = import.meta.env.DEV ? {
-  workspace: lazy(() => import('./dev/WorkspacePreview.tsx')),
+  'workspace-preview': lazy(() => import('./dev/WorkspacePreview.tsx')),
   'design-system': lazy(() => import('./dev/DesignSystemPreview.tsx')),
 } : null;
 

@@ -148,7 +148,7 @@
 데모 전용이며 AUTH_MODE=demo에서만 활성화합니다. 입력 이메일(최대254자)·이름(공백 제거 후1~200자)을 서버의 사전등록 사용자/인사 DB와 대조합니다. 일치 정보가 없으면401 EMPLOYEE_NOT_FOUND로 거부하며 입력만으로 임의 계정을 만들지 않습니다.
 
 - 최초 진입: 일치한 DB 정보의 이름·이메일·조직·배정 영역·신청 역할을 복사하여 포털 계정(PENDING, roles=[])과 최초 가입 신청·감사 로그를 한 트랜잭션으로 생성하고 UserContext를 반환합니다. UI는 GET /me/application으로 자동 채워진 정보를 표시합니다.
-- 기존 ACTIVE+역할 보유: 동일 계정 세션을 발급하며 FE는 가입 상태 화면에서 승인 완료를 표시합니다. 업무 홈은 별도 미구현입니다.
+- 기존 ACTIVE+역할 보유: 동일 계정 세션을 발급합니다. FE는 현재 사업에 유효한 활성 역할이 있으면 업무 화면으로 이동합니다(#75). 업무 화면 내부 데이터 API 연동은 별도입니다.
 - 기존 PENDING: 기존 신청을 반환하며 중복 생성하지 않습니다. 새 신청·신청 시각 변경·중복 알림이 없어야 합니다.
 - 기존 REJECTED: 거절 상태와 사유를 보존합니다. 로그인으로 재신청하지 않으며 AUTH10을 통한 명시적 재신청만 허용합니다.
 - INACTIVE는403 USER_INACTIVE. ACTIVE이나 역할 미지정이면 업무 진입 없이 역할 배정 대기를 표시합니다.
@@ -1215,9 +1215,10 @@ id:ID
  role:ASSIGNEE|LEADER|ADMIN|VIEWER
  scopeType:ORG_UNIT|AREA|GLOBAL
  scopeId:ID|null
+ businessId:ID|null
 ```
 
-Input은 id 제외. ADMIN은 GLOBAL/null; LEADER는 ORG_UNIT/AREA+scopeId; ASSIGNEE는 ORG_UNIT+scopeId 제안. 담당 영역은 User.areaIds·과정 배정으로 검사. VIEWER는 활성화된 환경에서만 사용합니다.
+businessId는 응답 전용이며 역할의 소속 사업입니다. GLOBAL은 null이고 다른 범위는 소속 사업 ID입니다. Input은 id·businessId 제외(서버가 사업을 계산). ADMIN은 GLOBAL/null; LEADER는 ORG_UNIT/AREA+scopeId; ASSIGNEE는 ORG_UNIT+scopeId 제안. 담당 영역은 User.areaIds·과정 배정으로 검사. VIEWER는 활성화된 환경에서만 사용합니다.
 
 ### User
 

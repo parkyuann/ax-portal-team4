@@ -1,6 +1,6 @@
-import type { Application, AuthContext, LoginValues, Organization } from './types.ts';
+import type { Application, AuthContext, LoginValues, RoleAssignment } from './types.ts';
 const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
-export const paths = { login: `${base}/login`, approval: `${base}/approval`, api: `${base}/api` };
+export const paths = { login: `${base}/login`, approval: `${base}/approval`, workspace: `${base}/workspace`, api: `${base}/api` };
 let csrfToken: string | undefined;
 
 export function createAuthPayload(values: LoginValues) {
@@ -30,14 +30,22 @@ export async function request<T = unknown>(path: string, { method = 'GET', body,
       body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err;
-    throw new ApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없습니다. 네트워크와 서버 상태를 확인해 주세요.');
+    throw new ApiError(0, 'NETWORK_ERROR', '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.');
   }
   if (response.status === 204) return undefined as T;
   let result: unknown;
   try { result = await response.json(); }
-  catch { throw new ApiError(response.status, 'INVALID_RESPONSE', '인증 서버 연결을 확인해 주세요. 올바른 응답을 받지 못했습니다.'); }
+  catch {
+    if ([502, 503, 504].includes(response.status)) {
+      throw new ApiError(response.status, 'SERVICE_UNAVAILABLE', '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.');
+    }
+    throw new ApiError(response.status, 'INVALID_RESPONSE', '인증 서버 연결을 확인해 주세요. 올바른 응답을 받지 못했습니다.');
+  }
   if (!response.ok) {
     const messages: Record<string, string> = {
+      UNAUTHENTICATED: '로그인이 필요합니다.',
+      FORBIDDEN: '이 작업에 대한 권한이 없습니다.',
+      APPROVAL_REQUIRED: '가입 승인 후 이용할 수 있습니다.',
       USER_INACTIVE: '이용이 중지된 계정입니다. 관리자에게 문의해 주세요.',
       INVALID_CREDENTIALS: '가입한 이메일과 이름을 확인해 주세요.',
       EMPLOYEE_NOT_FOUND: '등록된 사용자 정보를 찾을 수 없습니다. 이메일과 이름을 확인하거나 관리자에게 문의해 주세요.',
@@ -64,12 +72,12 @@ export const authApi = {
     csrfToken = config.csrfToken;
     return config;
   },
+  context: (body: { businessId: string; roleAssignmentId: string | null }) => request<AuthContext>('/me/context', { method: 'PATCH', body }),
   me: (signal?: AbortSignal) => request<AuthContext>('/me', { signal }),
   logout: () => request('/auth/logout', { method: 'POST', body: {} }),
   login: (body: LoginValues) => request<AuthContext>('/auth/login', { method: 'POST', body }),
   application: (signal?: AbortSignal) => request<Application>('/me/application', { signal }),
-  organizations: (signal?: AbortSignal) => request<{ items: Organization[] }>('/me/application/org-units', { signal }),
-  reapply: (body: { orgUnitId: string; version: number }) => request('/me/application/reapply', { method: 'POST', body }),
+  reapply: (body: { version: number }) => request('/me/application/reapply', { method: 'POST', body }),
 };
 
 export function getDestination(context: AuthContext | null | undefined) {
@@ -77,7 +85,7 @@ export function getDestination(context: AuthContext | null | undefined) {
   if (!user || !['PENDING', 'ACTIVE', 'INACTIVE', 'REJECTED'].includes(user.status)) {
     throw new ApiError(0, 'INVALID_USER', '가입 상태를 확인할 수 없습니다. 관리자에게 문의해 주세요.');
   }
-  if (user.status === 'ACTIVE' && !user.roles?.length) return 'UNASSIGNED';
+  if (user.status === 'ACTIVE' && !activeRole(context)) return 'UNASSIGNED';
   return user.status === 'ACTIVE' ? 'WORKSPACE' : user.status;
 }
 
@@ -89,4 +97,19 @@ export async function loginWithApplication(values: LoginValues) {
   const application = ['PENDING', 'REJECTED'].includes(context.user.status)
     ? await authApi.application() : null;
   return { context, application };
+}
+
+export function rolesForBusiness(context: AuthContext, businessId: string): RoleAssignment[] {
+  return (context.user.roles ?? []).filter(role => role.businessId === businessId || (role.scopeType === 'GLOBAL' && role.businessId === null));
+}
+export function activeRole(context: AuthContext) {
+  if (!context.activeBusinessId || !context.availableBusinesses?.some(b => b.id === context.activeBusinessId)) return undefined;
+  return rolesForBusiness(context, context.activeBusinessId).find(role => role.id === context.activeRoleAssignmentId && ['ASSIGNEE', 'LEADER', 'ADMIN', 'VIEWER'].includes(role.role));
+}
+export function clearCsrfToken() { csrfToken = undefined; }
+
+// 같은 인증 경로에서는 상세·등록·검색 쿼리를 유지한다.
+export function getAuthRedirect(context: AuthContext, pathname: string) {
+  const target = context.user.status === 'ACTIVE' && activeRole(context) ? paths.workspace : paths.approval;
+  return pathname === target ? null : target;
 }

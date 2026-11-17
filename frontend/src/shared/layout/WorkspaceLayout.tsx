@@ -26,10 +26,10 @@ export function WorkspaceLayout({
   breadcrumb, children, footer, className, notificationCount = 0, onNotifications,
   onGuide, onSupport, onLogout,
 }: {
-  userName?: string; businesses?: { value: string; label: string }[]; businessId?: 'business-1' | 'business-2';
-  onBusinessChange?: (value: 'business-1' | 'business-2') => void;
-  roles?: { value: string; label: string }[]; roleId?: 'assignee' | 'leader' | 'admin';
-  onRoleChange?: (value: 'assignee' | 'leader' | 'admin') => void; organizationName?: string;
+  userName?: string; businesses?: { value: string; label: string }[]; businessId?: string;
+  onBusinessChange?: (value: string) => void;
+  roles?: { value: string; label: string }[]; roleId?: string;
+  onRoleChange?: (value: string) => void; organizationName?: string;
   activeSection?: string; onSectionChange?: (value: typeof sections[number]['key']) => void;
   navigationTitle?: string; menuItems?: { key: string; label: string; disabled?: boolean }[];
   activeMenu?: string; onMenuChange?: (value: string) => void; scopeLines?: string[];

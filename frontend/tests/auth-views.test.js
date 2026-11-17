@@ -8,12 +8,32 @@ import { previewContext } from '../src/features/auth/preview.ts';
 let server;
 let ApprovalPage;
 let LoginPage;
+let ViewerWorkspacePage;
+let Provider;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ ApprovalPage } = await server.ssrLoadModule('/src/features/auth/ApprovalPage.tsx'));
   ({ LoginPage } = await server.ssrLoadModule('/src/features/auth/LoginPage.tsx'));
+  ({ ViewerWorkspacePage } = await server.ssrLoadModule('/src/features/workspace/ViewerWorkspacePage.tsx'));
+  ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
 });
 after(async () => { await server?.close(); });
+
+test('열람 전용 업무 화면은 관리자 메뉴와 변경 동작을 제공하지 않는다', () => {
+  const originalLocation = globalThis.location;
+  globalThis.location = new URL('http://localhost/workspace');
+  try {
+    const context = { ...previewContext('active'), user: { ...previewContext('active').user, roles: [{ id: 'viewer', role: 'VIEWER', scopeType: 'ORG_UNIT', scopeId: '1', businessId: 'preview-business' }] }, activeRoleAssignmentId: 'viewer' };
+    const html = renderToStaticMarkup(createElement(Provider, null, createElement(ViewerWorkspacePage, { context, busy: false, onContextChange() {}, onLogout() {} })));
+    assert.match(html, /열람 전용/);
+    assert.match(html, /예시 업무 1/);
+    assert.match(html, /로그아웃/);
+    assert.doesNotMatch(html, /완료 및 메모 제출|완료 취소|과정 등록|가입 승인 대기|시스템 관리/);
+  } finally {
+    if (originalLocation === undefined) delete globalThis.location;
+    else globalThis.location = originalLocation;
+  }
+});
 
 test('W02는 대기·거절 내용을 동시에 렌더링하지 않는다', () => {
   const render = (state) => {
@@ -41,7 +61,7 @@ test('데모 로그인 폼은 이메일·이름과 Google 로그인 안내를 �
   assert.ok(!html.includes('disabled=""'));
 });
 
-test('승인 완료 계정은 불필요한 홈 임시 화면 없이 완료 상태를 표시한다', () => {
+test('개발용 승인 완료 미리보기는 완료 상태를 표시한다', () => {
   const context = previewContext('active');
   const html = renderToStaticMarkup(createElement(ApprovalPage, { context, application: null, preview: true }));
   assert.ok(html.includes('가입 승인이 완료되었어요'));

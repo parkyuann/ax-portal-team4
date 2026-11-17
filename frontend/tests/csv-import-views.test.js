@@ -33,7 +33,7 @@ test('관리자 홈과 과정 목록은 활성 CSV 진입 버튼을 렌더링하
   assert.match(home, /<button(?![^>]*disabled)[^>]*><span>CSV Dry Run/);
   assert.match(courses, /<button(?![^>]*disabled)[^>]*><span>CSV 일괄 가져오기/);
   const homeSource = readFileSync(new URL('../src/dev/AdminHomePreview.tsx', import.meta.url), 'utf8');
-  const workspaceSource = readFileSync(new URL('../src/dev/WorkspacePreview.tsx', import.meta.url), 'utf8');
+  const workspaceSource = readFileSync(new URL('../src/features/workspace/WorkspacePage.tsx', import.meta.url), 'utf8');
   assert.match(homeSource, /onNavigate\('csv-import'\)/);
   assert.match(workspaceSource, /changeMenu\('csv-import'\)/);
 });

@@ -72,11 +72,38 @@ npm run preview
 
 | 시나리오 | 경로 |
 | --- | --- |
-| 목록 복원 | `/workspace?view=courses&q=COURSE&page=2` → 상세 → 목록으로 |
-| 조직·상태 필터 복원 | `/workspace?view=courses&q=COURSE&orgUnitId=org-1&status=ONGOING` → 상세 → 목록으로 |
-| 정상 상세 | `/workspace?view=courses&courseId=course-1` |
-| 수정 진입 | `/workspace?view=courses&courseId=course-1&mode=edit` |
-| 접근 거부 | `/workspace?view=courses&courseId=course-forbidden` |
-| 과정 없음 | `/workspace?view=courses&courseId=course-missing` |
+| 목록 복원 | `/workspace-preview?view=courses&q=COURSE&page=2` → 상세 → 목록으로 |
+| 조직·상태 필터 복원 | `/workspace-preview?view=courses&q=COURSE&orgUnitId=org-1&status=ONGOING` → 상세 → 목록으로 |
+| 정상 상세 | `/workspace-preview?view=courses&courseId=course-1` |
+| 수정 진입 | `/workspace-preview?view=courses&courseId=course-1&mode=edit` |
+| 접근 거부 | `/workspace-preview?view=courses&courseId=course-forbidden` |
+| 과정 없음 | `/workspace-preview?view=courses&courseId=course-missing` |
 
 FE03.01의 상세·수정 진입 및 접근 오류는 목업으로 처리합니다. 상세 조회는 동기 목업이므로 별도 로딩 상태가 없고, 조회 대상이 없으면 404 화면을 표시합니다. 403·404는 재시도 대신 목록 복귀를 제공합니다. 수정 입력·저장은 FE03.02, 실제 권한·조회 및 서버 오류 검증은 FE03.90 범위입니다.
+
+## 세션 인증과 업무 진입 (#75)
+
+- `/login`, `/approval`, `/workspace`는 서버 세션과 `/api/me` 결과로 분기합니다. BASE_PATH 접두사를 공통 적용합니다.
+- 개발용 목업 진입은 `/workspace-preview`로 이동했습니다. 운영 빌드에는 미리보기 경로가 없습니다.
+- 업무 화면의 데이터·저장은 아직 목업이며, 로그인·가입 상태·재신청·사업/역할 전환만 인증 API를 호출합니다.
+- 로컬 개발 서버의 API 프록시는 `http://127.0.0.1:8080`을 사용합니다. 백엔드와 BASE_PATH를 일치시킵니다.
+- 실제 변경·검증·트러블슈팅은 [인증 구현 기록](../docs/daily/2026-11-15/frontend.md)과 [후속 트러블슈팅](../docs/daily/2026-11-16/frontend.md)을 참고합니다.
+
+
+## 로컬 Docker UT (11/17~18)
+
+PR #103 리뷰 수정 코드 기준. 실제 로그인 진입은 `http://localhost:3000/login`, 업무 화면은 `/workspace`이며 개발 미리보기 경로와 구분합니다. DB·백엔드는 기존 Compose 서비스를 사용하고 frontend 이미지를 현재 PR 소스로 빌드합니다.
+
+| 역할 | 이메일 | 이름 | 확인할 흐름 |
+| --- | --- | --- | --- |
+| 관리자 | admin01@example.com | 여도담 | 사업 전환·과정 목록·상세·등록 진입 |
+| 담당자 | user01@example.com | 강가온 | 담당자 홈·할 일 목록·로그아웃 |
+| 조직1/영역2 리더 | lead01@example.com | 엄하늘 | 조직·영역 리더 역할 전환 |
+| 조직2 리더 | lead02@example.com | 안새봄 | 조직2 리더 홈·로그아웃 |
+
+- 계정 기준은 `seed/dev-seed.sql`. 기존 DB에 시드를 반복 적용하지 않습니다. 이번 준비에서는 DB 데이터를 변경하지 않았습니다.
+- `AUTH_MODE=demo`, BASE_PATH를 프론트·백엔드에 동일 적용합니다. 현재 로컬 UT는 빈 BASE_PATH입니다.
+- DB·백엔드가 준비된 로컬 Compose에서 현재 브랜치 기준 `docker compose up -d --build frontend`로 프론트를 빌드합니다. 빌드 중 다른 작업 브랜치 소스를 섞지 않습니다.
+- 업무 데이터는 중립 예시 데이터이며 목업 저장은 브라우저 상태에 반영됩니다. 실제 업무 데이터 API 연동 검증으로 해석하지 않습니다.
+- GLOBAL VIEWER는 백엔드 수정 반영 확인 전까지 UT 계정에서 제외합니다.
+- 서버 유휴4시간·최대12시간 정책을 방해하지 않도록 자동 폴링 없이 최초 진입·focus·popstate에서 세션을 확인합니다. 실제 수시간 경과 검증은 별도입니다.
