@@ -64,6 +64,8 @@ jobs:
       - run: ./gradlew test --no-daemon
         env:
           DB_PORT: ${{ job.services.db.ports['5432'] }}
+          # 테스트 설정의 기본 DB(portal_test)는 CI 컨테이너에 없으므로 일회용 DB(portal)를 쓰게 한다
+          TEST_DB_NAME: portal
       # 테스트 실패 원인을 Actions 로그에서 바로 보기 위해 결과 파일을 출력한다
       - if: failure()
         run: cat build/test-results/test/*.xml

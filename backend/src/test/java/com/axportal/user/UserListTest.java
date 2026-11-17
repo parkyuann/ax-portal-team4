@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * USR01 사용자 목록 테스트.
  * 조회 범위를 가입 처리 범위와 같게 맞췄는지 확인한다.
  *
- * 픽스처의 사용자 아홉 명
+ * 픽스처의 사용자 열명
  *   t-admin       ACTIVE   조직 없음
  *   t-lead1       ACTIVE   TORG1            조직1 리더
  *   t-lead2       ACTIVE   TORG2            조직2 리더
@@ -35,8 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   t-rejected    REJECTED TORG1 + TAREA1   거절된 사람
  *   t-active      ACTIVE   TORG1 + TAREA1   담당자
  *
- * 테스트가 개발 DB를 그대로 쓰고 거기에 시드가 들어 있어, 전체 건수를 세는
- * 테스트는 q=t- 로 걸러 픽스처 사용자만 집계한다. 픽스처 이메일만 t- 로 시작한다.
+ * 테스트는 테스트 전용 DB(portal_test)를 쓰므로 개발 시드가 섞이지 않는다.
+ * 전체 건수는 픽스처 사용자만 센다.
  */
 @SpringBootTest(properties = "app.auth.mode=demo")
 @AutoConfigureMockMvc
@@ -79,7 +79,7 @@ class UserListTest {
     void 관리자는_전체를_본다() throws Exception {
         MockHttpSession session = login("t-admin@example.com", "테스트관리자");
 
-        mockMvc.perform(get("/api/users").session(session).param("q", "t-"))
+        mockMvc.perform(get("/api/users").session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(10))
                 .andExpect(jsonPath("$.page").value(1))
@@ -131,7 +131,7 @@ class UserListTest {
         MockHttpSession session = login("t-admin@example.com", "테스트관리자");
 
         mockMvc.perform(get("/api/users").session(session)
-                        .param("status", "PENDING").param("q", "t-"))
+                        .param("status", "PENDING"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(4));
     }
@@ -182,7 +182,7 @@ class UserListTest {
         MockHttpSession session = login("t-admin@example.com", "테스트관리자");
 
         mockMvc.perform(get("/api/users").session(session)
-                        .param("q", "t-").param("page", "2").param("size", "4"))
+                        .param("page", "2").param("size", "4"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page").value(2))
                 .andExpect(jsonPath("$.size").value(4))

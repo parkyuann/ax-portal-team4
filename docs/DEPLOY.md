@@ -348,6 +348,8 @@ docker compose -f compose.yaml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$PO
 
 ```bash
 docker compose up -d db                  # 로컬 override로 127.0.0.1:5432가 열린다
+# 테스트 전용 DB. 처음 한 번만 만든다(테스트는 TRUNCATE를 쓰므로 개발 DB와 분리). 이미 있으면 오류만 나고 넘어간다
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE portal_test"'
 set -a; . ./.env; set +a                 # POSTGRES_PASSWORD 등을 셸에 내보낸다
 cd backend && ./gradlew test
 ```
@@ -356,7 +358,7 @@ cd backend && ./gradlew test
 
 ```bash
 # 테스트 DB (비밀번호 없이 접속. 끝나면 지운다)
-docker run -d --name portal-testdb -e POSTGRES_DB=portal -e POSTGRES_USER=portal \
+docker run -d --name portal-testdb -e POSTGRES_DB=portal_test -e POSTGRES_USER=portal \
   -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg17
 # 같은 네트워크에서 JDK 21로 테스트. Gradle 캐시는 볼륨에 남겨 다음 실행을 빠르게 한다
 docker run --rm --network container:portal-testdb -e TZ=Asia/Seoul \
