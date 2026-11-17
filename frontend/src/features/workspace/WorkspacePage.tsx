@@ -1,4 +1,4 @@
-import { roleAssignmentLabel, roleName } from '../auth/roleLabels.ts';
+import { roleAssignmentLabel } from '../auth/roleLabels.ts';
 import type { AuthContext } from '../auth/types.ts';
 import { activeRole, rolesForBusiness } from '../auth/authApi.ts';
 import { QuestionStatisticsPreview } from '../../dev/QuestionStatisticsPreview.tsx';
@@ -214,7 +214,7 @@ export default function WorkspacePage({ session, busy, onContextChange, onLogout
     roleId: session.activeRoleAssignmentId ?? undefined,
     onRoleChange: busy ? undefined : (id: string) => onContextChange?.(session.activeBusinessId!, id),
     organizationName: undefined,
-    scopeLines: [session.availableBusinesses?.find(b => b.id === session.activeBusinessId)?.name ?? '', serverRole ? roleName(serverRole.role) : '역할 미배정'],
+    scopeLines: [session.availableBusinesses?.find(b => b.id === session.activeBusinessId)?.name ?? '', serverRole ? roleAssignmentLabel(serverRole) : '역할 미배정'],
     onLogout: busy ? undefined : onLogout,
     footer: <span>업무 데이터는 예시입니다. 데이터 API 연동 예정</span>,
   } : {};

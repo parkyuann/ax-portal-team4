@@ -1,3 +1,5 @@
+import { useState, useRef } from 'react';
+import { AiChatPanel } from '../ai-chat/AiChatPanel.tsx';
 import { Button, Select } from 'antd';
 import { useDesignSystem } from '../design-system/index.ts';
 import businessIcon from './assets/business.svg';
@@ -7,7 +9,9 @@ import tasksIcon from './assets/tasks.svg';
 import organizationIcon from './assets/organization.svg';
 import documentsIcon from './assets/documents.svg';
 import settingsIcon from './assets/settings.svg';
-import './workspace-layout.css';
+import lionFace from './assets/lion-face.png';
+import logoutIcon from './assets/logout.svg';
+import aiCharacter from './assets/ai-character.png';
 
 const sections = [
   { key: 'home', label: '홈', icon: homeIcon },
@@ -38,36 +42,44 @@ export function WorkspaceLayout({
   notificationCount?: number; onNotifications?: () => void; onGuide?: () => void;
   onSupport?: () => void; onLogout?: () => void;
 }) {
+  const sidebar = useRef<HTMLDetailsElement>(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const { mode, setMode } = useDesignSystem();
-  return <div className={className ? "workspace " + className : "workspace"}>
+  return <div className={`workspace flex min-h-svh bg-(--ds-page) [--workspace-header-height:75px] [--workspace-rail-width:97px] [--workspace-sidebar-width:184px] [&_button]:cursor-pointer [&_button:disabled]:cursor-default [&_button:disabled]:opacity-50 ${className ?? ""}`}>
     <a className="ds-skip-link" href="#workspace-content">본문으로 바로가기</a>
-    <header className="workspace-header flex min-h-(--workspace-header-height) items-center gap-6 px-6 py-4 max-[1280px]:flex-wrap max-[1280px]:gap-y-3 max-[800px]:px-4">
-      <div className="workspace-brand flex w-[244px] shrink-0 items-center gap-2.5 max-[800px]:mr-auto max-[800px]:w-auto"><span className="workspace-symbol grid size-8 place-items-center">AX</span><span>IT Lab AX System</span></div>
-      <div className="workspace-business flex items-center gap-2"><img src={businessIcon} alt="" /><Select aria-label="사업 선택" value={businessId} options={businesses} onChange={onBusinessChange} disabled={!onBusinessChange || !businesses.length} placeholder="배정된 사업 없음" /></div>
-      <span className="workspace-organization max-[1280px]:hidden">{organizationName || '소속 미배정'}</span>
+      <nav className="workspace-rail bg-(--ds-primary) [&_button]:w-15 [&_button]:min-h-15 [&_button]:flex [&_button]:flex-col [&_button]:items-center [&_button]:justify-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-white [&_button]:text-xs [&_button:hover]:bg-white/15 [&_button.is-active]:bg-white/15 [&_button:focus-visible]:outline-white sticky top-0 flex h-svh w-[97px] shrink-0 flex-col items-center gap-6 overflow-y-auto px-2 py-4 max-[800px]:w-[72px]" aria-label="전역 메뉴"><div className="mb-2 flex flex-col items-center gap-1"><span className="relative h-14 w-[57px] shrink-0 overflow-hidden rounded-lg bg-[#f9f9f9]"><img src={lionFace} alt="LION TIME" className="absolute top-[-19.45%] left-[-13.12%] h-[141.24%] w-[127.44%] max-w-none" /></span><span className="text-xs text-white">LION TIME</span></div>{sections.map(section => <button key={section.key} className={activeSection === section.key ? 'is-active' : ''} aria-current={activeSection === section.key ? 'page' : undefined} onClick={() => onSectionChange?.(section.key)} disabled={!onSectionChange}><img src={section.icon} alt="" /><span>{section.label}</span></button>)}</nav>
+    <div className="flex min-w-0 flex-1 flex-col">
+    <header className="workspace-header bg-(--ds-overlay) border-b border-(--ds-border) flex min-h-(--workspace-header-height) items-center gap-6 px-9 py-3 max-[1280px]:flex-wrap max-[1280px]:gap-y-3 max-[800px]:px-4">
+      <div className="workspace-brand font-bold text-lg text-(--ds-text) flex w-auto shrink-0 items-center gap-2.5 max-[800px]:mr-auto max-[800px]:w-auto"><span>LION TIME System</span></div>
+      <div className="workspace-business min-w-0 [&>img]:shrink-0 [&_.ant-select]:w-[214px] [&_.ant-select]:max-w-[calc(100vw-120px)] flex items-center gap-2"><img src={businessIcon} alt="" /><Select aria-label="사업 선택" value={businessId} options={businesses} onChange={onBusinessChange} disabled={!onBusinessChange || !businesses.length} placeholder="배정된 사업 없음" /></div>
+      <span className="workspace-organization text-(--ds-secondary) text-sm max-w-48 truncate max-[1280px]:hidden">{organizationName || '현재 역할 범위'}</span>
       <div className="flex flex-1 items-center justify-end gap-3 max-[1280px]:flex-wrap max-[800px]:basis-full max-[800px]:justify-start">
-        {onNotifications && <button className="workspace-notifications" onClick={onNotifications} aria-label={`알림함, ${notificationCount}건`}><img src={bellIcon} alt="" /><span>알림함</span>{notificationCount > 0 && <span className="workspace-count">{notificationCount}</span>}</button>}
-        <Select className="workspace-theme" aria-label="색상 모드" value={mode} onChange={setMode} variant="borderless" options={[{ value: 'system', label: '시스템 테마' }, { value: 'light', label: '라이트' }, { value: 'dark', label: '다크' }]} />
-        <Select className="workspace-role" aria-label="역할 선택" value={roleId} options={roles} onChange={onRoleChange} disabled={!onRoleChange || !roles.length} placeholder="역할 미배정" />
-        <span className="workspace-user">{userName ? `${userName} 님` : '사용자'}</span>
-        {onLogout && <Button type="text" onClick={onLogout}>로그아웃</Button>}
+        {onNotifications && <button className="workspace-notifications flex items-center gap-2.5 border-0 bg-transparent p-0 text-(--ds-text) text-xs" onClick={onNotifications} aria-label={`알림함, ${notificationCount}건`}><img src={bellIcon} alt="" /><span>알림함</span>{notificationCount > 0 && <span className="workspace-count rounded bg-(--ds-warningBg) px-2 py-0.5 text-(--ds-link)">{notificationCount}</span>}</button>}
+        <Select className="workspace-theme w-28" aria-label="색상 모드" value={mode} onChange={setMode} variant="borderless" options={[{ value: 'system', label: '시스템 테마' }, { value: 'light', label: '라이트' }, { value: 'dark', label: '다크' }]} />
+        <Select className="workspace-role w-44 max-w-full" aria-label="역할 선택" value={roleId} options={roles} onChange={onRoleChange} disabled={!onRoleChange || !roles.length} placeholder="역할 미배정" />
+        <span className="workspace-user text-sm max-w-48 wrap-anywhere">{userName ? `${userName} 님` : '사용자'}</span>
+        {onLogout && <Button type="text" onClick={onLogout}><span className="rounded bg-(--ds-primary) p-1"><img src={logoutIcon} alt="" /></span>로그아웃</Button>}
       </div>
     </header>
-    <div className="flex min-h-[calc(100svh-var(--workspace-header-height))]">
-      <nav className="workspace-rail flex flex-[0_0_var(--workspace-rail-width)] flex-col items-center gap-[26px] px-2 py-6" aria-label="전역 메뉴">{sections.map(section => <button key={section.key} className={activeSection === section.key ? 'is-active' : ''} aria-current={activeSection === section.key ? 'page' : undefined} onClick={() => onSectionChange?.(section.key)} disabled={!onSectionChange}><img src={section.icon} alt="" /><span>{section.label}</span></button>)}</nav>
-      <aside className="workspace-sidebar flex-[0_0_var(--workspace-sidebar-width)] px-4 py-7 max-[800px]:basis-40 max-[800px]:px-3 max-[800px]:py-6">
-        <nav aria-label="업무 메뉴"><h2>{navigationTitle}</h2><div className="workspace-menu flex flex-col gap-2">{menuItems.map(item => <button key={item.key} aria-current={activeMenu === item.key ? 'page' : undefined} className={activeMenu === item.key ? 'is-active' : ''} onClick={() => onMenuChange?.(item.key)} disabled={item.disabled || !onMenuChange}>{item.label}</button>)}</div></nav>
-        <section className="workspace-scope mt-6 flex flex-col gap-2 p-3" aria-label="현재 접근 범위"><span>현재 접근 범위</span><strong>{organizationName || '소속 미배정'}</strong>{scopeLines.map((line, index) => <span key={index}>{line}</span>)}</section>
-        {(onGuide || onSupport) && <div className="workspace-support mt-[72px] flex flex-col gap-3">{onGuide && <button onClick={onGuide}>이용 가이드 ↗</button>}{onSupport && <button onClick={onSupport}>시스템 문의</button>}</div>}
-      </aside>
+    <div className="flex min-w-0 flex-col px-9 pt-4 max-[800px]:px-4">
+
+      <details ref={sidebar} onKeyDown={event => { if (event.key === "Escape" && sidebar.current) { sidebar.current.open = false; sidebar.current.querySelector("summary")?.focus(); } }} className="workspace-sidebar bg-(--ds-overlay) border-r border-(--ds-border) min-w-0 [&_h2]:mb-6 [&_h2]:text-xs [&_h2]:text-(--ds-secondary) w-full rounded-lg border border-solid border-(--ds-border) px-4 py-3">
+        <summary className="cursor-pointer text-sm">{navigationTitle} · {menuItems.find(item => item.key === activeMenu)?.label || "현재 접근 범위"}</summary>
+        <nav aria-label="업무 메뉴"><h2>{navigationTitle}</h2><div className="workspace-menu [&_button]:text-left [&_button]:max-w-full [&_button]:min-h-10 [&_button]:px-3 [&_button]:py-2.5 [&_button]:border-0 [&_button]:rounded-md [&_button]:bg-transparent [&_button]:text-(--ds-text) [&_button]:text-sm [&_button]:wrap-anywhere [&_button:hover]:bg-(--ds-subtle) [&_button.is-active]:bg-(--ds-primaryBg) [&_button.is-active]:text-(--ds-link) [&_button.is-active]:font-bold mt-4 flex flex-wrap gap-2">{menuItems.map(item => <button key={item.key} aria-current={activeMenu === item.key ? 'page' : undefined} className={activeMenu === item.key ? 'is-active' : ''} onClick={() => onMenuChange?.(item.key)} disabled={item.disabled || !onMenuChange}>{item.label}</button>)}</div></nav>
+        <section className="workspace-scope rounded-lg bg-(--ds-subtle) text-(--ds-secondary) text-xs wrap-anywhere [&_strong]:text-(--ds-text) [&_strong]:text-sm mt-6 flex flex-col gap-2 p-3" aria-label="현재 접근 범위"><span>현재 접근 범위</span><strong>{organizationName || '소속 미배정'}</strong>{scopeLines.map((line, index) => <span key={index}>{line}</span>)}</section>
+        {(onGuide || onSupport) && <div className="workspace-support [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-left [&_button]:text-xs [&_button]:text-(--ds-secondary) mt-4 flex flex-col gap-3">{onGuide && <button onClick={onGuide}>이용 가이드 ↗</button>}{onSupport && <button onClick={onSupport}>시스템 문의</button>}</div>}
+      </details>
       <div className="flex min-w-0 flex-1 flex-col">
-        <main id="workspace-content" className="workspace-content flex-1 p-8 max-[800px]:px-4 max-[800px]:py-6" tabIndex={-1}>
-          {breadcrumb && <p className="workspace-breadcrumb">{breadcrumb}</p>}
-          {(title || description || actions) && <div className="workspace-page-heading mb-6 flex items-center justify-between gap-6 max-[800px]:flex-wrap"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="flex flex-wrap gap-3">{actions}</div>}</div>}
-          {children}
+        <main id="workspace-content" className="workspace-content min-w-0 outline-none flex-1 px-5 py-8 max-[800px]:px-0 max-[800px]:py-6" tabIndex={-1}>
+          {breadcrumb && <p className="workspace-breadcrumb mb-4 text-xs text-(--ds-secondary) wrap-anywhere">{breadcrumb}</p>}
+          {(title || description || actions) && <div className="workspace-page-heading [&_h1]:text-[28px] [&_h1]:leading-10 [&_h1]:m-0 [&_p]:mt-1.5 [&_p]:text-sm [&_p]:text-(--ds-secondary) wrap-anywhere mb-6 flex items-center justify-between gap-6 max-[800px]:flex-wrap"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="flex flex-wrap gap-3">{actions}</div>}</div>}
+          <div className="workspace-body min-w-0 max-w-full overflow-x-auto">{children}</div>
         </main>
-        <footer className="workspace-footer flex flex-wrap justify-between gap-3 px-8 pb-7 max-[800px]:px-4 max-[800px]:pb-6">{footer}<span>© IT Lab · 업무의 흐름을 하나로</span></footer>
+        <footer className="workspace-footer text-xs text-(--ds-secondary) wrap-anywhere flex flex-wrap justify-between gap-3 px-8 pb-28 max-[800px]:px-4 max-[800px]:pb-6">{footer}<span>© IT Lab · 업무의 흐름을 하나로</span></footer>
       </div>
     </div>
+    </div>
+    <button type="button" aria-label="AI 도우미 열기" aria-haspopup="dialog" aria-expanded={chatOpen} title="AI 도우미" onClick={() => { setChatOpen(true); }} className="workspace-ai fixed right-[100px] bottom-[60px] z-30 flex size-[70px] items-center justify-center rounded-full border-0 bg-(--ds-primary) shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--ds-focus) max-[800px]:right-4 max-[800px]:bottom-4"><span className="relative h-[46px] w-[50px] -scale-x-100 overflow-hidden rounded-full"><img src={aiCharacter} alt="" className="absolute top-[-32.78%] left-[-41.06%] h-[213.78%] w-[180.99%] max-w-none" /></span></button>
+    {chatOpen && <AiChatPanel key={`${businessId}:${roleId}`} onClose={() => setChatOpen(false)} />}
   </div>;
 }
