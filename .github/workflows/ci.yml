@@ -98,7 +98,7 @@ jobs:
       # 한 이미지가 실패해도 다른 이미지의 검사 결과까지 확인한다
       fail-fast: false
       matrix:
-        service: [backend, frontend]
+        service: [backend, frontend, nlp]
     # 러너가 Docker를 다른 잡과 함께 쓰므로 실행마다 다른 태그를 붙여 다른 브랜치의 이미지를 검사하지 않게 한다
     env:
       IMAGE: ax-portal-${{ matrix.service }}:ci-${{ github.run_id }}

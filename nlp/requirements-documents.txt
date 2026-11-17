@@ -1,3 +1,4 @@
 # Offline extraction only. E5 uses the existing requirements-embedding.txt environment.
 # BSD-3-Clause; chosen for page text extraction without adding a PDF editor dependency.
-pypdf==6.10.0
+# 6.10.0은 조작된 PDF로 서비스를 멈추게 하는 HIGH 취약점이 있어(Trivy, 2026-11-16) 같은 6.x의 수정판으로 올렸다
+pypdf==6.21.4

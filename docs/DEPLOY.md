@@ -33,7 +33,7 @@
 | `db` | `512m` | `DB_MEM_LIMIT` | 부하 중 최대 45MiB. 데이터가 늘어날 것(연 30만~50만 행)과 쿼리·정리 작업 여유를 둠 |
 | `backend` | `768m` | `BACKEND_MEM_LIMIT` | 힙은 상한의 75%(Dockerfile `MaxRAMPercentage=75`). 상한 512m에서 부하 중 최대 410MiB로 80%까지 차서, 데이터가 많은 목록 API를 생각해 한 단계 올림 |
 | `frontend` | `64m` | `FRONTEND_MEM_LIMIT` | nginx 정적 파일과 API 전달. 부하 중 최대 약 17MiB |
-| NLP(임베딩, 컨테이너 추가 전) | `1280m` 예상 | (추가 예정) | 같은 구성(sentence-transformers 6.2.0 + PyTorch CPU, `multilingual-e5-small`, 스레드 4)을 컨테이너에서 실행: 라이브러리 로드 약 420MiB, 모델 로드 후 약 790MiB, 색인 중 최대 약 1,010MiB. 상한 1g에서는 98%까지 차서 여유가 없음 |
+| `nlp` (문서 색인, 임베딩) | `1280m` | `NLP_MEM_LIMIT` | 같은 구성(sentence-transformers 6.2.0 + PyTorch CPU, `multilingual-e5-small`, 스레드 4)을 컨테이너에서 실행: 라이브러리 로드 약 420MiB, 모델 로드 후 약 790MiB, 색인 중 최대 약 1,010MiB. 상한 1g에서는 98%까지 차서 여유가 없음. 명세 상한은 2GB |
 | `cloudflared` (접속 프록시, 2.5절) | `128m` | `CLOUDFLARED_MEM_LIMIT` | 터널 연결만 유지하는 단일 프로그램. 따로 재지 않았고 #49 리허설 때 잽니다 |
 | 합계 | 약 2.7GB | | 위 5개(2,752MiB). Colima VM에 이 합계와 VM 자체 몫이 들어가야 합니다 |
 
@@ -104,13 +104,15 @@ mkdir -p data/uploads && sudo chown 10001:10001 data/uploads
 
 ```bash
 docker compose -f compose.yaml up -d --build
-docker compose -f compose.yaml ps        # db, backend, frontend 모두 (healthy) 인지 확인
+docker compose -f compose.yaml ps        # db, backend, frontend, nlp 모두 (healthy) 인지 확인
 docker compose -f compose.yaml logs backend --tail 50
 ```
 
 - 빈 DB면 백엔드가 뜨면서 Flyway(DB 구조를 버전별로 바꾸는 도구)가 스키마를 최신 상태로 만듭니다. 별도 마이그레이션 명령은 없습니다.
 - `backend`는 DB 연결까지 포함한 상태 확인(`/actuator/health`)이 성공해야 healthy가 됩니다. 첫 기동은 1분 정도 걸립니다.
 - `BASE_PATH`(앱이 붙는 경로, 예: `/portal`)는 프론트 번들에 고정되므로 값을 바꾸면 `--build`로 다시 빌드합니다.
+- `nlp`(문서 색인)는 첫 빌드 때 PyTorch(CPU)와 고정 임베딩 모델(`intfloat/multilingual-e5-small`, 리비전 고정)을 받아 이미지에 넣습니다. 첫 빌드만 몇 분 더 걸리고, 실행 중에는 외부에서 아무것도 받지 않습니다.
+- `nlp`는 backend만 부르는 내부 서비스라 호스트 포트를 열지 않고 접속 프록시에도 노출하지 않습니다. 업로드 폴더(`./data/uploads`)는 읽기 전용으로만 봅니다.
 
 ### 2.5 접속 프록시 (Cloudflare Tunnel)
 
@@ -396,4 +398,4 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 | 운영 관찰 | 로그 14일 보관, 디스크 사용량 경고 | 미구현 (#52) |
 | 예시 데이터 지우기 | 한 명령으로 예시 데이터만 삭제 | 시드가 넣은 행만 지움(6절). 시연 중 만든 과정·문서 등은 지우지 않고 실패 (#53) |
 | 운영 로그인 | 회사 Google 계정 로그인 | 운영 측이 붙이기로 함. 그전까지 `demo`(2.2절 주의) |
-| NLP(물어보기) 컨테이너 | 운영 장비 안에서 임베딩 모델 실행, 2GB 이하 | 미구현. NLP가 HTTP 서비스로 정해진 뒤 진행 |
+| 물어보기(ASK) | 운영 장비 안에서 질문 분류·문서 검색 | 문서 색인 서비스(`nlp`)만 compose에 있음. 물어보기 API(ASK01)는 미구현 |
