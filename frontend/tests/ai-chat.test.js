@@ -11,10 +11,10 @@ before(async () => {
   ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
 });
 after(async () => { await server?.close(); });
-test('AI 초기 화면은 사용자 확정 300자 제한과 미연결 안내를 제공한다', () => {
+test('AI 초기 화면은 서버 계약과 동일한 1000자 제한과 미연결 안내를 제공한다', () => {
   const html = renderToStaticMarkup(createElement(Provider, null, createElement(Panel, { onClose() {} })));
-  assert.match(html, /maxLength="300"/i);
-  assert.match(html, /0.*300/);
+  assert.match(html, /maxLength="1000"/i);
+  assert.match(html, /0.*1000/);
   assert.match(html, /AI 답변 연결 준비 중/);
   assert.doesNotMatch(html, /회의실|휴가|택배|업무 기록 요약/);
 });
