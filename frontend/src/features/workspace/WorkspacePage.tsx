@@ -1,4 +1,4 @@
-import { roleAssignmentLabel, roleName } from '../auth/roleLabels.ts';
+import { roleAssignmentLabel } from '../auth/roleLabels.ts';
 import type { AuthContext } from '../auth/types.ts';
 import { activeRole, rolesForBusiness } from '../auth/authApi.ts';
 import { QuestionStatisticsPreview } from '../../dev/QuestionStatisticsPreview.tsx';

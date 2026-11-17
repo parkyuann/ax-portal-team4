@@ -107,3 +107,7 @@ PR #103 리뷰 수정 코드 기준. 실제 로그인 진입은 `http://localhos
 - 업무 데이터는 중립 예시 데이터이며 목업 저장은 브라우저 상태에 반영됩니다. 실제 업무 데이터 API 연동 검증으로 해석하지 않습니다.
 - GLOBAL VIEWER는 백엔드 수정 반영 확인 전까지 UT 계정에서 제외합니다.
 - 서버 유휴4시간·최대12시간 정책을 방해하지 않도록 자동 폴링 없이 최초 진입·focus·popstate에서 세션을 확인합니다. 실제 수시간 경과 검증은 별도입니다.
+
+## 원격 개발 API 연결
+
+저장소 루트의 로컬 `.env`에 `DEV_API_TARGET`(백엔드 origin), `DEV_API_BASIC_USERNAME`, `DEV_API_BASIC_PASSWORD`를 설정하고 Vite를 재시작합니다. Basic 인증 값은 Vite 서버에서만 사용하며 `VITE_` 변수에 넣지 않습니다. 브라우저는 계속 로컬 `/api`를 호출합니다. 이 설정은 `npm run dev` 전용이며 Docker/nginx에는 적용되지 않습니다. 로컬 HTTP 개발을 위해 프록시 응답의 쿠키 Domain과 Secure 속성을 조정합니다. 원격 API의 BASE_PATH는 로컬 BASE_PATH와 같아야 합니다.

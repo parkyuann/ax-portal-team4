@@ -1,11 +1,11 @@
 import type { LoginValues, AuthDialog } from './types.ts';
-import { Button, Form, Input } from 'antd';
+import { Alert, Button, Form, Input } from 'antd';
 import shield from '../../assets/auth/final/f3c75.svg';
 import external from '../../assets/auth/final/9804d.svg';
 import { info } from './AuthLayout.tsx';
 import { authUi } from './authStyles.ts';
 
-export function LoginPage({ busy, onLogin, onInfo }: { busy?: boolean; onLogin: (values: LoginValues) => void | Promise<void>; onInfo: (dialog: AuthDialog) => void }) {
+export function LoginPage({ busy, onLogin, onInfo, error, onDismissError }: { error?: string; onDismissError?: () => void; busy?: boolean; onLogin: (values: LoginValues) => void | Promise<void>; onInfo: (dialog: AuthDialog) => void }) {
   return <section className={`login-panel ${authUi.card} min-h-[calc(810*var(--auth-scale))] max-w-none justify-between gap-9 max-[800px]:min-h-[650px]`} aria-labelledby="login-title">
     <div className="flex flex-col gap-[calc(24*var(--auth-scale))]">
       <div className="flex flex-col gap-[calc(12*var(--auth-scale))]">
@@ -20,7 +20,10 @@ export function LoginPage({ busy, onLogin, onInfo }: { busy?: boolean; onLogin: 
         <Form.Item label="메일 주소" name="email" rules={[{ required: true, type: 'email', message: '올바른 이메일을 입력해 주세요.' }]}>
           <Input className={authUi.input} allowClear autoComplete="username" type="email" placeholder="메일 주소를 입력해주세요." maxLength={254} />
         </Form.Item>
-        <Button className={`${authUi.primaryButton} h-[calc(52*var(--auth-scale))]! rounded-lg! text-[length:calc(18*var(--auth-scale))]! leading-[1.5556]! font-bold! [font-family:var(--ds-font-heading)]!`} type="primary" block htmlType="submit" loading={busy}>로그인</Button>
+        <div className="relative">
+          {error && <div className="absolute inset-x-0 top-full z-20 pt-3" aria-live="polite"><Alert className="shadow-md" title={error} type="error" showIcon closable onClose={onDismissError} /></div>}
+          <Button className={`${authUi.primaryButton} h-[calc(52*var(--auth-scale))]! rounded-lg! text-[length:calc(18*var(--auth-scale))]! leading-[1.5556]! font-bold! [font-family:var(--ds-font-heading)]!`} type="primary" block htmlType="submit" loading={busy}>로그인</Button>
+        </div>
       </Form>
       <div className="flex items-start gap-[calc(10*var(--auth-scale))] rounded-lg bg-[var(--auth-note)] p-[calc(16*var(--auth-scale))]">
         <img className="size-[calc(20*var(--auth-scale))]" src={shield} alt="" width="20" height="20" />

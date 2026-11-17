@@ -160,14 +160,14 @@ export function AuthApp() {
   } }}>
     <AuthLayout user={context?.user} busy={busy} onLogout={logout} onInfo={setDialog}>
       {preview && <div className="bg-[var(--auth-tag-bg)] px-6 py-2 text-center text-xs text-[var(--auth-tag-text)] min-[801px]:py-1">개발용 화면 미리보기 · 실제 로그인 및 데이터 저장이 수행되지 않습니다.</div>}
-      {error && <div className="pb-4"><Alert title={error} type="error" showIcon /></div>}
+      {error && (loading || restoreFailed || Boolean(context?.user)) && <div className="pointer-events-none fixed inset-x-4 top-4 z-50 flex justify-center"><Alert className="pointer-events-auto w-full max-w-[620px] shadow-lg" title={error} type="error" showIcon closable onClose={() => setError('')} /></div>}
       {!loading && context?.user.status === 'ACTIVE' && !activeRole(context) && <div className="p-6">
         <p>현재 사업에 배정된 역할이 없습니다. 다른 사업을 선택하거나 관리자에게 문의해 주세요.</p>
         <Select aria-label="사업 선택" value={context.activeBusinessId ?? undefined} disabled={busy} options={context.availableBusinesses?.map(b => ({ value: b.id, label: b.name }))} onChange={id => changeContext(id, rolesForBusiness(context, id)[0]?.id ?? null)} />
       </div>}
       {restoreFailed ? <Button onClick={() => { setLoading(true); void load(); }}>연결 다시 시도</Button> : loading ? <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 text-[var(--auth-muted)]" role="status"><Spin size="large" /><p>로그인 상태를 확인하고 있어요.</p></div> : context?.user ?
         <ApprovalPage dark={dark} key={context.user.status} context={context} application={application} preview={Boolean(preview)} busy={busy} onRefresh={refresh} onInfo={setDialog} notice={notice} onBack={logout} onSessionExpired={() => { contextRef.current = null; setContext(null); setApplication(null); history.replaceState(null, '', paths.login); setError('로그인이 만료되었습니다. 다시 로그인해 주세요.'); }} /> :
-        <LoginPage busy={busy} onLogin={submitCredentials} onInfo={setDialog} />}
+        <LoginPage busy={busy} onLogin={submitCredentials} onInfo={setDialog} error={error} onDismissError={() => setError('')} />}
     </AuthLayout>
     <Modal title={dialog?.title} open={Boolean(dialog)} onCancel={() => setDialog(null)} footer={<Button onClick={() => setDialog(null)}>확인</Button>}><p>{dialog?.body}</p></Modal>
   </ConfigProvider>;
