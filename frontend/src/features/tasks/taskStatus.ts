@@ -1,7 +1,7 @@
 import type { Task } from './types.ts';
 // 목업 표시 상태를 API의 DONE 의미로 묶는다. 리더 확인 여부와 완료 여부는 별개다.
 export function isCompleted(task: Pick<Task, 'status'>) {
-  return task.status === '승인 대기' || task.status === '완료 · 승인';
+  return task.status === '승인 대기' || task.status === '완료 · 승인' || task.status === '완료';
 }
 
 export function taskStatusLabel(status: string) {
