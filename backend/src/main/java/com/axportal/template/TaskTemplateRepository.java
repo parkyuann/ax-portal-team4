@@ -1,6 +1,7 @@
 package com.axportal.template;
 
 import com.axportal.template.domain.TaskTemplate;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -42,4 +43,10 @@ public interface TaskTemplateRepository extends JpaRepository<TaskTemplate, Long
 
     /** 등록 전 키 중복 확인. 유일 제약과 같은 범위다. */
     boolean existsByBusinessIdAndTemplateKey(Long businessId, String templateKey);
+
+    /**
+     * 과정 등록이 할 일을 찍을 때 쓴다. 내려둔 템플릿은 빼고 가져온다.
+     * 정렬을 목록과 같게 둬서 할 일이 만들어지는 순서가 화면 순서와 맞는다.
+     */
+    List<TaskTemplate> findByBusinessIdAndActiveTrueOrderByStageAscIdAsc(Long businessId);
 }
