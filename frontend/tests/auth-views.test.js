@@ -27,7 +27,7 @@ test('열람 전용 업무 화면은 관리자 메뉴와 변경 동작을 제공
     const html = renderToStaticMarkup(createElement(Provider, null, createElement(ViewerWorkspacePage, { context, busy: false, onContextChange() {}, onLogout() {} })));
     assert.match(html, /열람 전용/);
     assert.match(html, /예시 업무 1/);
-    assert.match(html, /로그아웃/);
+    assert.match(html, /프로필 메뉴/);
     assert.doesNotMatch(html, /완료 및 메모 제출|완료 취소|과정 등록|가입 승인 대기|시스템 관리/);
   } finally {
     if (originalLocation === undefined) delete globalThis.location;

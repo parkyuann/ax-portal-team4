@@ -1,3 +1,8 @@
+import { accountMenuSeeds } from '../../dev/accountMenuSeeds.ts';
+import { leaderPreviewTasks } from '../../dev/leaderPreviewSeeds.ts';
+import { LeaderWorkspace } from '../leader/LeaderWorkspace.tsx';
+import { apiLeaderData } from '../leader/leaderData.ts';
+import { mockLeaderData } from '../../dev/leaderMockData.ts';
 import { assigneeHomeSeed, assigneeTodayTasks } from '../../dev/assigneeHomeSeeds.ts';
 import { roleAssignmentLabel } from '../auth/roleLabels.ts';
 import type { AuthContext } from '../auth/types.ts';
@@ -8,15 +13,10 @@ import '../../dev/audit-logs.css';
 import { ComplianceReportPreview } from '../../dev/ComplianceReportPreview.tsx';
 import { EnvironmentPreview } from '../../dev/EnvironmentPreview.tsx';
 import type { Task, TaskAction, TaskEvent } from '../tasks/types.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Card } from 'antd';
-import { LeaderAreaProgress } from '../leader/LeaderAreaProgress.tsx';
-import { LeaderActivityFeed } from '../leader/LeaderActivityFeed.tsx';
-import { LeaderPendingSubmissions } from '../leader/LeaderPendingSubmissions.tsx';
-import { LeaderCourseProgress } from '../leader/LeaderCourseProgress.tsx';
-import { LeaderSummary } from '../leader/LeaderSummary.tsx';
 import { AssigneeHome } from '../assignee/AssigneeHome.tsx';
-import { presentTask, taskOverview } from '../tasks/taskOverview.ts';
+import { presentTask } from '../tasks/taskOverview.ts';
 import { useTaskToday } from '../tasks/useTaskToday.ts';
 import { FeedbackState } from '../../shared/design-system/index.ts';
 import { WorkspaceLayout } from '../../shared/layout/WorkspaceLayout.tsx';
@@ -25,11 +25,10 @@ import { AdminUsersPreview } from '../../dev/AdminUsersPreview.tsx';
 import { TemplatePreview } from '../../dev/TemplatePreview.tsx';
 import { AdminHomePreview } from '../../dev/AdminHomePreview.tsx';
 import { coursePreviewUrl } from '../../dev/coursePreview.ts';
-import { LeaderHomePreview } from '../../dev/LeaderHomePreview.tsx';
 import { CsvImportPreview, CsvTemplateButton } from '../../dev/CsvImportPreview.tsx';
 import { CourseListPreview } from '../../dev/CourseListPreview.tsx';
 import { TaskListPreview } from '../../dev/TaskListPreview.tsx';
-import { isCompleted, transitionTask } from '../../dev/taskTransitions.ts';
+import { transitionTask } from '../../dev/taskTransitions.ts';
 
 type BusinessId = 'business-1' | 'business-2';
 
@@ -74,7 +73,7 @@ const additionalCourseTasks: Task[] = [
 
 const homeMenus = {
   assignee: [{ key: 'home', label: '담당자 홈' }, { key: 'tasks', label: '내 할 일' }, { key: 'completed', label: '완료한 할 일' }],
-  leader: [{ key: 'home', label: '리더 홈' }, { key: 'review', label: '완료 확인' }, { key: 'members', label: '팀 구성원' }],
+  leader: [{ key: 'home', label: '리더 홈' }, { key: 'review', label: '완료 확인' }, { key: 'members', label: '팀 구성원' }, { key: 'leader-approvals', label: '가입 승인' }],
   admin: [{ key: 'home', label: '관리자 홈' }, { key: 'approvals', label: '가입 승인 대기' }, { key: 'users', label: '사용자 권한' }, { key: 'courses', label: '과정 관리' }, { key: 'templates', label: '할 일 템플릿' }, { key: 'environment', label: '환경 설정' }, { key: 'compliance', label: '이행 현황' }, { key: 'audit', label: '감사 로그' }, { key: 'statistics', label: 'AI 질문 통계' }],
 };
 const adminViews = ['admin', 'courses', 'templates', 'users', 'approvals', 'csv-import', 'environment', 'compliance', 'audit', 'statistics'];
@@ -95,17 +94,20 @@ export default function WorkspacePage({ session, busy, onContextChange, onLogout
   const { message } = App.useApp();
   const [businessId, setBusinessId] = useState<BusinessId>(() => new URLSearchParams(location.search).get('business') === 'business-2' ? 'business-2' : 'business-1');
   const [initialView] = useState(() => new URLSearchParams(location.search).get('view'));
-  const [previewRoleId, setRoleId] = useState<keyof typeof homeMenus>(() => adminViews.includes(initialView ?? '') ? 'admin' : ['leader', 'review'].includes(initialView ?? '') ? 'leader' : 'assignee');
+  const [previewRoleId, setRoleId] = useState<keyof typeof homeMenus>(() => adminViews.includes(initialView ?? '') ? 'admin' : ['leader', 'review', 'members', 'leader-approvals', 'documents'].includes(initialView ?? '') ? 'leader' : 'assignee');
   const serverRole = session ? activeRole(session) : undefined;
   const roleId: keyof typeof homeMenus = session ? serverRole?.role === 'ADMIN' ? 'admin' : serverRole?.role === 'LEADER' ? 'leader' : 'assignee' : previewRoleId;
-  const [section, setSection] = useState<keyof typeof sectionLabels>('home');
-  const [menu, setMenu] = useState(() => ['tasks', 'completed', 'review', ...adminViews.slice(1)].includes(initialView ?? '') ? initialView ?? 'home' : 'home');
+  const [section, setSection] = useState<keyof typeof sectionLabels>(() => roleId === 'leader' ? initialView === 'documents' ? 'documents' : initialView === 'review' ? 'tasks' : ['members', 'leader-approvals'].includes(initialView ?? '') ? 'organization' : 'home' : 'home');
+  const [menu, setMenu] = useState(() => {
+    const allowed = roleId === 'leader' ? ['review', 'members', 'leader-approvals', 'documents'] : roleId === 'admin' ? adminViews.slice(1) : ['tasks', 'completed'];
+    return allowed.includes(initialView ?? '') ? initialView! : 'home';
+  });
   const [taskChanges, setTaskChanges] = useState<Record<string, Task>>({});
   const changesRef = useRef(taskChanges);
   const today = useTaskToday();
   const tasks = priorityTasks[businessId];
   const courseTasks: Task[] = [...tasks.map<Task>(task => ({ ...task, status: task.overdue ? '마감 지남' : '오늘 마감', tone: task.overdue ? 'danger' : 'warning' })), ...(businessId === 'business-1' ? [...additionalCourseTasks, ...assigneeTodayTasks(today)] : [])];
-  if (roleId === 'leader' && businessId === 'business-1') courseTasks.push(sharedSubmission);
+  if (roleId === 'leader' && businessId === 'business-1') { courseTasks.push(sharedSubmission); if (!session) courseTasks.push(...leaderPreviewTasks); }
   const displayedTasks = courseTasks.map(task => presentTask(taskChanges[businessId + ':' + task.id] ?? task, today));
   function changeTask(task: Task, action: TaskAction, memo: string | null, reviewActor: TaskEvent['actor'] = { id: 'leader-1', name: '예시 리더' }) {
     const key = businessId + ':' + task.id;
@@ -129,31 +131,17 @@ export default function WorkspacePage({ session, busy, onContextChange, onLogout
   }
   function completeTask(task: Task, memo: string) { changeTask(task, 'COMPLETE', memo); }
   function cancelTask(task: Task, reason: string) { changeTask(task, 'CANCEL', reason); }
-  const summary = taskOverview(displayedTasks, today);
-  const openTasks = displayedTasks.filter(task => !isCompleted(task));
-  const leaderCounts = {
-    total: displayedTasks.length,
-    done: displayedTasks.length - openTasks.length,
-    overdue: openTasks.filter(task => task.overdue).length,
-    awaitingReview: summary.pendingReview,
-  };
-  const leaderCourses = Object.entries(Object.groupBy(displayedTasks, task => task.course))
-    .map(([courseName, rows]) => ({
-      courseId: courseName,
-      courseName,
-      total: (rows ?? []).length,
-      done: (rows ?? []).filter(isCompleted).length,
-      overdue: (rows ?? []).filter(task => !isCompleted(task) && task.overdue).length,
-    }));
-  const leaderAreas = Object.entries(Object.groupBy(displayedTasks, task => task.area))
-    .map(([name, rows]) => ({ name, total: (rows ?? []).length, done: (rows ?? []).filter(isCompleted).length }));
-  const leaderActivity = displayedTasks.flatMap(task => (task.logs ?? []).map(log => ({
-    ...log,
-    taskTitle: task.title,
-    courseName: task.course,
-  })));
+  const leaderTasksRef = useRef(displayedTasks);
+  leaderTasksRef.current = displayedTasks;
+  const reviewTaskRef = useRef(reviewTask);
+  reviewTaskRef.current = reviewTask;
+  const leaderSource = useMemo(() => session
+    ? apiLeaderData(session.activeBusinessId ?? '', { orgUnitId: serverRole?.scopeType === 'ORG_UNIT' ? serverRole.scopeId ?? undefined : undefined, areaId: serverRole?.scopeType === 'AREA' ? serverRole.scopeId ?? undefined : undefined })
+    : mockLeaderData(() => leaderTasksRef.current, task => reviewTaskRef.current(task), businessId),
+    [session?.activeBusinessId, session?.activeRoleAssignmentId, Boolean(session), businessId]);
+  const isLeaderPage = roleId === 'leader' && ['home', 'review', 'members', 'leader-approvals', 'documents'].includes(menu);
   const isLeaderHome = roleId === 'leader' && section === 'home' && menu === 'home';
-  const isLeaderReview = roleId === 'leader' && section === 'home' && menu === 'review';
+  const isLeaderReview = roleId === 'leader' && menu === 'review';
   const isAssigneeHome = roleId === 'assignee' && section === 'home' && menu === 'home';
   const isAssigneeTaskList = roleId === 'assignee' && ['tasks', 'completed'].includes(menu);
   const isAdminSection = roleId === 'admin' && section === 'home';
@@ -171,15 +159,15 @@ export default function WorkspacePage({ session, busy, onContextChange, onLogout
       for (const key of ['view', 'business', 'tab', 'q', 'course', 'area', 'sort', 'page']) url.searchParams.delete(key);
       if (!isLeaderReview) url.searchParams.delete('listState');
     }
-    if (isLeaderHome || isLeaderReview) {
-      url.searchParams.set('view', isLeaderReview ? 'review' : 'leader');
+    if (isLeaderPage) {
+      url.searchParams.set('view', menu === 'home' ? 'leader' : menu);
       url.searchParams.set('business', businessId);
     }
     if (!isLeaderHome && !isAdminHome && !isAssigneeHome) url.searchParams.delete('homeState');
     if (!isLeaderReview && !isLeaderHome) url.searchParams.delete('reviewState');
     if (url.href !== location.href) history.replaceState(history.state, '', url);
-  }, [isAdminHome, isAdminSection, isAssigneeTaskList, isLeaderHome, isLeaderReview, businessId, menu]);
-  const menus = section === 'home' ? homeMenus[roleId] : otherMenus[section];
+  }, [isAdminHome, isAdminSection, isAssigneeTaskList, isLeaderHome, isLeaderReview, isLeaderPage, businessId, menu, session?.activeBusinessId]);
+  const menus = roleId === 'leader' ? homeMenus.leader : section === 'home' ? homeMenus[roleId] : otherMenus[section];
   const isRegistrationResult = isAdminCourseList && new URLSearchParams(location.search).get('mode') === 'result';
   const title = roleId === 'assignee' && isAssigneeTaskList ? menu === 'completed' ? '완료한 할 일' : '내 할 일' : isAdminSection && menu === 'environment' ? '환경 설정' : isCsvImport ? 'CSV 일괄 가져오기 · Dry Run' : isAdminCourseList ? '과정·담당자 배정 목록' : menus.find(item => item.key === menu)?.label || sectionLabels[section];
   const createCourseUrl = coursePreviewUrl(location.href, businessId);
@@ -187,14 +175,15 @@ export default function WorkspacePage({ session, busy, onContextChange, onLogout
   createCourseUrl.searchParams.delete('homeState');
   const isCourseIndex = isAdminCourseList && !new URLSearchParams(location.search).has('courseId') && new URLSearchParams(location.search).get('mode') !== 'create';
   function changeMenu(next: string) {
+    if (roleId === 'leader' && ['home', 'review', 'members', 'leader-approvals', 'documents'].includes(next)) setSection(next === 'documents' ? 'documents' : next === 'review' ? 'tasks' : ['members', 'leader-approvals'].includes(next) ? 'organization' : 'home');
     if (roleId === 'assignee' && ['home', 'tasks', 'completed'].includes(next)) setSection(next === 'home' ? 'home' : 'tasks');
     if (next === menu) return;
     const url = new URL(location.href);
-    for (const key of ['tab', 'q', 'course', 'area', 'sort', 'page', 'listState', 'homeState', 'reviewState', 'courseId', 'mode', 'orgUnitId', 'status', 'assignee', 'year', 'templateSave', 'userSave', 'importState']) url.searchParams.delete(key);
+    for (const key of ['tab', 'q', 'course', 'area', 'sort', 'page', 'listState', 'homeState', 'reviewState', 'courseId', 'documentId', 'mode', 'orgUnitId', 'status', 'assignee', 'year', 'templateSave', 'userSave', 'importState']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
     setMenu(next);
   }
-  function changeSection(next: keyof typeof sectionLabels) { setSection(next); setMenu((next === 'home' ? homeMenus[roleId] : otherMenus[next])[0].key); }
+  function changeSection(next: keyof typeof sectionLabels) { if (roleId === 'leader' && ['home', 'tasks', 'organization'].includes(next)) { setSection(next); setMenu(next === 'tasks' ? 'review' : next === 'organization' ? 'members' : 'home'); return; } setSection(next); setMenu((next === 'home' ? homeMenus[roleId] : otherMenus[next])[0].key); }
   const authenticatedLayout = session ? {
     userName: session.user.name,
     businesses: (session.availableBusinesses ?? []).map(b => ({ value: b.id, label: b.name })),
@@ -206,9 +195,9 @@ export default function WorkspacePage({ session, busy, onContextChange, onLogout
     organizationName: undefined,
     scopeLines: [session.availableBusinesses?.find(b => b.id === session.activeBusinessId)?.name ?? '', serverRole ? roleAssignmentLabel(serverRole) : '역할 미배정'],
     onLogout: busy ? undefined : onLogout,
-    footer: <span>업무 데이터는 예시입니다. 데이터 API 연동 예정</span>,
+    footer: roleId === 'leader' ? undefined : <span>업무 데이터는 예시입니다. 데이터 API 연동 예정</span>,
   } : {};
-  return <WorkspaceLayout notificationItems={roleId === "assignee" ? assigneeHomeSeed.notifications : undefined} onLogout={session ? onLogout : () => message.info('로그인 세션이 없습니다.')} assignee={roleId === "assignee"} className={isAdminHome ? "workspace-admin-home" : roleId === "assignee" ? "workspace-assignee bg-(--ds-workspace)" : undefined} userName="예시 사용자" businesses={[{ value: 'business-1', label: '사업 1' }, { value: 'business-2', label: '사업 2' }]} businessId={businessId} onBusinessChange={next => { setBusinessId(next === 'business-2' ? 'business-2' : 'business-1'); if (!isAdminCourseList) { setSection('home'); setMenu('home'); } }} roles={[{ value: 'assignee', label: '담당자' }, { value: 'leader', label: '리더' }, { value: 'admin', label: '관리자' }]} roleId={roleId} onRoleChange={next => { setRoleId(next === 'admin' ? 'admin' : next === 'leader' ? 'leader' : 'assignee'); setSection('home'); setMenu('home'); }} organizationName="조직 단위 1" activeSection={roleId === "assignee" && isAssigneeTaskList ? "tasks" : section} onSectionChange={changeSection} navigationTitle={roleId === 'admin' ? '시스템 관리' : roleId === 'leader' ? '조직 관리' : '나의 업무'} menuItems={roleId === "assignee" ? homeMenus.assignee : isAdminHome ? [...menus, { key: 'guidelines', label: '가이드라인 문서', disabled: true }] : menus} activeMenu={isCsvImport ? 'courses' : menu} onMenuChange={changeMenu} scopeLines={[businessId === 'business-1' ? '사업 1 · 영역 1' : '사업 2 · 영역 1', roleId === 'assignee' ? '본인에게 배정된 업무' : '허용된 조직 · 영역']} title={isRegistrationResult ? undefined : isAssigneeHome ? `${session?.user.name ?? "예시 사용자"} 님, 오늘도 빛나는 하루!` : isAdminHome ? `${session?.user.name ?? "예시 사용자"} 님, 운영 현황을 확인하세요.` : title} description={isAdminSection && menu === 'environment' ? '공휴일·휴무일과 API 서비스 토큰을 관리합니다.' : isRegistrationResult ? undefined : isCsvImport ? '실제 데이터를 변경하지 않고 추가·변경 내용을 먼저 검증합니다.' : isAdminUsers ? (menu === 'approvals' ? '가입 신청자의 소속과 요청 역할을 확인합니다.' : '사용자의 역할과 조직·영역 접근 범위를 관리합니다.') : isAdminTemplateList ? '기준일·오프셋·리더 확인과 월 반복 규칙을 관리합니다.' : isAdminHome ? '현재 사업 · 조직 범위의 운영 관리 홈입니다.' : isAdminCourseList ? '과정 정보와 영역별 담당자 배정을 확인합니다.' : roleId === "assignee" || isLeaderHome || isLeaderReview ? undefined : "목업으로 공통 레이아웃과 화면 전환을 확인하세요."} breadcrumb={roleId === "assignee" ? undefined : isAdminHome ? <span className="admin-home-breadcrumb"><span>홈 / 관리자 홈</span><span>예시 데이터</span></span> : isAdminSection ? `홈 / 관리자 / ${(isCsvImport ? '과정 관리' : menus.find(item => item.key === menu)?.label)}` : `${sectionLabels[section]} / ${title}`} footer={<span>공통 레이아웃 · 개발용 미리보기</span>} onGuide={() => message.info('이용 가이드는 준비 중입니다.')} onSupport={() => message.info('문의 채널은 운영 설정 후 연결합니다.')} actions={isCsvImport ? <CsvTemplateButton businessId={businessId} /> : isAdminHome ? <Button className="admin-home-create" type="primary" href={createCourseUrl.href}>+ 과정 등록</Button> : isCourseIndex ? <><Button onClick={() => changeMenu('csv-import')}>CSV 일괄 가져오기</Button><Button type="primary" href={createCourseUrl.href}>+ 과정 등록</Button></> : isAdminSection || roleId === "assignee" ? undefined : <Button href={`${import.meta.env.BASE_URL}design-system`}>공통 UI 확인</Button>} {...authenticatedLayout}>
-    {isAdminSection && menu === 'statistics' ? <QuestionStatisticsPreview key={businessId} businessId={businessId} onNavigate={changeMenu} /> : isAdminSection && menu === 'audit' ? <AuditLogsPreview key={businessId} businessId={businessId} tasks={displayedTasks} onNavigate={changeMenu} /> : isAdminSection && menu === 'compliance' ? <ComplianceReportPreview key={businessId} businessId={businessId} onNavigate={changeMenu} /> : isAdminSection && menu === 'environment' ? <EnvironmentPreview key={businessId} businessId={businessId} /> : isCsvImport ? <CsvImportPreview key={businessId} businessId={businessId} onBack={() => changeMenu('courses')} /> : isAdminHome ? <AdminHomePreview key={businessId} businessId={businessId} onNavigate={changeMenu} /> : isAdminCourseList ? <CourseListPreview key={businessId} businessId={businessId} /> : isAdminUsers ? <AdminUsersPreview key={businessId + menu} businessId={businessId} approvals={menu === 'approvals'} /> : isAdminTemplateList ? <TemplatePreview key={businessId} businessId={businessId} /> : isLeaderHome ? <LeaderHomePreview key={businessId}><LeaderSummary counts={leaderCounts} activeCourses={leaderCourses.length} organizationName="조직 단위 1" /><div className="grid grid-cols-1 items-start min-[1051px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[1051px]:gap-5"><div><LeaderPendingSubmissions onViewAll={() => changeMenu("review")} key={`pending:${businessId}`} tasks={displayedTasks} onReview={reviewTask} /><LeaderCourseProgress key={`progress:${businessId}`} courses={leaderCourses} tasks={displayedTasks} /></div><div><LeaderAreaProgress organizationName="조직 단위 1" counts={leaderCounts} areas={leaderAreas} /><LeaderActivityFeed key={businessId} records={leaderActivity} /></div></div></LeaderHomePreview> : isLeaderReview ? <TaskListPreview component={LeaderPendingSubmissions} showFilters key={`pending:${businessId}`} tasks={displayedTasks} onReview={reviewTask} /> : isAssigneeHome ? <AssigneeHome content={assigneeHomeSeed} key={businessId} tasks={displayedTasks} today={today} userName={session?.user.name ?? "예시 사용자"} onNavigate={changeMenu} onComplete={completeTask} onCancelComplete={cancelTask} /> : isAssigneeTaskList ? <TaskListPreview completedOnly={menu === 'completed'} key={businessId + menu} onCancelComplete={cancelTask} onComplete={completeTask} tasks={displayedTasks} /> : <Card title="화면 본문"><FeedbackState state="empty" description={`${businessId === 'business-1' ? '사업 1' : '사업 2'} · ${title} 본문을 이 영역에 연결합니다.`} /><p className="ds-muted">{session ? '인증과 사업·역할 전환은 서버에 반영됩니다. 이 화면의 업무 데이터 API 연동은 후속 작업입니다.' : '사업·역할 선택과 메뉴 이동은 미리보기 상태에만 반영됩니다. 실제 인증·권한·캐시 연동은 후속 작업입니다.'}</p></Card>}
+  return <WorkspaceLayout accountData={session ? undefined : accountMenuSeeds} notificationItems={roleId === "assignee" ? assigneeHomeSeed.notifications : roleId === "leader" ? leaderSource.presentation?.notifications : undefined} onLogout={session ? onLogout : () => message.info('로그인 세션이 없습니다.')} assignee={roleId === "assignee"} leader={roleId === "leader"} className={isAdminHome ? "workspace-admin-home" : (roleId === "assignee" || roleId === "leader") ? "workspace-assignee bg-(--ds-workspace)" : undefined} userName={roleId === "leader" ? "예시 리더" : "예시 사용자"} businesses={[{ value: 'business-1', label: '사업 1' }, { value: 'business-2', label: '사업 2' }]} businessId={businessId} onBusinessChange={next => { setBusinessId(next === 'business-2' ? 'business-2' : 'business-1'); if (!isAdminCourseList) { setSection('home'); setMenu('home'); } }} roles={[{ value: 'assignee', label: '담당자' }, { value: 'leader', label: '리더' }, { value: 'admin', label: '관리자' }]} roleId={roleId} onRoleChange={next => { setRoleId(next === 'admin' ? 'admin' : next === 'leader' ? 'leader' : 'assignee'); setSection('home'); setMenu('home'); }} organizationName="조직 단위 1" activeSection={roleId === "assignee" && isAssigneeTaskList ? "tasks" : section} onSectionChange={changeSection} navigationTitle={roleId === 'admin' ? '시스템 관리' : roleId === 'leader' ? '조직 관리' : '나의 업무'} menuItems={roleId === "assignee" ? homeMenus.assignee : isAdminHome ? [...menus, { key: 'guidelines', label: '가이드라인 문서', disabled: true }] : menus} activeMenu={isCsvImport ? 'courses' : menu} onMenuChange={changeMenu} scopeLines={[businessId === 'business-1' ? '사업 1 · 영역 1' : '사업 2 · 영역 1', roleId === 'assignee' ? '본인에게 배정된 업무' : '허용된 조직 · 영역']} title={isRegistrationResult ? undefined : isAssigneeHome || isLeaderHome ? `${session?.user.name ?? "예시 사용자"} 님, 오늘도 빛나는 하루!` : isAdminHome ? `${session?.user.name ?? "예시 사용자"} 님, 운영 현황을 확인하세요.` : title} description={isAdminSection && menu === 'environment' ? '공휴일·휴무일과 API 서비스 토큰을 관리합니다.' : isRegistrationResult ? undefined : isCsvImport ? '실제 데이터를 변경하지 않고 추가·변경 내용을 먼저 검증합니다.' : isAdminUsers ? (menu === 'approvals' ? '가입 신청자의 소속과 요청 역할을 확인합니다.' : '사용자의 역할과 조직·영역 접근 범위를 관리합니다.') : isAdminTemplateList ? '기준일·오프셋·리더 확인과 월 반복 규칙을 관리합니다.' : isAdminHome ? '현재 사업 · 조직 범위의 운영 관리 홈입니다.' : isAdminCourseList ? '과정 정보와 영역별 담당자 배정을 확인합니다.' : roleId === "assignee" || isLeaderHome || isLeaderReview ? undefined : "목업으로 공통 레이아웃과 화면 전환을 확인하세요."} breadcrumb={roleId === "assignee" || roleId === "leader" ? undefined : isAdminHome ? <span className="admin-home-breadcrumb"><span>홈 / 관리자 홈</span><span>예시 데이터</span></span> : isAdminSection ? `홈 / 관리자 / ${(isCsvImport ? '과정 관리' : menus.find(item => item.key === menu)?.label)}` : `${sectionLabels[section]} / ${title}`} footer={<span>공통 레이아웃 · 개발용 미리보기</span>} onGuide={() => message.info('이용 가이드는 준비 중입니다.')} onSupport={() => message.info('문의 채널은 운영 설정 후 연결합니다.')} actions={isCsvImport ? <CsvTemplateButton businessId={businessId} /> : isAdminHome ? <Button className="admin-home-create" type="primary" href={createCourseUrl.href}>+ 과정 등록</Button> : isCourseIndex ? <><Button onClick={() => changeMenu('csv-import')}>CSV 일괄 가져오기</Button><Button type="primary" href={createCourseUrl.href}>+ 과정 등록</Button></> : isAdminSection || roleId === "assignee" || roleId === "leader" ? undefined : <Button href={`${import.meta.env.BASE_URL}design-system`}>공통 UI 확인</Button>} {...authenticatedLayout}>
+    {isAdminSection && menu === 'statistics' ? <QuestionStatisticsPreview key={businessId} businessId={businessId} onNavigate={changeMenu} /> : isAdminSection && menu === 'audit' ? <AuditLogsPreview key={businessId} businessId={businessId} tasks={displayedTasks} onNavigate={changeMenu} /> : isAdminSection && menu === 'compliance' ? <ComplianceReportPreview key={businessId} businessId={businessId} onNavigate={changeMenu} /> : isAdminSection && menu === 'environment' ? <EnvironmentPreview key={businessId} businessId={businessId} /> : isCsvImport ? <CsvImportPreview key={businessId} businessId={businessId} onBack={() => changeMenu('courses')} /> : isAdminHome ? <AdminHomePreview key={businessId} businessId={businessId} onNavigate={changeMenu} /> : isAdminCourseList ? <CourseListPreview key={businessId} businessId={businessId} /> : isAdminUsers ? <AdminUsersPreview key={businessId + menu} businessId={businessId} approvals={menu === 'approvals'} /> : isAdminTemplateList ? <TemplatePreview key={businessId} businessId={businessId} /> : isLeaderPage ? <LeaderWorkspace key={`${session?.activeBusinessId ?? businessId}:${session?.activeRoleAssignmentId ?? roleId}:${menu}`} source={leaderSource} view={menu} userName={session?.user.name ?? "예시 리더"} scope={serverRole ? roleAssignmentLabel(serverRole) : "조직 단위 1 · 영역 1"} onNavigate={changeMenu} /> : isAssigneeHome ? <AssigneeHome content={assigneeHomeSeed} key={businessId} tasks={displayedTasks} today={today} userName={session?.user.name ?? "예시 사용자"} onNavigate={changeMenu} onComplete={completeTask} onCancelComplete={cancelTask} /> : isAssigneeTaskList ? <TaskListPreview completedOnly={menu === 'completed'} key={businessId + menu} onCancelComplete={cancelTask} onComplete={completeTask} tasks={displayedTasks} /> : <Card title="화면 본문"><FeedbackState state="empty" description={`${businessId === 'business-1' ? '사업 1' : '사업 2'} · ${title} 본문을 이 영역에 연결합니다.`} /><p className="ds-muted">{session ? '인증과 사업·역할 전환은 서버에 반영됩니다. 이 화면의 업무 데이터 API 연동은 후속 작업입니다.' : '사업·역할 선택과 메뉴 이동은 미리보기 상태에만 반영됩니다. 실제 인증·권한·캐시 연동은 후속 작업입니다.'}</p></Card>}
   </WorkspaceLayout>;
 }

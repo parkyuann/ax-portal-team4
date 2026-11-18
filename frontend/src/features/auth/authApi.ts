@@ -17,8 +17,9 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T = unknown>(path: string, { method = 'GET', body, signal }: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const headers = new Headers({ Accept: 'application/json' });
+export async function request<T = unknown>(path: string, { method = 'GET', body, signal, idempotencyKey, responseType = 'json' }: { method?: string; body?: unknown; signal?: AbortSignal; idempotencyKey?: string; responseType?: 'json' | 'pdf' } = {}): Promise<T> {
+  const headers = new Headers({ Accept: responseType === 'pdf' ? 'application/pdf' : 'application/json' });
+  if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
   if (method !== 'GET') {
     if (!csrfToken) throw new ApiError(0, 'CSRF_MISSING', '인증 설정을 다시 확인해 주세요.');
     headers.set('X-CSRF-Token', csrfToken);
@@ -33,6 +34,12 @@ export async function request<T = unknown>(path: string, { method = 'GET', body,
     throw new ApiError(0, 'NETWORK_ERROR', '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.');
   }
   if (response.status === 204) return undefined as T;
+  if (response.ok && responseType === 'pdf') {
+    if (!response.headers.get('Content-Type')?.toLowerCase().startsWith('application/pdf')) {
+      throw new ApiError(response.status, 'INVALID_RESPONSE', '올바른 PDF 응답을 받지 못했습니다.');
+    }
+    return await response.blob() as T;
+  }
   let result: unknown;
   try { result = await response.json(); }
   catch {

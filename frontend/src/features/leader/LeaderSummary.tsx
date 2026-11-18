@@ -1,5 +1,4 @@
 import { Card } from 'antd';
-import './leader-summary.css';
 
 export function LeaderSummary({ counts, activeCourses, organizationName }: { counts: { total: number; done: number; overdue: number; awaitingReview: number }; activeCourses: number; organizationName: string }) {
   const metrics = [
@@ -10,7 +9,7 @@ export function LeaderSummary({ counts, activeCourses, organizationName }: { cou
   ];
 
   return <section className="grid grid-cols-1 gap-4 min-[481px]:grid-cols-2 min-[1001px]:grid-cols-4" aria-label="리더 업무 요약">
-    {metrics.map(({ label, value, note, tone }) => <Card key={label} className="leader-summary-card">
+    {metrics.map(({ label, value, note, tone }) => <Card key={label} className="leader-summary-card rounded-xl shadow-none [&_.ant-card-body]:p-5 [&_dl]:m-0 [&_dd]:m-0 [&_dt]:text-sm [&_dt]:text-(--ds-secondary) [&_dd_span]:text-sm [&_dd_span]:text-(--ds-secondary) [&_dd]:mt-2 [&_dd]:flex [&_dd]:flex-wrap [&_dd]:items-baseline [&_dd]:justify-between [&_dd]:gap-2 [&_strong]:text-2xl [&_strong[data-tone=danger]]:text-(--ds-danger) [&_strong[data-tone=accent]]:text-(--ds-link)">
       <dl>
         <dt>{label}</dt>
         <dd><strong data-tone={tone}>{value}</strong><span>{note}</span></dd>

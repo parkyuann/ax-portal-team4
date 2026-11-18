@@ -1,6 +1,0 @@
-.leader-activity-feed { min-width: 0; margin-top: 20px; }
-.leader-activity-feed ol { margin: 16px 0 0; padding: 0; list-style: none; }
-.leader-activity-feed li { display: grid; gap: 6px; border-top: 1px solid var(--ds-border); padding: 12px 0; }
-.leader-activity-feed p { margin: 0; }
-.leader-activity-feed time { color: var(--ds-secondary); font-size: var(--ds-type-caption-size); }
-.leader-activity-memo { white-space: pre-wrap; overflow-wrap: anywhere; }

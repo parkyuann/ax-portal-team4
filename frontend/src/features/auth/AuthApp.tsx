@@ -150,7 +150,7 @@ export function AuthApp() {
     } finally { mutationLock.current = false; setBusy(false); }
   }
   if (!loading && context?.user.status === 'ACTIVE' && activeRole(context) && !preview) {
-    return <><Alert title={error || '업무 데이터는 예시 데이터입니다.'} type={error ? 'error' : 'info'} showIcon action={error ? <Button onClick={() => void load(undefined, true)}>다시 시도</Button> : undefined} />
+    return <>{(error || activeRole(context)?.role !== 'LEADER') && <Alert title={error || '업무 데이터는 예시 데이터입니다.'} type={error ? 'error' : 'info'} showIcon action={error ? <Button onClick={() => void load(undefined, true)}>다시 시도</Button> : undefined} />}
       {activeRole(context)?.role === 'VIEWER' ? <ViewerWorkspacePage key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`} context={context} busy={busy} onContextChange={changeContext} onLogout={logout} /> : <Suspense fallback={<Spin />}><Workspace key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`} session={context} busy={busy} onContextChange={changeContext} onLogout={logout} /></Suspense>}</>;
   }
   return <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: {

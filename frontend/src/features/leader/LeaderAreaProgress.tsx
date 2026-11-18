@@ -1,6 +1,5 @@
 import { Card, Progress } from 'antd';
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
-import './leader-area-progress.css';
 
 function percent(done: number, total: number) {
   return total ? Math.round(done / total * 100) : 0;
@@ -8,10 +7,10 @@ function percent(done: number, total: number) {
 
 export function LeaderAreaProgress({ organizationName, counts, areas }: { organizationName: string; counts: { total: number; done: number; awaitingReview: number }; areas: { name: string; done: number; total: number }[] }) {
   const overall = percent(counts.done, counts.total);
-  return <Card className="leader-area-progress" title="조직 · 영역별 진행률">
+  return <Card className="leader-area-progress mt-5 [&_p]:mt-1 [&_p]:mb-0 [&_.ds-muted]:text-xs" title="조직 · 영역별 진행률">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <div><strong>{organizationName}</strong><p className="ds-muted">{counts.done} / {counts.total}건 완료 제출</p></div>
-      <strong className="leader-area-percent">{overall}%</strong>
+      <strong className="leader-area-percent text-2xl font-bold text-(--ds-link)">{overall}%</strong>
     </div>
     {areas.length ? <ul className="my-4 grid list-none gap-3 p-0">
       {areas.map(area => {
