@@ -34,6 +34,12 @@ public enum ErrorCode {
     NOT_FILE_DOCUMENT(HttpStatus.CONFLICT, "파일 문서가 아닙니다."),
     // 템플릿·할 일·Q&A·의도가 참조 중인 문서는 지울 수 없다. 내리려면 active=false를 쓴다
     DOCUMENT_IN_USE(HttpStatus.CONFLICT, "사용 중인 문서라 삭제할 수 없습니다."),
+    // 같은 사업 안에서 Q&A 키는 하나뿐이다. 가져오기는 이 키로 기존 Q&A를 찾아 고친다
+    QA_KEY_EXISTS(HttpStatus.CONFLICT, "이미 등록된 Q&A 키입니다."),
+    // 같은 사업 안에서 의도 키는 하나뿐이다. 가져오기는 이 키로 기존 의도를 찾아 고친다
+    INTENT_KEY_EXISTS(HttpStatus.CONFLICT, "이미 등록된 의도 키입니다."),
+    // 같은 의도 안에서 예시 문장은 하나뿐이다. 내려둔 예시와 같은 문장도 중복이다
+    EXAMPLE_EXISTS(HttpStatus.CONFLICT, "이미 등록된 예시 질문입니다."),
     VALIDATION_ERROR(HttpStatus.UNPROCESSABLE_CONTENT, "입력값을 확인해 주세요."),
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "파일이 너무 큽니다."),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 파일 형식입니다."),
@@ -45,6 +51,8 @@ public enum ErrorCode {
     // 외부 연동에 일시적으로 닿지 못한 경우. 작업의 성공·실패를 알 수 없는 상태라
     // 호출한 쪽이 잠시 뒤 다시 물어봐야 한다
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    // 지식 저장은 검색 색인까지 끝나야 성공이다. 색인에 닿지 못하면 저장을 되돌린다
+    INDEX_UPDATE_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "검색 반영에 실패했습니다. 잠시 후 다시 시도해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "요청을 처리하지 못했습니다.");
 
     private final HttpStatus status;
