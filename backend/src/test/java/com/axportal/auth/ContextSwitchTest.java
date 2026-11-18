@@ -106,6 +106,26 @@ class ContextSwitchTest {
                 .andExpect(jsonPath("$.user.roles[0].businessId").doesNotExist());
     }
 
+    @Test
+    @DisplayName("조직·영역이 없는 GLOBAL 조회자도 활성 사업이 기본 컨텍스트로 잡힌다")
+    void 전역_조회자도_사업이_잡힌다() throws Exception {
+        // 픽스처에 GLOBAL VIEWER가 없어 이 테스트 안에서 만든다. @Transactional이라 롤백된다
+        String email = "t-viewer@example.com";
+        jdbc.update("""
+                INSERT INTO users (name, email, provider, provider_id, status)
+                VALUES ('테스트조회자', ?, 'TEST', ?, 'ACTIVE')""", email, email);
+        jdbc.update("""
+                INSERT INTO user_roles (user_id, role, scope_type)
+                SELECT id, 'VIEWER', 'GLOBAL' FROM users WHERE email = ?""", email);
+
+        MockHttpSession session = login(email, "테스트조회자");
+
+        // 소속 조직·담당 영역이 없어도 GLOBAL 역할이 있으면 사업 전체가 보여야 한다
+        mockMvc.perform(get("/api/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeBusinessId").value(businessId("TBIZ")));
+    }
+
     // =====================================================
     // 전환
     // =====================================================
