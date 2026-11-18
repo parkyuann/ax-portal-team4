@@ -78,6 +78,9 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | `TZ`                  | 아니요 | 시간대                                      | `Asia/Seoul`        |
 | `BASE_PATH`           | 아니요 | 앱이 붙는 경로                              | (빈 값 = 루트)      |
 | `ALERT_WEBHOOK_URL`   | 아니요 | 메신저 알림 웹훅 URL                        | (비밀값, 각자 설정) |
+| `ALERT_WEBHOOK_FORMAT`| 아니요 | 웹훅 형식 `DISCORD` 또는 `SLACK`            | `DISCORD`           |
+| `ALERT_SEND_TIME`     | 아니요 | 마감 알림 발송 시각(KST, 영업일만)          | `09:00`             |
+| `TASK_DUE_SOON_DAYS`  | 아니요 | 마감 임박 기준 영업일 N (화면·알림 공통)    | `3`                 |
 | `HOLIDAY_API_KEY`     | 아니요 | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
 | `NLP_UPLOAD_ROOT`     | NLP를 compose 밖에서 직접 실행할 때 | 공유 PDF 폴더 (compose는 읽지 않음) | (각자 설정) |
 | `NLP_MODEL_CACHE`     | NLP를 compose 밖에서 직접 실행할 때 | 고정 E5 모델 캐시 폴더 (compose는 이미지 안 모델 사용) | (각자 설정) |
