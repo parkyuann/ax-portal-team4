@@ -8,6 +8,7 @@ import com.axportal.course.domain.CourseAssignee;
 import com.axportal.course.dto.CourseResponse;
 import com.axportal.lookup.OrgUnitRepository;
 import com.axportal.lookup.domain.OrgUnit;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -47,6 +48,8 @@ public class CourseQueryService {
     private final CourseAssigneeRepository courseAssigneeRepository;
     private final OrgUnitRepository orgUnitRepository;
     private final CourseScopeResolver scopeResolver;
+    /** 오늘 날짜는 서버 시간대가 아니라 이 시계로 정한다. KST로 고정돼 있다(TimeConfig). */
+    private final Clock clock;
 
     /** CRS01. businessId는 필수다. */
     public PageResponse<CourseResponse> list(Long actorId, String businessId, String q,
@@ -70,7 +73,7 @@ public class CourseQueryService {
                 orgUnitId == null ? null : queryId(orgUnitId),
                 areaId == null ? null : queryId(areaId),
                 normalizeStatus(status),
-                LocalDate.now(),
+                LocalDate.now(clock),
                 PageRequest.of(page - 1, size));
 
         Map<Long, List<CourseAssignee>> assignees = assigneesOf(

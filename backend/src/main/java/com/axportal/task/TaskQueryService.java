@@ -23,6 +23,7 @@ import com.axportal.template.TaskTemplateRepository;
 import com.axportal.template.domain.TaskTemplate;
 import com.axportal.user.UserRepository;
 import com.axportal.user.domain.User;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -78,6 +79,8 @@ public class TaskQueryService {
     private final TaskTemplateRepository templateRepository;
     private final UserRepository userRepository;
     private final HolidayRepository holidayRepository;
+    /** 오늘 날짜는 서버 시간대가 아니라 이 시계로 정한다. KST로 고정돼 있다(TimeConfig). */
+    private final Clock clock;
     private final CourseQueryService courseQueryService;
     private final CourseScopeResolver scopeResolver;
     private final RoleRanker roleRanker;
@@ -385,7 +388,7 @@ public class TaskQueryService {
     }
 
     private Bounds bounds() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         // 임박 경계를 영업일로 세려면 그 구간의 쉬는 날이 필요하다. 넉넉히 읽어 둔다
         LocalDate until = today.plusDays(Math.max(30L, dueSoonDays * 3L));
         Holidays holidays = Holidays.from(holidayRepository.findByDateBetween(today, until));
