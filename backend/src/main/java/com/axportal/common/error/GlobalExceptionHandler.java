@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 import java.util.UUID;
@@ -91,6 +92,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleTooLarge(HttpServletRequest request) {
         return build(ErrorCode.FILE_TOO_LARGE, List.of(), request);
+    }
+
+    /**
+     * 매핑 없는 경로(#119). Spring 6.1부터 예외로 던져지므로 아래 catch-all보다 먼저 잡아야
+     * 500·error 로그가 아닌 404가 된다. 화면이 아직 없는 API를 먼저 부르는 경우가 여기다.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResource(HttpServletRequest request) {
+        return build(ErrorCode.NOT_FOUND, List.of(), request);
     }
 
     @ExceptionHandler(Exception.class)
