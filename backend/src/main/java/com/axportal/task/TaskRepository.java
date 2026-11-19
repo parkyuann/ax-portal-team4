@@ -56,6 +56,9 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     /** 과정 기간이 바뀌었을 때 재계산 대상을 모은다. 완료 건은 엔진이 걸러낸다. */
     List<Task> findByCourseId(Long courseId);
 
+    /** 쉬는 날이 바뀐 뒤 다시 잡을 후보(#36). raw_date가 없는 상시 업무는 비교에서 빠진다. */
+    List<Task> findByStatusAndRawDateGreaterThanEqual(TaskStatus status, LocalDate from);
+
     long countByCourseId(Long courseId);
 
     /**
