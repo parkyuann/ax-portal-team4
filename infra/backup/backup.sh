@@ -2,7 +2,8 @@
 # 매일 백업: DB 덤프와 업로드 파일 스냅숏을 backups/에 만들고, 보관 기간이 지난 것을 지우고, 암호화해 장비 밖 폴더로 복사한다.
 # 사용: infra/backup/backup.sh   (저장소 어디서 실행해도 된다. 자동 실행은 docs/DEPLOY.md 4.3절)
 # 설정(.env 또는 환경변수, 환경변수가 우선):
-#   BACKUP_KEEP_DAYS(기본 14), BACKUP_COPY_DIR(비우면 장비 밖 복사 생략),
+#   BACKUP_KEEP_DAYS(기본 14), BACKUP_COPY_UPLOAD_KEEP_DAYS(장비 밖 업로드 보관 일수, 기본은 BACKUP_KEEP_DAYS와 같음),
+#   BACKUP_COPY_DIR(비우면 장비 밖 복사 생략),
 #   BACKUP_AGE_RECIPIENT(장비 밖 복사 암호화용 age 공개키, BACKUP_COPY_DIR을 쓰면 필수), BACKUP_KEEP_MONTHS(기본 0 = 월 보관 안 함)
 set -euo pipefail
 
@@ -16,11 +17,15 @@ dc() { docker compose -f compose.yaml "$@"; }
 
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-$(env_get BACKUP_KEEP_DAYS)}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
+# 장비 밖 업로드는 날마다 전체를 올려 용량이 크므로 DB와 따로 줄일 수 있게 한다 (운영 측 결정 2026-11-19: DB 14일, 업로드 7일)
+COPY_UPLOAD_KEEP_DAYS="${BACKUP_COPY_UPLOAD_KEEP_DAYS:-$(env_get BACKUP_COPY_UPLOAD_KEEP_DAYS)}"
+COPY_UPLOAD_KEEP_DAYS="${COPY_UPLOAD_KEEP_DAYS:-$KEEP_DAYS}"
 KEEP_MONTHS="${BACKUP_KEEP_MONTHS:-$(env_get BACKUP_KEEP_MONTHS)}"
 KEEP_MONTHS="${KEEP_MONTHS:-0}"
 COPY_DIR="${BACKUP_COPY_DIR:-$(env_get BACKUP_COPY_DIR)}"
 RECIPIENT="${BACKUP_AGE_RECIPIENT:-$(env_get BACKUP_AGE_RECIPIENT)}"
 [[ "$KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] || fail "BACKUP_KEEP_DAYS는 1 이상의 정수여야 합니다: '$KEEP_DAYS'"
+[[ "$COPY_UPLOAD_KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] || fail "BACKUP_COPY_UPLOAD_KEEP_DAYS는 1 이상의 정수여야 합니다: '$COPY_UPLOAD_KEEP_DAYS'"
 [[ "$KEEP_MONTHS" =~ ^[0-9]+$ ]] || fail "BACKUP_KEEP_MONTHS는 0 이상의 정수여야 합니다: '$KEEP_MONTHS'"
 
 mkdir -p backups/db backups/uploads
@@ -79,7 +84,7 @@ else
   mv "$COPY_PART" "$OUT_DUMP"
 
   # 업로드는 그날 스냅숏 전체를 tar 하나로 묶어 암호화한다. 장비 밖에도 보관 기간이 적용되어, 지운 파일은 보관 기간 뒤 사라진다
-  # ponytail: 날마다 전체를 올리므로 장비 밖 용량은 업로드 전체 크기 x 보관 일수. 업로드가 수십 GB로 커지면 증분 방식(restic 등)으로 바꾼다
+  # ponytail: 날마다 전체를 올리므로 장비 밖 용량은 업로드 전체 크기 x 업로드 보관 일수. 업로드가 수십 GB로 커지면 증분 방식(restic 등)으로 바꾼다
   OUT_UP=""
   if [ -n "$SNAP" ]; then
     OUT_UP="$COPY_DIR/uploads/uploads-$TS.tar.age"
@@ -88,7 +93,8 @@ else
     mv "$COPY_PART" "$OUT_UP"
   fi
   COPY_PART=""
-  find "$COPY_DIR/db" "$COPY_DIR/uploads" -maxdepth 1 -type f -name '*.age' -mtime +"$KEEP_DAYS" -print -exec rm -f {} +
+  find "$COPY_DIR/db" -maxdepth 1 -type f -name '*.age' -mtime +"$KEEP_DAYS" -print -exec rm -f {} +
+  find "$COPY_DIR/uploads" -maxdepth 1 -type f -name '*.age' -mtime +"$COPY_UPLOAD_KEEP_DAYS" -print -exec rm -f {} +
   log "장비 밖 복사(암호화): $OUT_DUMP ${OUT_UP}"
 
   # 월 보관(선택): 달마다 그달 첫 백업을 monthly/에 따로 두고 KEEP_MONTHS개월(한 달을 31일로 계산) 보관한다

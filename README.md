@@ -94,7 +94,8 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | `BACKUP_COPY_DIR`     | 운영 시 | 백업을 복사할 장비 밖 폴더 (운영: Google 공유 드라이브 동기화 폴더) | (빈 값 = 복사 안 함) |
 | `BACKUP_AGE_RECIPIENT` | `BACKUP_COPY_DIR` 사용 시 | 장비 밖 복사본 암호화용 age 공개키       | (운영 측 설정)      |
 | `BACKUP_KEEP_DAYS`    | 아니요 | 백업 보관 일수                              | `14`                |
-| `BACKUP_KEEP_MONTHS`  | 아니요 | 장비 밖에 매달 첫 백업을 따로 보관할 개월 수 | `0` (안 함)         |
+| `BACKUP_COPY_UPLOAD_KEEP_DAYS` | 아니요 | 장비 밖 업로드 백업만 따로 줄이는 보관 일수 (운영: 7) | (빈 값 = `BACKUP_KEEP_DAYS`와 같음) |
+| `BACKUP_KEEP_MONTHS`  | 아니요 | 장비 밖에 매달 첫 백업을 따로 보관할 개월 수 (운영: 6) | `0` (안 함)         |
 | `LOG_KEEP_DAYS`       | 아니요 | 컨테이너 로그 보관 일수(`logs/<날짜>/`)     | `14`                |
 | `DISK_WARN_PERCENT`   | 아니요 | 디스크 경고 기준(%). 장비·Colima VM 각각    | `80`                |
 | `LOG_MAX_SIZE`        | 아니요 | 컨테이너별 로그 파일 하나의 최대 크기       | `20m`               |
@@ -108,7 +109,7 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 매일 `infra/backup/backup.sh`가 DB와 업로드 파일을 장비 안 `backups/`에 백업하고, `BACKUP_COPY_DIR`(운영: 운영 관리자만 접근하는 Google 공유 드라이브)로 **암호화해** 복사합니다. 설치·자동 실행·확인 방법은 [배포 가이드 4.3절](docs/DEPLOY.md#43-매일-백업과-장비-밖-복사)을 참고합니다.
 
 - 암호화는 [age](https://github.com/FiloSottile/age) 공개키 방식입니다. 장비에는 공개키(`BACKUP_AGE_RECIPIENT`)만 두고, 복호화 키는 운영 측이 장비 밖에 보관합니다. 장비 안 `backups/`는 암호화하지 않습니다.
-- 보관: 장비 안과 장비 밖 모두 `BACKUP_KEEP_DAYS`일(기본 14일). `BACKUP_KEEP_MONTHS`를 넣으면 장비 밖에 매달 첫 백업을 그 개월 수만큼 따로 둡니다. 이 경우 화면에서 지운 데이터와 파일도 월 보관본에 그 개월 수만큼 남습니다.
+- 보관: 장비 안과 장비 밖 DB는 `BACKUP_KEEP_DAYS`일(기본 14일), 장비 밖 업로드는 `BACKUP_COPY_UPLOAD_KEEP_DAYS`일(비우면 `BACKUP_KEEP_DAYS`와 같음, 운영 7일)입니다. `BACKUP_KEEP_MONTHS`를 넣으면 장비 밖에 매달 첫 백업을 그 개월 수만큼 따로 둡니다. 이 경우 화면에서 지운 데이터와 파일도 월 보관본에 그 개월 수만큼 남습니다.
 
 운영 관찰(로그 14일 보관, 디스크 사용량 경고)은 매일 `infra/ops/daily.sh`가 합니다. [배포 가이드 4.5절](docs/DEPLOY.md#45-운영-관찰-로그-보관디스크-경고)을 참고합니다.
 
