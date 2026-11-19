@@ -2,11 +2,20 @@
 # 로컬 개발용 포트 노출은 compose.override.yaml에 있고, docker compose가 자동으로 함께 읽는다
 # 운영 장비에서는 override 없이 실행한다: docker compose -f compose.yaml up -d
 
+# 모든 서비스의 컨테이너 로그 상한. 기본 json-file은 용량 제한이 없어 Colima VM 디스크를 채운다.
+# 이 상한은 용량 기준이라 보관 기간(14일)을 보장하지 않는다. 기간 보관은 infra/ops/daily.sh가 맡는다(DEPLOY 4.5절)
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-20m}
+    max-file: "${LOG_MAX_FILE:-5}"
+
 services:
   db:
     # PostgreSQL + pgvector 확장 (물어보기 벡터 검색). linux/arm64 지원 확인함
     image: pgvector/pgvector:pg17
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-portal}
       POSTGRES_USER: ${POSTGRES_USER:-portal}
@@ -28,6 +37,7 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
+    logging: *logging
     environment:
       DB_HOST: db
       POSTGRES_DB: ${POSTGRES_DB:-portal}
@@ -69,6 +79,7 @@ services:
         # 경로가 번들에 고정되므로 값을 바꾸면 --build로 다시 빌드해야 한다
         BASE_PATH: ${BASE_PATH:-}
     restart: unless-stopped
+    logging: *logging
     environment:
       TZ: ${TZ:-Asia/Seoul}
       BASE_PATH: ${BASE_PATH:-}
@@ -89,6 +100,7 @@ services:
     # 고정 모델이 이미지에 들어 있어 실행 중 외부에서 내려받지 않는다
     build: ./nlp
     restart: unless-stopped
+    logging: *logging
     environment:
       TZ: ${TZ:-Asia/Seoul}
       # 빈 접속 문자열이면 psycopg가 아래 PG* 값으로 접속한다

@@ -176,6 +176,8 @@ docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (h
 ```bash
 # 1) 백업 (매일 자동 백업과 같은 스크립트, 4.3절). 마지막 줄에 만든 파일 이름이 나온다
 infra/backup/backup.sh
+#    컨테이너를 다시 만들면 이전 컨테이너 로그가 사라지므로 지금까지의 로그도 받아 둔다(4.5절)
+infra/ops/daily.sh
 
 # 2) 지금 버전을 적어 둔다 (되돌릴 때 필요)
 git rev-parse --short HEAD
@@ -305,6 +307,63 @@ docker compose -f compose.yaml -f compose.proxy.yaml up -d
   - 암호화(age 1.2.1): 장비 밖 파일이 age 형식이고 평문 덤프 문자열이 없음. 복호화한 덤프의 sha256이 장비 안 덤프와 같음. 장비 밖 암호화 백업으로 기존 장비 복구 43초, 33개 테이블 행 수 일치, 지운 업로드 파일이 복원되어 sha256 일치. `-k`가 없거나 틀린 키면 서비스를 멈추기 전에 실패(종료 코드 1). 공개키 없이 `BACKUP_COPY_DIR`만 있으면 장비 밖에 쓰지 않고 실패. 15일 지난 장비 밖 파일과 200일 지난 월 보관본(6개월 설정)이 지워지고, 같은 달 두 번째 백업은 월 보관본을 늘리지 않음.
   - 확인하지 못한 것: Mac(launchd 실행, macOS 기본 `rsync`의 `--link-dest`와 `tar`, Homebrew `age`, Google 공유 드라이브 폴더 권한)과 실제 규모 데이터의 백업·복구 시간. #49 리허설에서 확인합니다.
 
+### 4.5 운영 관찰 (로그 보관·디스크 경고)
+
+로그는 두 겹으로 다룹니다.
+
+| 층 | 방식 | 지키는 것 |
+| --- | --- | --- |
+| 컨테이너 로그 상한 | 모든 서비스에 json-file `max-size`(`LOG_MAX_SIZE`, 기본 `20m`)·`max-file`(`LOG_MAX_FILE`, 기본 `5`) | Colima VM 디스크. 서비스당 최대 100MB, 6개 서비스면 최대 약 600MB |
+| 날짜별 보관 | `infra/ops/daily.sh`가 매일 지난 실행 이후의 로그를 `logs/<날짜>/<서비스>.log.gz`로 저장하고 `LOG_KEEP_DAYS`(기본 14)가 지난 폴더를 지움 | 보관 기간 14일 |
+
+- json-file 상한은 용량 기준이라 기간을 보장하지 않습니다. 하루 로그가 상한(서비스당 100MB)을 넘으면 그날 앞부분은 날짜별 보관본에 들어가기 전에 밀려납니다. 로컬 실측은 컨테이너를 다시 띄운 뒤 약 40분 동안 서비스 4개 합계가 압축 후 약 6KB였습니다(개발 환경, 사용자 1명). 사용자 30명 규모에서 하루치는 리허설(#49)과 시범 운영 때 다시 잽니다.
+- 컨테이너를 다시 만들면(버전 올리기, 설정 변경 후 `up -d`) 이전 컨테이너의 로그는 Docker가 함께 지웁니다. 그래서 4.1절 버전 올리기 1단계에서 이 스크립트를 먼저 돌립니다.
+- 보관 구간은 지난 실행 시각부터 지금까지입니다. 장비가 꺼져 있던 날이 있어도 다음 실행이 이어 받습니다. 실행 시각은 `logs/.last-run`에 Unix 초로 남습니다.
+- 확인: `gzip -dc logs/<날짜>/backend.log.gz | tail`
+- 스크립트가 도는 중에 장비가 꺼지면 `logs/.lock`이 남아 다음 실행부터 "logs/.lock이 있습니다"로 실패합니다. 다른 실행이 없는 것을 확인(`ps aux | grep daily.sh`)하고 `rmdir logs/.lock`으로 지웁니다. 지난 실행 시각부터 이어 받으므로 그사이 로그도 다음 실행에 들어옵니다(json-file 상한을 넘겨 밀려난 부분은 제외).
+- 로그는 개인정보로 다룹니다. 애플리케이션이 이름·이메일을 직접 찍지는 않지만, 처리하지 못한 예외의 메시지(DB 제약 위반 등)에 입력값이 섞일 수 있습니다. `logs/`는 `LOG_KEEP_DAYS`가 지나면 지워지고, 백업(4.3절)에는 들어가지 않습니다.
+
+디스크 경고는 같은 스크립트가 두 곳을 봅니다. 하나라도 `DISK_WARN_PERCENT`(기본 80) 이상이면 마감 알림과 같은 채널(`ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_FORMAT`)로 "[디스크 경고] …"를 보냅니다. 웹훅이 비어 있으면 스크립트 로그에만 남깁니다.
+
+| 대상 | 무엇이 쌓이나 | 확인 명령 |
+| --- | --- | --- |
+| 장비(Mac) 디스크 | `data/`(DB·업로드), `backups/`, `logs/`. 운영 Mac의 Google Drive는 스트리밍 방식이라 장비 밖 백업은 올리기 전 임시 캐시만 차지합니다 | `df -h .` |
+| Colima VM 디스크 | 이미지, 컨테이너 로그, 빌드 캐시 | `docker compose -f compose.yaml exec db df -h /` |
+
+경고를 받았을 때 (위에서부터 안전한 순서):
+
+1. 무엇이 큰지 봅니다: `du -sh data/* backups/* logs/`, `docker system df`
+2. VM 디스크면 쓰지 않는 이미지와 빌드 캐시를 지웁니다: `docker image prune -f`, `docker builder prune -f`. 실행 중인 컨테이너의 이미지와 데이터(bind mount)는 지우지 않습니다. `docker system prune -a`나 `docker volume prune`은 쓰지 않습니다.
+3. 장비 디스크면 `BACKUP_KEEP_DAYS`, `LOG_KEEP_DAYS`를 줄이거나 장비 밖 업로드 백업 크기(4.3절)를 개발 담당과 상의합니다. `data/`는 직접 지우지 않습니다.
+
+**Mac 자동 실행 (launchd)**: 아래를 `~/Library/LaunchAgents/com.axportal.ops.plist`로 저장합니다. 매일 03:30(백업 02:30 다음, 공휴일 갱신 04:00 전)에 실행합니다.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.axportal.ops</string>
+  <key>ProgramArguments</key><array><string><저장소 경로>/infra/ops/daily.sh</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>
+  <!-- launchd는 PATH가 짧아 Homebrew로 설치한 docker를 찾지 못한다 -->
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StandardOutPath</key><string><저장소 경로>/logs/ops.log</string>
+  <key>StandardErrorPath</key><string><저장소 경로>/logs/ops.log</string>
+</dict>
+</plist>
+```
+
+```bash
+mkdir -p logs                                                                   # launchd가 로그 파일을 만들 폴더
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.axportal.ops.plist  # 등록
+launchctl kickstart gui/$(id -u)/com.axportal.ops                               # 지금 한 번 실행해 확인
+tail -n 5 logs/ops.log                                                          # "디스크 사용량"과 "완료" 줄 확인
+```
+
+- Linux는 cron 한 줄로 같습니다: `30 3 * * * cd <저장소 경로> && infra/ops/daily.sh >> logs/ops.log 2>&1`
+- 실패하면 0이 아닌 값으로 끝나고 `오류:` 줄을 남깁니다. 주 1회 백업 확인 때 함께 봅니다: `grep -E "완료|오류:" logs/ops.log | tail -n 7`
+
 ## 5. 보안 수정 반영
 
 OS 패키지와 베이스 이미지의 보안 수정은 **이미지를 다시 빌드해서** 반영합니다.
@@ -416,6 +475,5 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 | 사내 도메인 연결 | 사내 도메인 + HTTPS로 접속 | 구성과 임시 주소 확인은 2.5절. 토큰·도메인 연결은 운영 측이 운영 Mac에서 진행 |
 | 백업 실패 알림 | 백업이 실패하면 운영 담당이 알 수 있어야 함 | 미구현. 지금은 종료 코드와 `backups/backup.log`만 남고, 운영 담당이 주 1회 확인(4.3절). 메신저 알림(CL06)이 생기면 연결 |
 | 운영 Mac 실측 | 운영 장비에서 설치·재부팅 확인 | 미실시 (#49). 현재 확인은 Windows(x86_64) 로컬과 CI(arm64 빌드) |
-| 운영 관찰 | 로그 14일 보관, 디스크 사용량 경고 | 미구현 (#52) |
 | 운영 로그인 | 회사 Google 계정 로그인 | 운영 측이 붙이기로 함. 그전까지 `demo`(2.2절 주의) |
 | 물어보기(ASK) | 운영 장비 안에서 질문 분류·문서 검색 | 문서 색인 서비스(`nlp`)만 compose에 있음. 물어보기 API(ASK01)는 미구현 |

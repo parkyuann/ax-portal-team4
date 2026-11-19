@@ -95,6 +95,10 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | `BACKUP_AGE_RECIPIENT` | `BACKUP_COPY_DIR` 사용 시 | 장비 밖 복사본 암호화용 age 공개키       | (운영 측 설정)      |
 | `BACKUP_KEEP_DAYS`    | 아니요 | 백업 보관 일수                              | `14`                |
 | `BACKUP_KEEP_MONTHS`  | 아니요 | 장비 밖에 매달 첫 백업을 따로 보관할 개월 수 | `0` (안 함)         |
+| `LOG_KEEP_DAYS`       | 아니요 | 컨테이너 로그 보관 일수(`logs/<날짜>/`)     | `14`                |
+| `DISK_WARN_PERCENT`   | 아니요 | 디스크 경고 기준(%). 장비·Colima VM 각각    | `80`                |
+| `LOG_MAX_SIZE`        | 아니요 | 컨테이너별 로그 파일 하나의 최대 크기       | `20m`               |
+| `LOG_MAX_FILE`        | 아니요 | 컨테이너별 로그 파일 개수                   | `5`                 |
 | `DB_PORT`             | 아니요 | 로컬 전용 DB 포트 (override에서만 사용)     | `5432`              |
 | `BACKEND_PORT`        | 아니요 | 로컬 전용 백엔드 포트 (override에서만 사용) | `8080`              |
 | `FRONTEND_PORT`       | 아니요 | 로컬 전용 웹 포트 (override에서만 사용)     | `3000`              |
@@ -105,6 +109,8 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 
 - 암호화는 [age](https://github.com/FiloSottile/age) 공개키 방식입니다. 장비에는 공개키(`BACKUP_AGE_RECIPIENT`)만 두고, 복호화 키는 운영 측이 장비 밖에 보관합니다. 장비 안 `backups/`는 암호화하지 않습니다.
 - 보관: 장비 안과 장비 밖 모두 `BACKUP_KEEP_DAYS`일(기본 14일). `BACKUP_KEEP_MONTHS`를 넣으면 장비 밖에 매달 첫 백업을 그 개월 수만큼 따로 둡니다. 이 경우 화면에서 지운 데이터와 파일도 월 보관본에 그 개월 수만큼 남습니다.
+
+운영 관찰(로그 14일 보관, 디스크 사용량 경고)은 매일 `infra/ops/daily.sh`가 합니다. [배포 가이드 4.5절](docs/DEPLOY.md#45-운영-관찰-로그-보관디스크-경고)을 참고합니다.
 
 **장비 밖 백업에서 복원** (장비 고장·이전, [배포 가이드 4.4절](docs/DEPLOY.md#44-빈-장비-복구와-장비-이전)): 복호화 키 파일을 잠시 장비로 가져와 `-k`로 넘깁니다. 스크립트가 복호화한 뒤 복원합니다.
 
