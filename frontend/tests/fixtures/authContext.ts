@@ -1,5 +1,5 @@
-import type { AuthContext, UserStatus } from './types.ts';
-// Vite 개발 서버에서만 사용한다. 권한·세션을 생성하지 않는다.
+import type { AuthContext, UserStatus } from '../../src/features/auth/types.ts';
+// 인증 상태별 자동 테스트에 사용하는 세션 응답 예시다.
 export function previewContext(state: string): AuthContext | null {
   const statuses: Record<string, UserStatus> = { pending: 'PENDING', rejected: 'REJECTED', active: 'ACTIVE', inactive: 'INACTIVE', unassigned: 'ACTIVE' };
   if (!Object.hasOwn(statuses, state)) return null;

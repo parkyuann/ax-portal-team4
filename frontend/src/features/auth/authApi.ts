@@ -23,12 +23,12 @@ export async function request<T = unknown>(path: string, { method = 'GET', body,
   if (method !== 'GET') {
     if (!csrfToken) throw new ApiError(0, 'CSRF_MISSING', '인증 설정을 다시 확인해 주세요.');
     headers.set('X-CSRF-Token', csrfToken);
-    headers.set('Content-Type', 'application/json');
+    if (!(body instanceof FormData)) headers.set('Content-Type', 'application/json');
   }
   let response;
   try {
     response = await fetch(paths.api + path, { method, headers, credentials: 'same-origin', cache: 'no-store', signal,
-      body: body === undefined ? undefined : JSON.stringify(body) });
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) });
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err;
     throw new ApiError(0, 'NETWORK_ERROR', '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.');

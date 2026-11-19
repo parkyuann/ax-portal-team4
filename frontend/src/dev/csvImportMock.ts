@@ -17,7 +17,7 @@ export type CsvRow = { line: number; fields: string[]; verdict: Verdict; detail:
 
 export class CsvValidationError extends Error {}
 
-export function readCsv(text: string) {
+export function readCsvTable(text: string) {
   // Quoted fields can contain commas, escaped quotes and line breaks.
   const source = text.replace(/^\uFEFF/, '');
   const field = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r\n|\n|\r|$)/gy;
@@ -36,16 +36,22 @@ export function readCsv(text: string) {
   }
   if (row.length) records.push([...row, '']);
   const columns = records.shift() ?? [];
-  if (new Set(columns).size !== columns.length || headers.some(header => !columns.includes(header))) {
+  if (!columns.length || new Set(columns).size !== columns.length || headers.slice(0, 8).some(header => !columns.includes(header))) {
     throw new CsvValidationError('필수 열이 없거나 중복되었습니다. CSV 양식의 헤더를 확인해 주세요.');
   }
-  return records.map(record => {
+  for (const record of records) {
     if (record.length !== columns.length) throw new CsvValidationError('헤더와 데이터 행의 열 개수가 다릅니다.');
-    return headers.map(header => record[columns.indexOf(header)]);
-  });
+  }
+  return { columns, records };
 }
 
-function isDate(value: string) {
+export function readCsv(text: string) {
+  const { columns, records } = readCsvTable(text);
+  if (headers.some(header => !columns.includes(header))) throw new CsvValidationError('필수 열을 확인해 주세요.');
+  return records.map(record => headers.map(header => record[columns.indexOf(header)]));
+}
+
+export function isDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value);
   return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;

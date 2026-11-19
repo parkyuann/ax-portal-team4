@@ -1,0 +1,52 @@
+import { request } from '../features/auth/authApi.ts';
+import type { Page } from '../features/leader/leaderApi.ts';
+
+export type ImportStatus = 'ADD' | 'CHANGE' | 'UNCHANGED' | 'ERROR' | 'MISSING';
+export type ImportIssue = { field: string; code: string; message: string };
+export type ImportRow = {
+  rowNumber: number; status: ImportStatus; key: string | null;
+  changes: { field: string; before: unknown; after: unknown }[];
+  errors: ImportIssue[]; warnings: ImportIssue[];
+};
+export type CourseImportJob = {
+  id: string; kind: 'COURSES'; status: 'PREVIEW' | 'APPLIED' | 'CANCELLED' | 'EXPIRED';
+  fileName: string; createdBy: string; createdAt: string; expiresAt: string; previewRevision: string;
+  counts: { added: number; changed: number; unchanged: number; error: number; warning: number };
+  missingCoursesCount: number; appliedAt: string | null;
+};
+
+const path = (id: string) => '/admin/imports/' + encodeURIComponent(id);
+
+export async function previewCourseCsv(file: File) {
+  const body = new FormData();
+  body.set('file', file);
+  const job = await request<CourseImportJob>('/admin/courses/import?dryRun=true', { method: 'POST', body });
+  const rows = await readCourseImportRows(job, false);
+  const missing = job.missingCoursesCount ? await readCourseImportRows(job, true) : [];
+  return { job, rows, missing };
+}
+
+async function readCourseImportRows(job: CourseImportJob, missing: boolean) {
+  const items: ImportRow[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const query = new URLSearchParams({ page: String(page), size: '100' });
+    if (missing) query.set('rowStatus', 'MISSING');
+    const result = await request<{ job: CourseImportJob; rows: Page<ImportRow> }>(path(job.id) + '?' + query);
+    items.push(...result.rows.items);
+    totalPages = result.rows.totalPages;
+    page += 1;
+  } while (page <= totalPages);
+  return items;
+}
+
+export function applyCourseCsv(job: CourseImportJob, skipErrorRows: boolean) {
+  return request<CourseImportJob>(path(job.id) + '/apply', {
+    method: 'POST', idempotencyKey: job.id, body: { skipErrorRows, previewRevision: job.previewRevision },
+  });
+}
+
+export function cancelCourseCsv(job: CourseImportJob) {
+  return request<CourseImportJob>(path(job.id) + '/cancel', { method: 'POST', body: {} });
+}

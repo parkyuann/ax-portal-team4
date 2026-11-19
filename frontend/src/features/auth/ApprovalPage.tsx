@@ -18,7 +18,7 @@ function formatDate(value?: string | null) {
 function Detail({ label, value }: { label: string; value?: string | null }) {
   return <Form.Item className="m-0! min-w-0 first:w-fit first:max-w-full first:[&_input]:w-[max(92px,6em)]!" label={label}><Input className={`${authUi.input} cursor-default!`} value={value || ''} readOnly placeholder="정보 확인 중" aria-label={label} /></Form.Item>;
 }
-export function ApprovalPage({ context, application, preview, busy, onRefresh, onInfo, notice, onSessionExpired, onBack, dark = false }: { context: AuthContext; application: Application | null; preview: boolean; busy: boolean; onRefresh: () => void | Promise<void>; onInfo: (dialog: AuthDialog) => void; notice?: string; onSessionExpired: () => void; onBack?: () => void; dark?: boolean }) {
+export function ApprovalPage({ context, application, busy, onRefresh, onInfo, notice, onSessionExpired, onBack, dark = false }: { context: AuthContext; application: Application | null; busy: boolean; onRefresh: () => void | Promise<void>; onInfo: (dialog: AuthDialog) => void; notice?: string; onSessionExpired: () => void; onBack?: () => void; dark?: boolean }) {
   const user = context.user;
   const state = getDestination(context);
   const rejected = state === 'REJECTED';
@@ -28,7 +28,6 @@ export function ApprovalPage({ context, application, preview, busy, onRefresh, o
   const [error, setError] = useState('');
   async function reapply() {
     if (submitLock.current || busy || !application) return;
-    if (preview) { onInfo({ title: '개발용 미리보기', body: '실제 재신청은 전송하지 않습니다. 실제 API가 연결된 화면에서 진행해 주세요.' }); return; }
     submitLock.current = true;
     setSubmitting(true); setError('');
     try {

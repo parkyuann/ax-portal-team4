@@ -1,7 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { authApi, createAuthPayload, getDestination, loginWithApplication, request, activeRole, rolesForBusiness, getAuthRedirect } from '../src/features/auth/authApi.ts';
-import { previewContext } from '../src/features/auth/preview.ts';
+import { previewContext } from './fixtures/authContext.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });

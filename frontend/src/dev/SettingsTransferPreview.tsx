@@ -64,7 +64,6 @@ export function SettingsTransferPreview({ businessId }: {businessId: string}) {
     finally {lock.current=false;if(alive.current)setBusy(false);}
   }
   return <div className="settings-transfer-preview">
-    <Alert type="info" showIcon title="개발용 설정 이관 · formatVersion=1 JSON 제안 규약입니다. 실제 API·DB 복원은 수행하지 않습니다." description="파일 선택·미리보기는 데이터를 변경하지 않습니다. 인증정보·세션·서비스 토큰·사용자 목록·과정·업무 데이터는 이관 대상에서 제외합니다." />
     {error&&<Alert type="error" showIcon title={error}/>} {notice&&<Alert type="success" showIcon title={notice}/>}
     <div className="settings-transfer-columns"><Card title="설정 내보내기"><label className="settings-transfer-label">설정 항목 (내보내기·가져오기 공통)</label><Select aria-label="설정 항목" disabled={busy} value={kind} onChange={value=>{cancel();setKind(value);}} options={transferKinds.map(value=>({value,label:kindLabels[value]}))}/>
       <p>내보내기 범위: 현재 {businessId==='business-1'?'사업 1':'사업 2'}</p>

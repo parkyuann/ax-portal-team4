@@ -56,7 +56,7 @@ export function LeaderDocuments({ source }: { source: LeaderDataSource }) {
   </div>;
 }
 
-function DocumentReader({ source, id, onClose }: { source: LeaderDataSource; id: string; onClose: () => void }) {
+export function DocumentReader({ source, id, onClose }: { source: LeaderDataSource; id: string; onClose: () => void }) {
   const [page, setPage] = useState(1);
   const [objectUrl, setObjectUrl] = useState<string>();
   const [downloadError, setDownloadError] = useState('');

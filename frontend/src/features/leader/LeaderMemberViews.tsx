@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { LeaderIcon } from './LeaderIcon.tsx';
 import { useContext, useRef, useState, useEffect } from 'react';
 import { Alert, Input, Modal, Pagination } from 'antd';
@@ -11,6 +12,25 @@ import historyIcon from './assets/history.svg';
 import infoIcon from './assets/member-info.svg';
 
 const roleNames = { ASSIGNEE: '담당자', LEADER: '리더', VIEWER: '열람 전용', ADMIN: '관리자' };
+
+export function MemberDirectoryHeader({ pending, children }: { pending: boolean; children: ReactNode }) {
+  return <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="grid gap-1.5"><h1 className="m-0 text-[28px] font-bold leading-[42px]">{pending ? '가입 승인 대기' : '사용자 권한'}</h1><p className="text-[13px] text-(--ds-secondary)">{pending ? '신청한 사용자의 소속과 역할을 확인하세요.' : '역할과 조직·영역 접근 범위를 함께 관리합니다.'}</p></div>
+    <div className="flex flex-wrap gap-3">{children}</div>
+  </header>;
+}
+
+export function MemberApprovalSummary({ count, approved, rejected }: { count?: number; approved?: number; rejected?: number }) {
+  return <div className="grid grid-cols-3 gap-4 max-[600px]:grid-cols-1">
+    {[
+      { label: '가입 승인 대기', value: count, description: '전체 신청' },
+      { label: '오늘 승인', value: approved, description: '처리 결과' },
+      { label: '오늘 거절', value: rejected, description: '사유 기록' },
+    ].map(({ label, value, description }) => <section key={label} className="grid gap-2 rounded-xl border border-solid border-(--ds-border) bg-(--ds-overlay) p-5 shadow-(--ds-shadow)">
+      <p className="text-[13px] text-(--ds-secondary)">{label}</p><div className="flex items-baseline justify-between"><strong className="text-[32px] leading-[42px]">{value ?? '—'}</strong><span className="text-xs text-(--ds-secondary)">{description}</span></div>
+    </section>)}
+  </div>;
+}
 
 export function LeaderMembers({ source, pending, onNavigate }: { source: LeaderDataSource; pending: boolean; onNavigate: (view: string) => void }) {
   const { getContainer } = useDesignSystem();
@@ -37,10 +57,8 @@ export function LeaderMembers({ source, pending, onNavigate }: { source: LeaderD
     select(undefined); setNotice(label); result.retry(); approvals.retry();
   }
   return <div className={`leader-members-page grid gap-6 py-12 ${expanded ? 'px-[100px]' : 'px-[200px]'} max-[1500px]:px-12 max-[800px]:px-4 max-[800px]:py-6`}>
-    <header className="flex flex-wrap items-center justify-between gap-4"><div className="grid gap-1.5"><h1 className="m-0 text-[28px] font-bold leading-[42px]">{pending ? '가입 승인 대기' : '사용자 권한'}</h1><p className="text-[13px] text-(--ds-secondary)">{pending ? '신청한 사용자의 소속과 역할을 확인하세요.' : '역할과 조직·영역 접근 범위를 함께 관리합니다.'}</p></div>
-      <div className="flex gap-3">{!pending && <button className={ui.primary} onClick={() => onNavigate('leader-approvals')}><LeaderIcon name="memberBell" />가입 승인 대기 {approvals.data?.totalElements ?? '—'}</button>}<button className={ui.button} onClick={() => showHistory(true)}><img src={historyIcon} alt="" />{pending ? '처리 이력 보기' : '권한 변경 이력'}</button></div>
-    </header>
-    {pending && <div className="grid grid-cols-3 gap-4 max-[600px]:grid-cols-1">{[['가입 승인 대기', approvals.data?.totalElements, '현재 사업'], ['오늘 승인', source.presentation?.approvalStats?.approvedToday, '현재 조회 범위'], ['오늘 거절', source.presentation?.approvalStats?.rejectedToday, '사유 기록']].map(([label, value, description]) => <section key={label} className="grid gap-2 rounded-xl border border-solid border-(--ds-border) bg-(--ds-overlay) p-5 shadow-(--ds-shadow)"><p className="text-[13px] text-(--ds-secondary)">{label}</p><div className="flex items-baseline justify-between"><strong className="text-[32px] leading-[42px]">{value ?? '—'}</strong><span className="text-xs text-(--ds-secondary)">{description}</span></div></section>)}</div>}
+    <MemberDirectoryHeader pending={pending}>{!pending && <button className={ui.primary} onClick={() => onNavigate('leader-approvals')}><LeaderIcon name="memberBell" />가입 승인 대기 {approvals.data?.totalElements ?? '—'}</button>}<button className={ui.button} onClick={() => showHistory(true)}><img src={historyIcon} alt="" />{pending ? '처리 이력 보기' : '권한 변경 이력'}</button></MemberDirectoryHeader>
+    {pending && <MemberApprovalSummary count={approvals.data?.totalElements} approved={source.presentation?.approvalStats?.approvedToday} rejected={source.presentation?.approvalStats?.rejectedToday} />}
     <p className="flex items-center gap-2.5 rounded-md bg-(--ds-brandTint) p-3.5 text-[13px]"><img src={infoIcon} alt="" /><span>{pending ? '리더는 허용된 조직·영역의 신청만 승인할 수 있습니다.' : '리더는 허용된 조직·영역의 신청을 승인할 수 있습니다. 기존 사용자 권한 변경은 관리자에게 요청합니다.'}</span></p>
     <div className="flex flex-wrap items-center gap-2">
       <label className={`${ui.control} ${expanded ? '[[data-theme=dark]_&]:bg-(--ds-subtle)' : ''} flex ${pending ? 'w-[369px]' : 'w-[250px]'} max-w-full items-center gap-2`}><LeaderIcon name="memberSearch" /><input className="w-full min-w-0 border-0 bg-transparent p-0 text-[13px] text-(--ds-text) outline-none" aria-label="사용자 검색" placeholder={pending ? '이름 또는 이메일 검색' : '사용자 검색'} value={query} maxLength={200} onChange={event => setQuery(event.target.value)} /></label>

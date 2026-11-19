@@ -10,7 +10,7 @@ before(async () => {
   ({ WorkspaceLayout } = await server.ssrLoadModule('/src/shared/layout/WorkspaceLayout.tsx'));
   ({ DesignSystemProvider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
   ({ assigneeHomeSeed: seed } = await server.ssrLoadModule('/src/dev/assigneeHomeSeeds.ts'));
-  globalThis.location = new URL('http://localhost/workspace-preview');
+  globalThis.location = new URL('http://localhost/workspace');
 });
 after(async () => { delete globalThis.location; await server?.close(); });
 const render = (Component, props) => renderToStaticMarkup(createElement(DesignSystemProvider, null, createElement(Component, props)));

@@ -3,7 +3,8 @@ import type { AccountMenuData } from './accountTypes.ts';
 import { AssigneeHeader } from './AssigneeHeader.tsx';
 import { useState, useRef } from 'react';
 import { AiChatPanel } from '../ai-chat/AiChatPanel.tsx';
-import { Select } from 'antd';
+import { ConfigProvider, Select } from 'antd';
+import { getPalette } from '../design-system/tokens.ts';
 import { useDesignSystem } from '../design-system/index.ts';
 import businessIcon from './assets/business.svg';
 import homeIcon from './assets/home.svg';
@@ -23,6 +24,19 @@ const sections = [
   { key: 'settings', label: '설정', icon: settingsIcon },
 ] as const;
 
+import adminTemplateIcon from '../../dev/admin-home-assets/admin-template-menu.svg';
+import adminChatbotIcon from '../../dev/admin-home-assets/admin-chatbot-menu.svg';
+
+const adminSections = [
+  { key: 'home', label: '홈', icon: homeIcon },
+  { key: 'users', label: '사용자', icon: organizationIcon },
+  { key: 'courses', label: '과정', icon: tasksIcon },
+  { key: 'templates', label: '템플릿', icon: adminTemplateIcon },
+  { key: 'environment', label: '설정', icon: settingsIcon },
+  { key: 'compliance', label: '리포트', icon: documentsIcon },
+  { key: 'statistics', label: '챗봇 관리', icon: adminChatbotIcon },
+] as const;
+
 // 허용 사업·역할·메뉴는 호출 측에서 전달한다. 이 UI는 서버 권한 검사를 대체하지 않는다.
 export function WorkspaceLayout({
   userName, businesses = [], businessId, onBusinessChange,
@@ -30,8 +44,9 @@ export function WorkspaceLayout({
   activeSection = 'home', onSectionChange, navigationTitle, menuItems = [],
   activeMenu, onMenuChange, scopeLines = [], title, description, actions,
   breadcrumb, children, footer, className, accountData,
-  onGuide, onSupport, onLogout, assignee = false, leader = false, notificationItems,
+  onGuide, onSupport, onLogout, assignee = false, leader = false, notificationItems, adminNavigation,
 }: {
+  adminNavigation?: { active: string; navigate: (menu: string) => void };
   accountData?: AccountMenuData; assignee?: boolean; leader?: boolean; notificationItems?: { id: string; title: string }[];
   userName?: string; businesses?: { value: string; label: string }[]; businessId?: string;
   onBusinessChange?: (value: string) => void;
@@ -45,15 +60,16 @@ export function WorkspaceLayout({
   notificationCount?: number; onNotifications?: () => void; onGuide?: () => void;
   onSupport?: () => void; onLogout?: () => void;
 }) {
-  const portal = assignee || leader;
+  const portal = assignee || leader || Boolean(adminNavigation);
   const sidebar = useRef<HTMLDetailsElement>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const { mode, setMode } = useDesignSystem();
-  return <div className={`workspace flex min-h-svh ${leader ? "[--ds-font-body:LeaderPretendard] [--ds-font-heading:LeaderSuite] font-(family-name:--ds-font-body)" : ""} ${portal ? "bg-(--ds-workspace)" : "bg-(--ds-page)"} [--workspace-header-height:75px] [--workspace-rail-width:97px] [--workspace-sidebar-width:184px] [&_button]:cursor-pointer [&_button:disabled]:cursor-default [&_button:disabled]:opacity-50 ${className ?? ""}`}>
+  const { mode, resolvedMode, setMode } = useDesignSystem();
+  const palette = getPalette(resolvedMode);
+  const content = <div className={`workspace flex min-h-svh ${leader ? "[--ds-font-body:LeaderPretendard] [--ds-font-heading:LeaderSuite] font-(family-name:--ds-font-body)" : ""} ${portal ? "bg-(--ds-workspace)" : "bg-(--ds-page)"} [--workspace-header-height:75px] [--workspace-rail-width:97px] [--workspace-sidebar-width:184px] [&_button]:cursor-pointer [&_button:disabled]:cursor-default [&_button:disabled]:opacity-50 ${adminNavigation ? "[--ds-link:var(--ds-brand)]" : ""} ${className ?? ""}`}>
     <a className="ds-skip-link" href="#workspace-content">본문으로 바로가기</a>
-      <nav className={`workspace-rail ${portal ? "bg-(--ds-brand)" : "bg-(--ds-primary)"} [&_button]:w-15 [&_button]:min-h-15 [&_button]:flex [&_button]:flex-col [&_button]:items-center [&_button]:justify-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-white [&_button]:text-xs! [&_button]:leading-[18px]! [&_button]:p-0! [&_button:hover]:bg-white/15 [&_button.is-active]:bg-white/15 [&_button:focus-visible]:outline-white sticky top-0 flex h-svh w-[97px] shrink-0 flex-col items-center gap-6 overflow-y-auto px-2 py-4 max-[800px]:w-[72px] max-[800px]:px-1`} aria-label="전역 메뉴"><div className={`${portal ? "" : "mb-2"} flex flex-col items-center gap-1`}><span className="relative h-14 w-[57px] shrink-0 overflow-hidden rounded-lg bg-(--ds-primaryText)"><img src={lionFace} alt="LION TIME" className="absolute top-[-19.45%] left-[-13.12%] h-[141.24%] w-[127.44%] max-w-none" /></span><span className="text-xs text-white">LION TIME</span></div><div className={portal ? "flex flex-col gap-3" : "contents"}>{sections.filter(section => !assignee || section.key !== 'organization').map(section => <button key={section.key} className={activeSection === section.key ? 'is-active' : ''} aria-current={activeSection === section.key ? 'page' : undefined} onClick={() => onSectionChange?.(section.key)} disabled={!onSectionChange}><img src={section.icon} alt="" /><span>{section.label}</span></button>)}</div>{portal && onLogout && <button type="button" className="mt-auto" onClick={onLogout}><img src={logoutIcon} alt="" /><span>로그아웃</span></button>}</nav>
+      <nav className={`workspace-rail ${portal ? "bg-(--ds-brand)" : "bg-(--ds-primary)"} [&_button]:w-15 [&_button]:min-h-15 [&_button]:flex [&_button]:flex-col [&_button]:items-center [&_button]:justify-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-white [&_button]:text-xs! [&_button]:leading-[18px]! [&_button]:p-0! [&_button:hover]:bg-white/15 [&_button.is-active]:bg-white/15 [&_button:focus-visible]:outline-white sticky top-0 flex h-svh w-[97px] shrink-0 flex-col items-center gap-6 overflow-y-auto px-2 py-4 max-[800px]:w-[72px] max-[800px]:px-1`} aria-label="전역 메뉴"><div className={`${portal ? "" : "mb-2"} flex flex-col items-center gap-1`}><span className="relative h-14 w-[57px] shrink-0 overflow-hidden rounded-lg bg-(--ds-primaryText)"><img src={lionFace} alt="LION TIME" className="absolute top-[-19.45%] left-[-13.12%] h-[141.24%] w-[127.44%] max-w-none" /></span><span className="text-xs text-white">LION TIME</span></div><div className={portal ? "flex flex-col gap-3" : "contents"}>{adminNavigation ? adminSections.map(item => <button key={item.key} aria-current={item.key === adminNavigation.active ? 'page' : undefined} className={item.key === adminNavigation.active ? 'is-active' : ''} onClick={() => adminNavigation.navigate(item.key)}><img className={item.key === "templates" || item.key === "statistics" ? undefined : "size-5 brightness-0 invert"} src={item.icon} alt="" /><span>{item.label}</span></button>) : sections.filter(section => !assignee || section.key !== 'organization').map(section => <button key={section.key} className={activeSection === section.key ? 'is-active' : ''} aria-current={activeSection === section.key ? 'page' : undefined} onClick={() => onSectionChange?.(section.key)} disabled={!onSectionChange}><img src={section.icon} alt="" /><span>{section.label}</span></button>)}</div>{portal && onLogout && <button type="button" className="mt-auto" onClick={onLogout}><img src={logoutIcon} alt="" /><span>로그아웃</span></button>}</nav>
     <div className="flex min-w-0 flex-1 flex-col">
-    {portal ? <AssigneeHeader accountData={accountData} organizationName={organizationName} leader={leader} notificationItems={notificationItems} userName={userName} businesses={businesses} businessId={businessId} onBusinessChange={onBusinessChange} roles={roles} roleId={roleId} onRoleChange={onRoleChange} activeSection={activeSection} menuItems={menuItems} onMenuChange={onMenuChange} onLogout={onLogout} /> : <header className="workspace-header bg-(--ds-overlay) border-b border-(--ds-border) flex min-h-(--workspace-header-height) items-center gap-6 px-9 py-3 max-[1280px]:flex-wrap max-[1280px]:gap-y-3 max-[800px]:px-4">
+    {portal ? <AssigneeHeader sectionTitle={adminNavigation && (adminNavigation.active === "home" ? "My Portal" : adminNavigation.active === "users" ? "권한 관리" : adminNavigation.active === "templates" ? "템플릿" : adminSections.find(item => item.key === adminNavigation.active)?.label)} accountData={accountData} organizationName={organizationName} leader={leader} notificationItems={notificationItems} userName={userName} businesses={businesses} businessId={businessId} onBusinessChange={onBusinessChange} roles={roles} roleId={roleId} onRoleChange={onRoleChange} activeSection={activeSection} menuItems={menuItems} onMenuChange={onMenuChange} onLogout={onLogout} /> : <header className="workspace-header bg-(--ds-overlay) border-b border-(--ds-border) flex min-h-(--workspace-header-height) items-center gap-6 px-9 py-3 max-[1280px]:flex-wrap max-[1280px]:gap-y-3 max-[800px]:px-4">
       <div className="workspace-brand font-bold text-lg text-(--ds-text) flex w-auto shrink-0 items-center gap-2.5 max-[800px]:mr-auto max-[800px]:w-auto"><span>LION TIME System</span></div>
       <div className="workspace-business min-w-0 [&>img]:shrink-0 [&_.ant-select]:w-[214px] [&_.ant-select]:max-w-[calc(100vw-120px)] flex items-center gap-2"><img src={businessIcon} alt="" /><Select aria-label="사업 선택" value={businessId} options={businesses} onChange={onBusinessChange} disabled={!onBusinessChange || !businesses.length} placeholder="배정된 사업 없음" /></div>
       <span className="workspace-organization text-(--ds-secondary) text-sm max-w-48 truncate max-[1280px]:hidden">{organizationName || '현재 역할 범위'}</span>
@@ -83,4 +99,7 @@ export function WorkspaceLayout({
     <button type="button" aria-label="AI 도우미 열기" aria-haspopup="dialog" aria-expanded={chatOpen} title="AI 도우미" onClick={() => { setChatOpen(true); }} className="workspace-ai fixed right-[100px] bottom-[60px] z-30 flex size-[70px] items-center justify-center rounded-full border-0 bg-(--ds-brand) shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--ds-focus) max-[800px]:right-4 max-[800px]:bottom-4"><span className="relative h-[46px] w-[50px] -scale-x-100 overflow-hidden rounded-full"><img src={aiCharacter} alt="" className="absolute top-[-32.78%] left-[-41.06%] h-[213.78%] w-[180.99%] max-w-none" /></span></button>
     {chatOpen && <AiChatPanel key={`${businessId}:${roleId}`} onClose={() => setChatOpen(false)} />}
   </div>;
+  return adminNavigation ? <ConfigProvider theme={{
+    components: { Button: { colorPrimary: palette.brand, colorPrimaryHover: palette.brand, colorPrimaryActive: palette.brand, colorLink: palette.brand, colorLinkHover: palette.brand, colorLinkActive: palette.brand } },
+  }}>{content}</ConfigProvider> : content;
 }

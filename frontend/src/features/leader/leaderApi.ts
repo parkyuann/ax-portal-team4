@@ -27,7 +27,7 @@ export function queryString(values: Record<string, string | number | undefined>)
 }
 const id = encodeURIComponent;
 export const leaderApi = {
-  lookups: (kind: 'areas' | 'org-units', businessId: string, signal?: AbortSignal) => request<{ items: Lookup[] }>(`/lists/${kind}?` + queryString({ businessId }), { signal }),
+  lookups: (kind: 'areas' | 'org-units' | 'document-types', businessId: string, signal?: AbortSignal) => request<{ items: Lookup[] }>(`/lists/${kind}?` + queryString({ businessId }), { signal }),
   home: (query: { businessId: string; orgUnitId?: string; areaId?: string; from?: string; to?: string }, signal?: AbortSignal) => request<LeaderHomeData>('/home/leader?' + queryString(query), { signal }),
   logs: (query: { businessId: string; courseId?: string; action?: 'COMPLETE' | 'CANCEL' | 'REVIEW'; reviewState?: 'PENDING' | 'REVIEWED'; from?: string; to?: string; page?: number; size?: number }, signal?: AbortSignal) => request<Page<CompletionLog>>('/completion-logs?' + queryString(query), { signal }),
   detail: (taskId: string, signal?: AbortSignal) => request<TaskDetail>(`/tasks/${id(taskId)}`, { signal }),

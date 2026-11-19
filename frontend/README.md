@@ -66,25 +66,10 @@ npm run preview
 - [Tailwind CSS Vite 설정](https://tailwindcss.com/docs/installation/using-vite)
 - [Ant Design Vite 설정](https://ant.design/docs/react/use-with-vite/)
 
-## 관리자 과정 관리 목업 검수
-
-`npm run dev`로 실행한 개발 서버에서 다음 주소를 엽니다. BASE_PATH 설정이 있다면 해당 접두사를 붙입니다.
-
-| 시나리오 | 경로 |
-| --- | --- |
-| 목록 복원 | `/workspace-preview?view=courses&q=COURSE&page=2` → 상세 → 목록으로 |
-| 조직·상태 필터 복원 | `/workspace-preview?view=courses&q=COURSE&orgUnitId=org-1&status=ONGOING` → 상세 → 목록으로 |
-| 정상 상세 | `/workspace-preview?view=courses&courseId=course-1` |
-| 수정 진입 | `/workspace-preview?view=courses&courseId=course-1&mode=edit` |
-| 접근 거부 | `/workspace-preview?view=courses&courseId=course-forbidden` |
-| 과정 없음 | `/workspace-preview?view=courses&courseId=course-missing` |
-
-FE03.01의 상세·수정 진입 및 접근 오류는 목업으로 처리합니다. 상세 조회는 동기 목업이므로 별도 로딩 상태가 없고, 조회 대상이 없으면 404 화면을 표시합니다. 403·404는 재시도 대신 목록 복귀를 제공합니다. 수정 입력·저장은 FE03.02, 실제 권한·조회 및 서버 오류 검증은 FE03.90 범위입니다.
-
 ## 세션 인증과 업무 진입 (#75)
 
 - `/login`, `/approval`, `/workspace`는 서버 세션과 `/api/me` 결과로 분기합니다. BASE_PATH 접두사를 공통 적용합니다.
-- 개발용 목업 진입은 `/workspace-preview`로 이동했습니다. 운영 빌드에는 미리보기 경로가 없습니다.
+- 개발 중에도 같은 로그인 및 업무 경로로 진입합니다. 지원하는 모의 API는 아래 MSW 설정으로 확인합니다.
 - 업무 화면의 데이터·저장은 아직 목업이며, 로그인·가입 상태·재신청·사업/역할 전환만 인증 API를 호출합니다.
 - 로컬 개발 서버의 API 프록시는 `http://127.0.0.1:8080`을 사용합니다. 백엔드와 BASE_PATH를 일치시킵니다.
 - 실제 변경·검증·트러블슈팅은 [인증 구현 기록](../docs/daily/2026-11-15/frontend.md)과 [후속 트러블슈팅](../docs/daily/2026-11-16/frontend.md)을 참고합니다.
@@ -92,7 +77,7 @@ FE03.01의 상세·수정 진입 및 접근 오류는 목업으로 처리합니�
 
 ## 로컬 Docker UT (11/17~18)
 
-PR #103 리뷰 수정 코드 기준. 실제 로그인 진입은 `http://localhost:3000/login`, 업무 화면은 `/workspace`이며 개발 미리보기 경로와 구분합니다. DB·백엔드는 기존 Compose 서비스를 사용하고 frontend 이미지를 현재 PR 소스로 빌드합니다.
+PR #103 리뷰 수정 코드 기준. 실제 로그인 진입은 `http://localhost:3000/login`, 업무 화면은 `/workspace`입니다. DB·백엔드는 기존 Compose 서비스를 사용하고 frontend 이미지를 현재 PR 소스로 빌드합니다.
 
 | 역할 | 이메일 | 이름 | 확인할 흐름 |
 | --- | --- | --- | --- |
@@ -111,3 +96,21 @@ PR #103 리뷰 수정 코드 기준. 실제 로그인 진입은 `http://localhos
 ## 원격 개발 API 연결
 
 저장소 루트의 로컬 `.env`에 `DEV_API_TARGET`(백엔드 origin), `DEV_API_BASIC_USERNAME`, `DEV_API_BASIC_PASSWORD`를 설정하고 Vite를 재시작합니다. Basic 인증 값은 Vite 서버에서만 사용하며 `VITE_` 변수에 넣지 않습니다. 브라우저는 계속 로컬 `/api`를 호출합니다. 이 설정은 `npm run dev` 전용이며 Docker/nginx에는 적용되지 않습니다. 로컬 HTTP 개발을 위해 프록시 응답의 쿠키 Domain과 Secure 속성을 조정합니다. 원격 API의 BASE_PATH는 로컬 BASE_PATH와 같아야 합니다.
+
+### 관리자 MSW
+
+개발 중 관리자 API 계약을 검증할 때 MSW를 켭니다. MSW 3.0.7은 MIT 라이선스 개발 의존성입니다. 감사 로그(OPS05), 서비스 토큰 목록(OPS06), 과정 CSV 가져오기(IMP01~04), 설정 JSON 내보내기(IMP05), 할 일 템플릿(TPL01~04)에 모의 응답을 반환합니다. 인증과 기준정보는 Vite 프록시를 통해 설정된 서버로 전달합니다.
+
+PowerShell에서 `frontend/`를 기준으로 실행합니다.
+
+```powershell
+npm ci
+$env:VITE_MOCK_ADMIN_AUDIT = 'true'
+npm run dev -- --host 127.0.0.1 --port 5202
+```
+
+[일반 로그인 화면](http://127.0.0.1:5202/login)에서 개발용 관리자 계정으로 로그인한 뒤 **리포트 → 감사 로그**로 이동합니다. 관리자 홈의 최근 감사 이력과 감사 로그 목록은 동일한 OPS05 모의 데이터를 사용합니다. **설정 → API 서비스 토큰 목록**은 OPS06 모의 데이터를 표시합니다. **설정 → 백업·복원**에서는 IMP05 모의 JSON 파일을 내려받을 수 있습니다. 할 일 템플릿 화면에는 Figma 기준 예시 10건이 표시되며 추가·수정은 현재 탭에서만 유지됩니다. 영역은 실제 기준정보 API를 사용합니다. 개발자 도구의 Network에서 요청을 확인할 수 있습니다. OPS05 명세는 조직·영역·과정·실행자 검색을 입력으로 제공하지 않아 MSW 모드에서는 해당 필터를 표시하지 않습니다.
+
+과정 CSV는 **과정·담당자 배정 목록 → CSV로 가져오기**에서 양식을 받거나 파일을 선택한 뒤 **Dry Run 실행**을 누릅니다. 행별 결과를 검토하고 **검증 취소** 또는 **최종 적용 승인 → 적용 확인**을 선택합니다. 오류가 있으면 **오류 행을 제외하고 정상 행만 적용합니다**를 먼저 체크해야 합니다. 적용한 과정은 같은 탭의 사업별 과정 목록과 상세에서 조회되며 새로고침하면 초기화됩니다. CSV 서버 저장과 업무 생성은 백엔드 구현 이후 검증합니다.
+
+끄려면 개발 서버를 종료하고 `Remove-Item Env:VITE_MOCK_ADMIN_AUDIT` 실행 후 재시작합니다. 일반 개발 모드와 운영 빌드에서는 MSW를 시작하지 않습니다. 백엔드의 OPS05가 준비되면 기존 요청 함수와 DTO를 재사용해 실제 감사 조회 경로로 전환할 수 있습니다.

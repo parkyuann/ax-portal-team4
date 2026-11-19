@@ -1,5 +1,0 @@
-.question-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 16px; }
-.question-metrics strong { display: block; margin-top: 12px; font-size: 22px; }
-.question-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-.question-week { display: grid; gap: 5px; margin: 14px 0; }
-.question-week meter { width: 100%; height: 16px; }

@@ -49,7 +49,6 @@ export function ServiceTokenPreview({ businessId }: { businessId: string }) {
   }
   const visible = scenario === 'empty' ? [] : rows.filter(row => row.businessIds.includes(businessId));
   return <div className="service-token-preview">
-    <Alert type="info" showIcon title="개발용 목업 · 실제 발급·인증·API 호출은 수행하지 않습니다. 조직/영역 Scope와 폐기 사유는 서버 계약에 없는 목업 메타데이터입니다." />
     {error && <Alert type="error" title={error} showIcon />}{notice && <Alert type="success" title={notice} />}
     <div className="service-token-columns"><div><Card title="서비스 토큰 목록" extra={`활성 ${visible.filter(r => r.status === 'ACTIVE').length} · 폐기 ${visible.filter(r => r.status === 'REVOKED').length}`}>
       {loadError || scenario === 'loading' || scenario === 'error' ? <FeedbackState state={scenario === 'loading' ? 'loading' : 'error'} title={scenario === 'loading' ? undefined : loadError || '토큰 목록을 불러오지 못했습니다.'} onRetry={() => { reload(); retry(); }} /> : !visible.length ? <FeedbackState state="empty" title="현재 사업에 발급된 토큰이 없습니다." /> : <Table<ServiceToken> rowKey="id" dataSource={visible} scroll={{ x: 800 }} pagination={{ pageSize: 5, showSizeChanger: false }} columns={[

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { previewContext } from '../src/features/auth/preview.ts';
+import { previewContext } from './fixtures/authContext.ts';
 
 let server;
 let ApprovalPage;
@@ -38,7 +38,7 @@ test('열람 전용 업무 화면은 관리자 메뉴와 변경 동작을 제공
 test('W02는 대기·거절 내용을 동시에 렌더링하지 않는다', () => {
   const render = (state) => {
     const context = previewContext(state);
-    return renderToStaticMarkup(createElement(ApprovalPage, { context, application: context.application, preview: true }));
+    return renderToStaticMarkup(createElement(ApprovalPage, { context, application: context.application }));
   };
   const pending = render('pending');
   assert.ok(pending.includes('조직의 승인을 기다리고 있어요'));
@@ -63,7 +63,7 @@ test('데모 로그인 폼은 이메일·이름과 Google 로그인 안내를 �
 
 test('개발용 승인 완료 미리보기는 완료 상태를 표시한다', () => {
   const context = previewContext('active');
-  const html = renderToStaticMarkup(createElement(ApprovalPage, { context, application: null, preview: true }));
+  const html = renderToStaticMarkup(createElement(ApprovalPage, { context, application: null }));
   assert.ok(html.includes('가입 승인이 완료되었어요'));
   assert.ok(!html.includes('조직의 승인을 기다리고 있어요'));
 });
