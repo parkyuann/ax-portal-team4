@@ -40,7 +40,11 @@ public enum ErrorCode {
     INTENT_KEY_EXISTS(HttpStatus.CONFLICT, "이미 등록된 의도 키입니다."),
     // 같은 의도 안에서 예시 문장은 하나뿐이다. 내려둔 예시와 같은 문장도 중복이다
     EXAMPLE_EXISTS(HttpStatus.CONFLICT, "이미 등록된 예시 질문입니다."),
+    // 이미 후보를 고른 질문에 다른 후보를 고르거나 "답 없음"을 보내는 경우다. 명세 409 목록에 없어 추가가 필요하다
+    ASK_ALREADY_HANDLED(HttpStatus.CONFLICT, "이미 처리된 질문입니다."),
     VALIDATION_ERROR(HttpStatus.UNPROCESSABLE_CONTENT, "입력값을 확인해 주세요."),
+    // 질문에 개인정보 패턴이 있으면 저장하지 않고 거절한다(명세 ASK01)
+    PERSONAL_DATA_DETECTED(HttpStatus.UNPROCESSABLE_CONTENT, "개인정보로 보이는 내용이 있어 질문할 수 없습니다."),
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "파일이 너무 큽니다."),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 파일 형식입니다."),
     HOLIDAY_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 쉬는 날로 등록된 날짜입니다."),
