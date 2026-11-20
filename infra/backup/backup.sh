@@ -14,6 +14,21 @@ fail() { log "오류: $*" >&2; exit 1; }
 # .env는 셸 문법이 아니라서 source하지 않고 필요한 키만 읽는다 (값에 공백·특수문자가 있어도 실행되지 않게)
 env_get() { { grep -E "^$1=" .env 2>/dev/null || true; } | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 dc() { docker compose -f compose.yaml "$@"; }
+. infra/ops/notify.sh   # notify: 메신저 전송 (daily.sh와 같이 쓴다)
+
+# 끝날 때 임시 파일과 잠금을 정리하고, 실패로 끝났으면 메신저로 알린다(운영 측 승인 2026-11-19, 마감 알림과 같은 채널).
+# 설정 오류·잠금 남음처럼 백업을 시작하기 전에 실패해도 알리도록 맨 앞에서 등록한다
+TMP_DUMP=""; TMP_SNAP=""; COPY_PART=""; LOCKED=""
+on_exit() {
+  local rc=$?
+  [ -z "$TMP_DUMP" ] || rm -f "$TMP_DUMP"
+  [ -z "$TMP_SNAP" ] || rm -rf "$TMP_SNAP"
+  [ -z "$COPY_PART" ] || rm -f "$COPY_PART"   # 장비 밖에 쓰다 끊긴 파일
+  [ -z "$LOCKED" ] || rmdir backups/.lock
+  # 문구는 고정 문자열과 숫자만 쓴다(notify.sh). 자세한 사유는 로그에 있다. 알림이 실패해도 백업의 종료 코드는 그대로 둔다
+  [ "$rc" -eq 0 ] || notify "[백업 실패] 매일 백업이 실패했습니다(종료 코드 $rc). backups/backup.log의 오류 줄과 배포 가이드 4.3절을 확인하세요." || true
+}
+trap on_exit EXIT
 
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-$(env_get BACKUP_KEEP_DAYS)}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
@@ -31,11 +46,10 @@ RECIPIENT="${BACKUP_AGE_RECIPIENT:-$(env_get BACKUP_AGE_RECIPIENT)}"
 mkdir -p backups/db backups/uploads
 # 백업과 복구가 동시에 돌지 않게 한다. 비정상 종료로 남았다면 다른 백업·복구가 없는 것을 확인하고 지운다
 mkdir backups/.lock 2>/dev/null || fail "backups/.lock이 있습니다. 다른 백업·복구가 실행 중인지 확인하세요"
+LOCKED=1
 TS="$(date +%Y%m%d-%H%M%S)"
 TMP_DUMP="backups/db/.portal-$TS.dump.part"   # 점(.)으로 시작해 완성본 목록·정리 대상에 섞이지 않는다
 TMP_SNAP="backups/uploads/.part-$TS"
-COPY_PART=""   # 장비 밖에 쓰는 중인 파일. 중간에 끊기면 지운다
-trap 'rm -rf "$TMP_DUMP" "$TMP_SNAP"; [ -z "$COPY_PART" ] || rm -f "$COPY_PART"; rmdir backups/.lock' EXIT
 
 log "백업 시작 (보관 ${KEEP_DAYS}일)"
 

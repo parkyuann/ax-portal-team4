@@ -13,12 +13,13 @@ fail() { log "오류: $*" >&2; exit 1; }
 # .env는 셸 문법이 아니라서 source하지 않고 필요한 키만 읽는다 (backup.sh와 같은 방식)
 env_get() { { grep -E "^$1=" .env 2>/dev/null || true; } | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 dc() { docker compose -f compose.yaml "$@"; }
+. infra/ops/notify.sh   # notify: 메신저 전송 (backup.sh와 같이 쓴다)
 
 KEEP_DAYS="${LOG_KEEP_DAYS:-$(env_get LOG_KEEP_DAYS)}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
 WARN="${DISK_WARN_PERCENT:-$(env_get DISK_WARN_PERCENT)}"
 WARN="${WARN:-80}"
-WEBHOOK="${ALERT_WEBHOOK_URL:-$(env_get ALERT_WEBHOOK_URL)}"
+# 형식 오류는 경고가 필요한 날이 아니라 매일 바로 드러나게 처음에 확인한다
 FORMAT="${ALERT_WEBHOOK_FORMAT:-$(env_get ALERT_WEBHOOK_FORMAT)}"
 FORMAT="${FORMAT:-DISCORD}"
 [[ "$KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] || fail "LOG_KEEP_DAYS는 1 이상의 정수여야 합니다: '$KEEP_DAYS'"
@@ -84,22 +85,7 @@ if [ "${#alerts[@]}" -gt 0 ]; then
   [ "${#alerts[@]}" -lt 2 ] || joined="$joined, ${alerts[1]}"
   text="[디스크 경고] $joined (기준 ${WARN}%). 배포 가이드 4.5절의 정리 방법을 확인하세요."
   log "$text"
-  if [ -z "$WEBHOOK" ]; then
-    log "ALERT_WEBHOOK_URL이 비어 있어 메신저로 보내지 않았습니다"
-  else
-    if [ "$FORMAT" = SLACK ]; then
-      payload="{\"text\":\"$text\"}"
-    else
-      payload="{\"content\":\"$text\",\"allowed_mentions\":{\"parse\":[]}}"
-    fi
-    # 본문은 표준입력으로 넘긴다. 명령줄 인자로 넘기면 Windows Git Bash가 한글을 다른 인코딩으로 바꿔 보낸다.
-    # 웹훅 주소(토큰 포함)를 로그에 남기지 않도록 curl 오류는 종료 코드만 적는다
-    if printf '%s' "$payload" | curl -fsS -o /dev/null --max-time 10 -H 'Content-Type: application/json; charset=utf-8'          --data-binary @- "$WEBHOOK" 2>/dev/null; then
-      log "메신저로 경고를 보냈습니다"
-    else
-      log "오류: 메신저 전송 실패(curl 종료 코드 $?)"; errors=$((errors + 1))
-    fi
-  fi
+  notify "$text" || errors=$((errors + 1))
 fi
 
 [ "$errors" -eq 0 ] || fail "오류 ${errors}건"
