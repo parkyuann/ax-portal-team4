@@ -1,6 +1,7 @@
 package com.axportal.document;
 
 import com.axportal.document.domain.Document;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -43,20 +44,24 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
      * 비동기"). 여기서 집어 간다. 작업 번호가 아직 없는 것이 요청 전이라는 표시다.
      *
      * 파일이 실제로 있어야 보낸다. DOC08로 내용을 지우면 경로와 해시가 비므로 제외된다.
-     * 내려둔 문서도 색인한다. 되살릴 때 다시 색인하지 않아도 되고, 검색은 active로
-     * 따로 거른다.
+     * 교체 중인 문서(DOC06)는 새 파일이 대상이라 그 값이 있는지를 본다. 내려둔 문서도
+     * 색인한다. 되살릴 때 다시 색인하지 않아도 되고, 검색은 active로 따로 거른다.
+     *
+     * 실패 뒤 다시 요청하는 문서는 정해 둔 시각이 지난 것만 나온다(명세 DOC06 재시도).
+     * now를 넘겨 받는 이유는 DB 시계와 서버 시계가 어긋나도 한쪽 기준으로만 비교하려는 것이다.
      */
     @Query("""
             SELECT d.id FROM Document d
             WHERE d.indexStatus = com.axportal.document.domain.IndexStatus.QUEUED
               AND d.indexJobId IS NULL
               AND d.sourceType = com.axportal.document.domain.SourceType.FILE
-              AND d.storagePath IS NOT NULL
-              AND d.fileHash IS NOT NULL
-              AND d.fileSize IS NOT NULL
+              AND COALESCE(d.pendingStoragePath, d.storagePath) IS NOT NULL
+              AND COALESCE(d.pendingFileHash, d.fileHash) IS NOT NULL
+              AND COALESCE(d.pendingFileSize, d.fileSize) IS NOT NULL
+              AND (d.indexNextAttemptAt IS NULL OR d.indexNextAttemptAt <= :now)
             ORDER BY d.id ASC
             """)
-    List<Long> findPendingRequestIds(Pageable pageable);
+    List<Long> findPendingRequestIds(@Param("now") OffsetDateTime now, Pageable pageable);
 
     /**
      * 상태를 물어봐야 하는 문서. 작업 번호가 있고 아직 끝나지 않은 것들이다.

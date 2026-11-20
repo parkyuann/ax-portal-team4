@@ -8,6 +8,7 @@ import com.axportal.common.security.AdminGuard;
 import com.axportal.common.security.BusinessAccessGuard;
 import com.axportal.document.domain.DeleteReason;
 import com.axportal.document.domain.Document;
+import com.axportal.document.domain.IndexStatus;
 import com.axportal.document.domain.SourceType;
 import com.axportal.document.dto.DocumentPatchRequest;
 import com.axportal.document.dto.DocumentResponse;
@@ -15,19 +16,24 @@ import com.axportal.lookup.DocumentTypeRepository;
 import com.axportal.lookup.domain.DocumentType;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * DOC04 문서 등록. 관리자 전용이다.
+ * DOC04 문서 등록과 DOC05~DOC08. 관리자 전용이다.
  *
  * 경로가 /api/admin으로 시작하지만 SecurityConfig는 anyRequest().authenticated()만
  * 걸어 접두사로 관리자를 가려내지 않는다. 그래서 서비스에서 직접 검사한다.
@@ -42,6 +48,10 @@ public class DocumentAdminService {
 
     /** 명세 DOC04의 제안값이다. 17절이 잠정값으로 두고 있어 바뀔 수 있다. */
     private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
+
+    /** 같은 파일을 다시 올려도 교체하지 않는 색인 상태. 끝났거나 진행 중이다. */
+    private static final Set<IndexStatus> SAME_FILE_SKIP =
+            Set.of(IndexStatus.READY, IndexStatus.QUEUED, IndexStatus.PROCESSING);
 
     /** PDF는 %PDF- 로 시작한다. Content-Type만 보면 이름만 바꾼 파일이 통과한다. */
     private static final byte[] PDF_SIGNATURE = {0x25, 0x50, 0x44, 0x46, 0x2D};
@@ -116,6 +126,103 @@ public class DocumentAdminService {
     }
 
     /**
+     * DOC06 파일 교체. 잘못 올린 파일이나 오타를 바로잡는 용도다.
+     *
+     * 현재 파일과 색인은 그대로 두고 새 파일을 교체 대기로 둔다. 새 색인이 READY가 되는
+     * 순간 색인 서비스가 파일과 색인을 한 번에 바꾼다(DocumentIndexService). 그전에는
+     * 검색과 열람이 이전 판을 쓰므로 두 판이 섞여 보이는 구간이 없다. 그래서 이 응답의
+     * 파일 이름·크기·fileReplacedAt은 아직 이전 판의 값이다.
+     *
+     * 내려둔(비활성) 문서는 404다. 되살린 뒤 교체한다.
+     *
+     * 이미 대기 중인 새 파일이 있으면 대체한다. 실패해서 멈춘 문서를 다른 파일로 다시
+     * 시도하는 길이다. 이전 대기 파일은 커밋 뒤에 지운다. DOC08로 파일을 지운 문서는
+     * 이전 판이 없어 대기 없이 바로 현재 파일이 된다.
+     *
+     * 파일 세대 번호는 한 번 쓴 번호를 다시 쓰지 않는다. 색인 행이 (document_id,
+     * file_version)이 유일하고, 실패한 시도가 남긴 행이 있을 수 있어서다.
+     *
+     * 올린 파일의 해시가 지금 쓰거나 색인 중인 파일과 같으면 아무것도 바꾸지 않고 현재
+     * 상태를 그대로 돌려준다. 색인과 감사 로그도 만들지 않는다.
+     *
+     * 감사 로그에는 이전·새 파일의 해시와 크기만 남긴다. 파일 이름에는 개인정보가 들어갈
+     * 수 있어 넣지 않는다.
+     */
+    public DocumentResponse replaceFile(Long actorId, String documentId, MultipartFile file,
+                                        String version) {
+        adminGuard.require(actorId);
+
+        Document document = documentRepository.findById(pathId(documentId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        businessAccessGuard.require(actorId, document.getBusinessId());
+        // 내려둔 문서는 교체하지 않는다. 먼저 DOC05로 되살린 뒤 교체한다
+        if (!document.isActive()) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        if (document.getSourceType() != SourceType.FILE) {
+            throw new ApiException(ErrorCode.NOT_FILE_DOCUMENT);
+        }
+        requireVersion(document.getVersion(), requireVersionValue(version));
+
+        if (file == null || file.isEmpty()) {
+            throw invalid("file", "REQUIRED", "파일을 올려 주세요.");
+        }
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new ApiException(ErrorCode.FILE_TOO_LARGE);
+        }
+        byte[] content = read(file);
+        requirePdf(file.getContentType(), content);
+
+        // 이미 쓰는 파일이거나 색인 중인 파일과 같으면 바꿀 것이 없다. 색인을 다시 돌리지 않는다.
+        // 색인이 실패했거나 글자가 없어 멈춘 상태면 같은 파일을 다시 올려 재시도할 수 있게 둔다
+        if (sha256(content).equals(document.indexTargetHash())
+                && SAME_FILE_SKIP.contains(document.getIndexStatus())) {
+            return documentQueryService.describe(document);
+        }
+
+        Long id = document.getId();
+        String previousHash = document.getFileHash();
+        Long previousSize = document.getFileSize();
+        String previousPending = document.getPendingStoragePath();
+        int newVersion = nextFileVersion(document);
+
+        DocumentStorage.Stored stored = documentStorage.save(document.getBusinessId(), content);
+        documentFileCleanup.ifRolledBack(stored.path());
+
+        if (document.hasFile()) {
+            document.stageReplacement(stored.path(), fileName(file), stored.size(),
+                    stored.hash(), newVersion);
+        } else {
+            document.restoreFile(stored.path(), fileName(file), stored.size(),
+                    stored.hash(), newVersion);
+        }
+        documentRepository.saveAndFlush(document);
+
+        // 현재 색인만 남긴다. 이전 대기 파일의 시도가 남긴 행을 여기서 치운다
+        Long keep = document.getCurrentIndexVersionId() == null
+                ? -1L : document.getCurrentIndexVersionId();
+        documentReferenceRepository.deleteChunksExcept(id, keep);
+        documentReferenceRepository.deleteIndexVersionsExcept(id, keep);
+
+        Map<String, String> changes = new LinkedHashMap<>();
+        if (previousHash != null) {
+            changes.put("oldFileHash", previousHash);
+        }
+        if (previousSize != null) {
+            changes.put("oldFileSize", String.valueOf(previousSize));
+        }
+        changes.put("newFileHash", stored.hash());
+        changes.put("newFileSize", String.valueOf(stored.size()));
+        auditLogRepository.save(AuditLog.of("DOCUMENT_FILE_REPLACE", "DOCUMENT",
+                String.valueOf(id), actorId, changes));
+
+        if (previousPending != null) {
+            documentFileCleanup.afterCommit(previousPending);
+        }
+        return documentQueryService.describe(document);
+    }
+
+    /**
      * DOC07 문서 삭제. 참조가 하나라도 있으면 지우지 않는다.
      *
      * 메타데이터, 추출한 본문과 색인 결과, 저장된 파일을 모두 없앤다. 개인정보가
@@ -132,6 +239,7 @@ public class DocumentAdminService {
 
         Long id = document.getId();
         String path = document.getStoragePath();
+        String pendingPath = document.getPendingStoragePath();
 
         // 색인 포인터를 먼저 끊고 flush한다. documents.current_index_version_id에는
         // CASCADE가 없어 가리키는 채로 색인 판을 지우면 외래키에 걸린다
@@ -146,6 +254,10 @@ public class DocumentAdminService {
 
         if (path != null) {
             documentFileCleanup.afterCommit(path);
+        }
+        // 교체 중이던 새 파일도 함께 지운다. 행이 없어지면 가리킬 곳이 없다
+        if (pendingPath != null) {
+            documentFileCleanup.afterCommit(pendingPath);
         }
     }
 
@@ -173,6 +285,8 @@ public class DocumentAdminService {
         }
 
         Long id = document.getId();
+        // removeFile()이 대기 값을 비우므로 지울 경로를 먼저 읽어 둔다
+        String pendingPath = document.getPendingStoragePath();
         document.removeFile();
         documentRepository.saveAndFlush(document);
         documentReferenceRepository.deleteChunks(id);
@@ -180,6 +294,10 @@ public class DocumentAdminService {
 
         audit("DOCUMENT_FILE_PURGE", id, actorId, parsed);
         documentFileCleanup.afterCommit(path);
+        // 아직 전환되지 않은 새 파일과 그 색인도 함께 제거한다(명세 DOC08)
+        if (pendingPath != null) {
+            documentFileCleanup.afterCommit(pendingPath);
+        }
     }
 
     // =====================================================
@@ -401,6 +519,38 @@ public class DocumentAdminService {
             return file.getBytes();
         } catch (IOException e) {
             throw new UncheckedIOException("올린 파일을 읽지 못했다", e);
+        }
+    }
+
+    /**
+     * 새 파일의 세대 번호. 현재 번호, 대기 번호, 색인 행의 최대 번호보다 커야 한다.
+     * 어느 것과 겹쳐도 NLP가 색인 행을 만들 때 유일 제약에 걸린다.
+     */
+    private int nextFileVersion(Document document) {
+        int highest = Math.max(document.getFileVersion(),
+                document.getPendingFileVersion() == null ? 0 : document.getPendingFileVersion());
+        highest = Math.max(highest,
+                documentReferenceRepository.maxIndexedFileVersion(document.getId()));
+        return highest + 1;
+    }
+
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** multipart의 version은 문자열로 온다. 본문 값이라 틀리면 422다. */
+    private int requireVersionValue(String value) {
+        if (value == null || value.isBlank()) {
+            throw invalid("version", "REQUIRED", "version을 보내 주세요.");
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw invalid("version", "INVALID", "version 형식을 확인해 주세요.");
         }
     }
 

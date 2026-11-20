@@ -57,15 +57,46 @@ public interface DocumentReferenceRepository extends Repository<Document, Long> 
      * documents의 복합 외래키 (current_index_version_id, id)가 같은 것을 막는데,
      * 위반은 커밋 때 터져 트랜잭션이 통째로 되돌아간다. 그러면 상태가 RUNNING으로
      * 남아 다음 회차가 같은 요청을 되풀이한다. 반영 전에 미리 본다.
+     *
+     * 파일 세대 번호도 함께 본다. 같은 문서의 이전 판 색인 번호가 와도 외래키는 통과하므로,
+     * 번호까지 맞아야 이번에 보낸 파일의 색인으로 받아들인다.
      */
     @Query(value = "SELECT count(*) FROM document_index_versions "
-            + "WHERE id = :versionId AND document_id = :documentId", nativeQuery = true)
+            + "WHERE id = :versionId AND document_id = :documentId "
+            + "AND file_version = :fileVersion", nativeQuery = true)
     long countIndexVersion(@Param("versionId") Long versionId,
-                           @Param("documentId") Long documentId);
+                           @Param("documentId") Long documentId,
+                           @Param("fileVersion") int fileVersion);
+
+    /**
+     * 그 문서의 색인 행 가운데 가장 큰 파일 세대 번호. 없으면 0이다.
+     *
+     * 색인 행은 (document_id, file_version)이 유일하다. 교체하며 새 번호를 정할 때
+     * 한 번 쓴 번호를 다시 쓰지 않으려고 본다. 실패한 새 파일이 남긴 행도 센다.
+     */
+    @Query(value = "SELECT COALESCE(max(file_version), 0) FROM document_index_versions "
+            + "WHERE document_id = :id", nativeQuery = true)
+    int maxIndexedFileVersion(@Param("id") Long documentId);
 
     @Modifying
     @Query(value = "DELETE FROM document_chunks WHERE document_id = :id", nativeQuery = true)
     void deleteChunks(@Param("id") Long documentId);
+
+    /**
+     * 현재 색인을 뺀 나머지 구절을 지운다. 교체가 전환된 뒤의 이전 판과 실패한 시도의
+     * 흔적이 대상이다. 현재 색인이 없으면 keepVersionId에 -1을 넘긴다.
+     */
+    @Modifying
+    @Query(value = "DELETE FROM document_chunks WHERE document_id = :id "
+            + "AND index_version_id <> :keepVersionId", nativeQuery = true)
+    void deleteChunksExcept(@Param("id") Long documentId,
+                            @Param("keepVersionId") Long keepVersionId);
+
+    @Modifying
+    @Query(value = "DELETE FROM document_index_versions WHERE document_id = :id "
+            + "AND id <> :keepVersionId", nativeQuery = true)
+    void deleteIndexVersionsExcept(@Param("id") Long documentId,
+                                   @Param("keepVersionId") Long keepVersionId);
 
     @Modifying
     @Query(value = "DELETE FROM document_index_versions WHERE document_id = :id",

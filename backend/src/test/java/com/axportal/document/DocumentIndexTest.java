@@ -29,10 +29,14 @@ import static org.mockito.BDDMockito.given;
  * 어떻게 옮기는지다.
  *
  * 주기 작업은 끈다. 테스트가 서비스를 직접 불러 순서를 정한다.
+ *
+ * 재시도 간격은 비운다. 여기서는 실패가 곧바로 FAILED로 남는 동작을 본다.
+ * 재시도와 교체 전환은 DocumentFileReplaceIndexTest가 본다.
  */
 @SpringBootTest(properties = {
         "app.auth.mode=demo",
-        "app.document.index-poll.enabled=false"
+        "app.document.index-poll.enabled=false",
+        "app.document.index-retry-delays="
 })
 @Sql("/permission-fixture.sql")
 @Transactional

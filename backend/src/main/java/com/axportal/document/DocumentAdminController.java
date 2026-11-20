@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * DOC04 문서 등록. 관리자 전용이다.
+ * DOC04 문서 등록과 DOC05~DOC08. 관리자 전용이다.
  *
  * multipart라 본문 모델을 받지 않고 필드를 하나씩 받는다. @Valid가 걸리지 않으므로
  * 검사는 서비스에서 한다.
@@ -51,6 +52,19 @@ public class DocumentAdminController {
                                    @PathVariable String documentId,
                                    @Valid @RequestBody DocumentPatchRequest request) {
         return documentAdminService.update(principal.userId(), documentId, request);
+    }
+
+    /**
+     * DOC06 파일 교체. multipart의 file과 version을 받는다.
+     *
+     * 새 파일은 색인이 끝나야 사용자에게 보인다. 그전에는 이전 판이 그대로 쓰인다.
+     */
+    @PutMapping("/{documentId}/file")
+    public DocumentResponse replaceFile(@AuthenticationPrincipal UserPrincipal principal,
+                                        @PathVariable String documentId,
+                                        @RequestParam(required = false) MultipartFile file,
+                                        @RequestParam(required = false) String version) {
+        return documentAdminService.replaceFile(principal.userId(), documentId, file, version);
     }
 
     /** DOC07. 참조가 하나라도 있으면 409다. */

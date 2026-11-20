@@ -106,6 +106,37 @@ public class Document {
     @Column(name = "indexed_at")
     private OffsetDateTime indexedAt;
 
+    /**
+     * 교체 중인 새 파일(명세 DOC06). 다섯 값이 함께 있거나 함께 없다.
+     *
+     * 새 색인이 READY가 되기 전까지 검색과 열람(DOC03)은 위의 현재 파일을 쓴다. 두 판이
+     * 섞이지 않게 하려고 새 파일은 따로 두었다가 전환 시점에 한 번에 바꾼다.
+     * pendingFileVersion은 색인 행의 (document_id, file_version) 유일 제약 때문에 한 번
+     * 쓴 번호를 다시 쓰지 않는다.
+     */
+    @Column(name = "pending_storage_path", length = 500)
+    private String pendingStoragePath;
+
+    @Column(name = "pending_file_name", length = 255)
+    private String pendingFileName;
+
+    @Column(name = "pending_file_size")
+    private Long pendingFileSize;
+
+    @Column(name = "pending_file_hash", length = 64)
+    private String pendingFileHash;
+
+    @Column(name = "pending_file_version")
+    private Integer pendingFileVersion;
+
+    /** 실패한 뒤 다시 요청한 횟수. 새 파일이 들어오면 0으로 돌아간다. */
+    @Column(name = "index_attempts", nullable = false)
+    private int indexAttempts;
+
+    /** 이 시각이 되기 전에는 색인을 다시 요청하지 않는다. */
+    @Column(name = "index_next_attempt_at")
+    private OffsetDateTime indexNextAttemptAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -201,10 +232,21 @@ public class Document {
         this.indexStatus = IndexStatus.QUEUED;
         this.indexJobId = jobId;
         this.indexMessage = null;
+        this.indexNextAttemptAt = null;
         touch();
     }
 
+    /**
+     * 처리 중으로 바꾼다. 이미 처리 중이면 아무것도 바꾸지 않는다.
+     *
+     * 상태를 묻는 주기마다 불리는데, 그때마다 updatedAt을 갱신하면 @Version이 올라가
+     * 화면이 들고 있던 version이 금방 낡는다. 처리 중인 문서를 고치거나 다시 교체하려는
+     * 요청이 409로 반복된다.
+     */
     public void markIndexProcessing() {
+        if (this.indexStatus == IndexStatus.PROCESSING) {
+            return;
+        }
         this.indexStatus = IndexStatus.PROCESSING;
         touch();
     }
@@ -226,6 +268,8 @@ public class Document {
         }
         this.indexedAt = OffsetDateTime.now();
         this.indexMessage = null;
+        this.indexAttempts = 0;
+        this.indexNextAttemptAt = null;
         touch();
     }
 
@@ -256,6 +300,8 @@ public class Document {
         this.indexMessage = null;
         this.indexedAt = null;
         this.pageCount = null;
+        this.indexAttempts = 0;
+        this.indexNextAttemptAt = null;
         touch();
     }
 
@@ -272,7 +318,155 @@ public class Document {
         this.fileSize = null;
         this.fileHash = null;
         this.fileRemovedAt = OffsetDateTime.now();
+        // 교체 중이던 새 파일도 함께 비운다(명세 DOC08). 호출한 쪽이 먼저 경로를 읽어 지운다
+        clearPending();
         clearIndex();
+    }
+
+    // =====================================================
+    // DOC06 파일 교체
+    // =====================================================
+
+    /** 교체 중인 새 파일이 있는지. */
+    public boolean hasPending() {
+        return pendingStoragePath != null;
+    }
+
+    /**
+     * 색인을 요청할 파일. 교체 중이면 새 파일이고 아니면 현재 파일이다.
+     *
+     * 색인 요청은 아직 쓰이지 않는 새 파일을 대상으로 해야 한다. 현재 파일을 다시
+     * 보내면 교체가 영원히 전환되지 않는다.
+     */
+    public String indexTargetPath() {
+        return pendingStoragePath != null ? pendingStoragePath : storagePath;
+    }
+
+    public String indexTargetHash() {
+        return pendingStoragePath != null ? pendingFileHash : fileHash;
+    }
+
+    public Long indexTargetSize() {
+        return pendingStoragePath != null ? pendingFileSize : fileSize;
+    }
+
+    public int indexTargetVersion() {
+        return pendingStoragePath != null ? pendingFileVersion : fileVersion;
+    }
+
+    /**
+     * 새 파일을 교체 대기로 둔다. 현재 파일과 현재 색인은 그대로다.
+     *
+     * 이미 대기 중인 파일이 있으면 덮어쓴다. 이전 대기 파일은 호출한 쪽이 지운다.
+     * 색인 상태는 QUEUED로 돌아가고 재시도 횟수도 처음부터 센다. 실패해서 멈춘 문서를
+     * 다른 파일로 다시 시도하는 길이 여기다(명세 DOC06).
+     */
+    public void stageReplacement(String path, String fileName, long size, String hash,
+                                 int newFileVersion) {
+        this.pendingStoragePath = path;
+        this.pendingFileName = fileName;
+        this.pendingFileSize = size;
+        this.pendingFileHash = hash;
+        this.pendingFileVersion = newFileVersion;
+        queueIndex();
+    }
+
+    /**
+     * DOC08로 파일을 지운 문서에 새 파일을 올린다. 이전 판이 없어 바로 현재 파일이 된다.
+     *
+     * 지운 표시(file_removed_at)를 풀고 색인은 처음부터 다시 시작한다.
+     */
+    public void restoreFile(String path, String fileName, long size, String hash,
+                            int newFileVersion) {
+        this.storagePath = path;
+        this.fileName = fileName;
+        this.fileSize = size;
+        this.fileHash = hash;
+        this.fileVersion = newFileVersion;
+        this.fileRemovedAt = null;
+        this.fileReplacedAt = OffsetDateTime.now();
+        this.currentIndexVersionId = null;
+        this.pageCount = null;
+        this.indexedAt = null;
+        clearPending();
+        queueIndex();
+    }
+
+    /**
+     * 새 색인이 READY가 되어 새 파일을 현재 파일로 올린다. 이전 파일의 경로를 돌려준다.
+     *
+     * 파일과 색인 포인터를 한 번에 바꿔 두 판이 섞여 보이는 구간을 없앤다. 쪽수를 모르면
+     * 비운다. 이전 판의 쪽수를 남겨 두면 새 파일과 어긋난 값이 Q&A 쪽 검증에 쓰인다.
+     */
+    public String promotePending(Long indexVersionId, Integer newPageCount) {
+        String previous = adoptPendingFile();
+        markIndexReady(indexVersionId, newPageCount);
+        return previous;
+    }
+
+    /**
+     * 글자가 없는 새 파일(스캔본)을 현재 파일로 올린다. 이전 파일의 경로를 돌려준다.
+     *
+     * 처음 등록(DOC04)한 스캔본이 열람되는 것과 같게, 검색에서만 빠지고 파일은 바뀐다.
+     * 이전 판의 색인은 새 파일과 맞지 않으므로 포인터를 비운다. 이 외래키에는 CASCADE가
+     * 없어서 호출한 쪽이 이 변경을 flush한 뒤에 이전 색인 행을 지워야 한다.
+     */
+    public String promotePendingNoText(String message) {
+        String previous = adoptPendingFile();
+        this.currentIndexVersionId = null;
+        markIndexNoText(message);
+        this.indexJobId = null;
+        this.indexAttempts = 0;
+        this.indexNextAttemptAt = null;
+        return previous;
+    }
+
+    /** 대기 파일의 값을 현재 파일로 옮기고 대기를 비운다. 이전 파일의 경로를 돌려준다. */
+    private String adoptPendingFile() {
+        String previous = this.storagePath;
+        this.storagePath = pendingStoragePath;
+        this.fileName = pendingFileName;
+        this.fileSize = pendingFileSize;
+        this.fileHash = pendingFileHash;
+        this.fileVersion = pendingFileVersion;
+        this.fileReplacedAt = OffsetDateTime.now();
+        this.pageCount = null;
+        clearPending();
+        return previous;
+    }
+
+    /** 교체 중인 새 파일을 비운다. 값은 호출한 쪽이 먼저 읽어 두어야 한다. */
+    public void clearPending() {
+        this.pendingStoragePath = null;
+        this.pendingFileName = null;
+        this.pendingFileSize = null;
+        this.pendingFileHash = null;
+        this.pendingFileVersion = null;
+    }
+
+    /**
+     * 실패했지만 다시 시도한다. 상태는 QUEUED로 두어 화면에는 아직 진행 중으로 보인다.
+     *
+     * 마지막 시도가 끝난 뒤에야 FAILED로 멈춘다. 중간에 FAILED를 보이면 관리자가 곧
+     * 풀릴 일을 보고 파일을 다시 올리게 된다.
+     */
+    public void scheduleRetry(OffsetDateTime when, String message) {
+        this.indexStatus = IndexStatus.QUEUED;
+        this.indexJobId = null;
+        this.indexMessage = trim(message);
+        this.indexAttempts += 1;
+        this.indexNextAttemptAt = when;
+        touch();
+    }
+
+    /** 새 파일이 들어와 색인을 처음부터 다시 시작한다. */
+    private void queueIndex() {
+        this.indexStatus = IndexStatus.QUEUED;
+        this.indexJobId = null;
+        this.indexMessage = null;
+        this.indexAttempts = 0;
+        this.indexNextAttemptAt = null;
+        touch();
     }
 
     /** index_message는 500자다. NLP가 긴 사유를 보내도 저장이 깨지지 않게 자른다. */
