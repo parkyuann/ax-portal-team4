@@ -1,0 +1,19 @@
+# CI 이미지 검사(Trivy)에서 잠시 제외하는 취약점. 줄마다 만료일(exp)을 둔다.
+# 만료일이 지나면 Trivy가 이 줄을 무시하고 다시 실패시키므로, 그때까지 고치거나 근거를 다시 확인한다.
+# 새 줄을 넣을 때는 이유, 영향 범위, 지울 조건을 함께 적는다.
+
+# --- frontend: nginx 1.30.6 (2026-11-20 추가) ---
+# 고친 nginx 1.30.7은 Alpine 저장소에는 있지만, 베이스 이미지 nginxinc/nginx-unprivileged가
+# nginx.org 빌드를 nginx=1.30.6-r1로 고정해 두어 Dockerfile의 apk upgrade로 올라가지 않는다.
+# 1.30.7-alpine-slim 이미지가 나오면 베이스 이미지를 올리고 아래 줄을 지운다.
+#
+# 우리 설정(frontend/nginx.conf.template)에서 쓰지 않는 기능
+#   mail 프록시, HTTP/3, HTTP/2(listen 8080만 씀), TLS(HTTPS는 앞단 프록시가 끝낸다)
+CVE-2026-113425 exp:2026-12-04
+CVE-2026-121810 exp:2026-12-04
+CVE-2026-123007 exp:2026-12-04
+CVE-2026-123633 exp:2026-12-04
+CVE-2026-118899 exp:2026-12-04
+# 쓰는 기능: resolver. backend 주소를 Docker 내부 DNS(127.0.0.11)에서만 찾는다.
+# 응답을 위조하려면 같은 Docker 네트워크 안에 있어야 해서 위험이 낮다고 보고 같은 기간만 둔다.
+CVE-2026-123634 exp:2026-12-04

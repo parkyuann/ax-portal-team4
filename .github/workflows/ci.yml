@@ -139,6 +139,8 @@ jobs:
           severity: HIGH,CRITICAL
           # 아직 수정 버전이 없는 취약점으로 CI가 계속 막히지 않게 한다
           ignore-unfixed: true
+          # 수정판이 베이스 이미지에 아직 없는 취약점만 만료일을 붙여 잠시 뺀다. 이유는 파일에 적는다
+          trivyignores: .trivyignore
           exit-code: "1"
       # 공용 장비 디스크가 쌓이지 않게 실패해도 이미지를 지운다
       - if: always()
