@@ -13,11 +13,13 @@ public record ErrorResponse(Detail error) {
      *
      * 상태 코드로 정하지 않는다. HOLIDAY_PROVIDER_NOT_CONFIGURED도 503이지만
      * 설정을 고치기 전에는 몇 번을 다시 해도 같은 결과라 여기 넣지 않는다.
+     * REQUEST_IN_PROGRESS는 같은 키의 요청이 끝나면 풀리므로 넣는다.
      */
     private static final Set<ErrorCode> RETRYABLE = Set.of(
             ErrorCode.INTERNAL_ERROR,
             ErrorCode.HOLIDAY_PROVIDER_UNAVAILABLE,
-            ErrorCode.SERVICE_UNAVAILABLE);
+            ErrorCode.SERVICE_UNAVAILABLE,
+            ErrorCode.REQUEST_IN_PROGRESS);
 
     public record Detail(
             String code,

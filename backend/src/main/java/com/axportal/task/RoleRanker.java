@@ -33,6 +33,15 @@ public class RoleRanker {
     /** 역할이 없거나 열람 전용. 아무것도 취소하지 못한다. */
     public static final int NONE = 0;
 
+    /** 담당자. */
+    public static final int ASSIGNEE = 1;
+
+    /** 리더. 처리 기록과 리더 홈은 이 등급부터 본다. */
+    public static final int LEADER = 2;
+
+    /** 관리자. */
+    public static final int ADMIN = 3;
+
     private final UserRoleRepository userRoleRepository;
 
     @Transactional(readOnly = true)
@@ -69,9 +78,9 @@ public class RoleRanker {
 
     private static int rankOf(Role role) {
         return switch (role) {
-            case ASSIGNEE -> 1;
-            case LEADER -> 2;
-            case ADMIN -> 3;
+            case ASSIGNEE -> ASSIGNEE;
+            case LEADER -> LEADER;
+            case ADMIN -> ADMIN;
             case VIEWER -> NONE;
         };
     }

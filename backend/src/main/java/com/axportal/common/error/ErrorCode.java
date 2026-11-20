@@ -21,6 +21,10 @@ public enum ErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없습니다."),
     APPLICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "가입 신청을 찾을 수 없습니다."),
     VERSION_CONFLICT(HttpStatus.CONFLICT, "다른 사용자가 먼저 변경했습니다. 최신 내용을 확인해 주세요."),
+    // Idempotency-Key 규칙(명세 1절). 같은 키는 같은 본문으로만 다시 보낼 수 있다
+    IDEMPOTENCY_KEY_REUSED(HttpStatus.CONFLICT, "같은 키로 다른 내용의 요청이 이미 있습니다. 새 키로 다시 시도해 주세요."),
+    // 같은 키의 요청이 아직 처리 중이다. 끝난 뒤 다시 보내면 처음 응답을 받는다
+    REQUEST_IN_PROGRESS(HttpStatus.CONFLICT, "같은 요청을 처리 중입니다. 잠시 후 다시 시도해 주세요."),
     ALREADY_APPROVED(HttpStatus.CONFLICT, "이미 승인된 사용자입니다."),
     INVALID_APPLICATION_STATE(HttpStatus.CONFLICT, "현재 신청 상태에서는 처리할 수 없습니다."),
     INVALID_USER_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다."),

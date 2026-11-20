@@ -8,7 +8,6 @@ import com.axportal.course.CourseScope;
 import com.axportal.course.CourseScopeResolver;
 import com.axportal.course.CourseRepository;
 import com.axportal.course.domain.Course;
-import com.axportal.holiday.HolidayRepository;
 import com.axportal.task.domain.CompletionLog;
 import com.axportal.task.domain.DeadlineState;
 import com.axportal.task.domain.Task;
@@ -17,13 +16,10 @@ import com.axportal.task.domain.TaskStatus;
 import com.axportal.task.dto.CompletionLogResponse;
 import com.axportal.task.dto.TaskDetailResponse;
 import com.axportal.task.dto.TaskResponse;
-import com.axportal.task.schedule.DueDateCalculator;
-import com.axportal.task.schedule.Holidays;
 import com.axportal.template.TaskTemplateRepository;
 import com.axportal.template.domain.TaskTemplate;
 import com.axportal.user.UserRepository;
 import com.axportal.user.domain.User;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -36,7 +32,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -58,19 +53,8 @@ public class TaskQueryService {
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_Q_LENGTH = 200;
-    private static final int WITHIN_DAYS = 7;
     private static final Set<String> DEADLINE_STATES =
             Set.of("OVERDUE", "DUE_SOON", "WITHIN_7_DAYS", "NORMAL", "NO_DUE");
-
-    /**
-     * 마감 임박으로 볼 영업일 수.
-     *
-     * 원래는 settings의 due_soon_days다. 설정 API(F20)가 권장 기능이라 아직 없어
-     * 설정값으로 둔다. F20이 붙으면 이 필드를 설정 조회로 바꾸면 되고 쓰는 쪽은
-     * 그대로다.
-     */
-    @Value("${app.task.due-soon-days:3}")
-    private int dueSoonDays;
 
     private final TaskRepository taskRepository;
     private final TaskAssigneeRepository taskAssigneeRepository;
@@ -78,9 +62,7 @@ public class TaskQueryService {
     private final CourseRepository courseRepository;
     private final TaskTemplateRepository templateRepository;
     private final UserRepository userRepository;
-    private final HolidayRepository holidayRepository;
-    /** 오늘 날짜는 서버 시간대가 아니라 이 시계로 정한다. KST로 고정돼 있다(TimeConfig). */
-    private final Clock clock;
+    private final DeadlineBoundsProvider boundsProvider;
     private final CourseQueryService courseQueryService;
     private final CourseScopeResolver scopeResolver;
     private final RoleRanker roleRanker;
@@ -92,7 +74,7 @@ public class TaskQueryService {
                                                int page, int size) {
         requirePaging(page, size);
         Long business = queryId(businessId);
-        Bounds bounds = bounds();
+        DeadlineBounds bounds = boundsProvider.current();
 
         Page<Task> found = taskRepository.searchMine(
                 business,
@@ -127,7 +109,7 @@ public class TaskQueryService {
                 keywordPattern(q),
                 PageRequest.of(page - 1, size));
 
-        return PageResponse.of(found, toResponses(actorId, found.getContent(), bounds()));
+        return PageResponse.of(found, toResponses(actorId, found.getContent(), boundsProvider.current()));
     }
 
     /** TSK03. 할 일 하나와 지우지 않고 쌓인 이력. */
@@ -149,7 +131,7 @@ public class TaskQueryService {
      * 목록과 같은 코드를 타야 deadlineState와 permissions가 갈리지 않는다.
      */
     public TaskResponse describe(Long actorId, Task task) {
-        return toResponses(actorId, List.of(task), bounds()).get(0);
+        return toResponses(actorId, List.of(task), boundsProvider.current()).get(0);
     }
 
     // =====================================================
@@ -160,7 +142,7 @@ public class TaskQueryService {
      * 할 일마다 과정·템플릿·담당자를 따로 읽지 않도록 한 페이지분을 한 번에 모은다.
      * 목록 한 쪽에 할 일이 스무 건이면 그만큼 쿼리가 늘어난다.
      */
-    private List<TaskResponse> toResponses(Long actorId, List<Task> tasks, Bounds bounds) {
+    private List<TaskResponse> toResponses(Long actorId, List<Task> tasks, DeadlineBounds bounds) {
         if (tasks.isEmpty()) {
             return List.of();
         }
@@ -225,7 +207,7 @@ public class TaskQueryService {
     private TaskResponse toResponse(Task task, Course course, TaskTemplate template,
                                     List<String> assigneeIds, boolean assignedToMe,
                                     CourseScope scope, Long actorId, int actorRank,
-                                    int completerRank, Bounds bounds) {
+                                    int completerRank, DeadlineBounds bounds) {
         return new TaskResponse(
                 String.valueOf(task.getId()),
                 String.valueOf(task.getBusinessId()),
@@ -263,7 +245,7 @@ public class TaskQueryService {
      * 완료한 할 일은 늦게 끝냈어도 NORMAL이다(명세 15절). 이미 끝난 일이라 재촉할
      * 이유가 없다.
      */
-    private DeadlineState deadlineState(Task task, Bounds bounds) {
+    private DeadlineState deadlineState(Task task, DeadlineBounds bounds) {
         LocalDate dueDate = task.getDueDate();
         if (dueDate == null) {
             return DeadlineState.NO_DUE;
@@ -313,41 +295,14 @@ public class TaskQueryService {
 
     /**
      * reviewedAt은 저장 컬럼이 아니라 이력을 훑어 만드는 값이다(명세 15절).
-     * COMPLETE 이벤트에만 붙고, 그 완료 뒤에 온 REVIEW의 시각이다. 그 사이에
-     * 완료 취소가 있었으면 null로 둔다.
+     * 계산 규칙은 CompletionHistory에 두어 처리 기록 피드(HOM03)와 함께 쓴다.
      */
     private List<CompletionLogResponse> toLogResponses(Task task, List<CompletionLog> logs) {
-        OffsetDateTime[] reviewedAt = new OffsetDateTime[logs.size()];
-        int lastComplete = -1;
-        for (int i = 0; i < logs.size(); i++) {
-            switch (logs.get(i).getAction()) {
-                case COMPLETE -> lastComplete = i;
-                case REVIEW -> {
-                    if (lastComplete >= 0) {
-                        reviewedAt[lastComplete] = logs.get(i).getCreatedAt();
-                    }
-                }
-                case CANCEL -> {
-                    if (lastComplete >= 0) {
-                        reviewedAt[lastComplete] = null;
-                    }
-                    lastComplete = -1;
-                }
-                case REVIEW_CANCEL -> {
-                    if (lastComplete >= 0) {
-                        reviewedAt[lastComplete] = null;
-                    }
-                }
-                case NOTE -> {
-                    // 완료 회차와 무관한 기록이다
-                }
-            }
-        }
+        Map<Long, OffsetDateTime> reviewedAt = CompletionHistory.reviewedAtByLogId(logs);
 
         Map<Long, String> names = actorNames(logs);
         List<CompletionLogResponse> responses = new ArrayList<>(logs.size());
-        for (int i = 0; i < logs.size(); i++) {
-            CompletionLog log = logs.get(i);
+        for (CompletionLog log : logs) {
             responses.add(new CompletionLogResponse(
                     String.valueOf(log.getId()),
                     String.valueOf(log.getTaskId()),
@@ -362,7 +317,7 @@ public class TaskQueryService {
                     log.getMemo(),
                     log.getRawDate(),
                     log.getDueDate(),
-                    reviewedAt[i]));
+                    reviewedAt.get(log.getId())));
         }
         return responses;
     }
@@ -382,20 +337,6 @@ public class TaskQueryService {
     // =====================================================
     // 입력 다듬기
     // =====================================================
-
-    /** 마감 상태를 가를 경계 날짜. 요청 한 번에 한 벌만 구한다. */
-    private record Bounds(LocalDate today, LocalDate dueSoonUntil, LocalDate within7Days) {
-    }
-
-    private Bounds bounds() {
-        LocalDate today = LocalDate.now(clock);
-        // 임박 경계를 영업일로 세려면 그 구간의 쉬는 날이 필요하다. 넉넉히 읽어 둔다
-        LocalDate until = today.plusDays(Math.max(30L, dueSoonDays * 3L));
-        Holidays holidays = Holidays.from(holidayRepository.findByDateBetween(today, until));
-        return new Bounds(today,
-                DueDateCalculator.businessDaysAfter(today, dueSoonDays, holidays),
-                today.plusDays(WITHIN_DAYS));
-    }
 
     private void requirePaging(int page, int size) {
         if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
