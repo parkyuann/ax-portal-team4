@@ -1,0 +1,80 @@
+# 보안 점검 결과
+
+포털을 운영 측에 넘기기 전에 확인한 보안 항목과 결과입니다. 점검은 OWASP Top 10(2021) 분류를 기준으로 했고, 운영 구성(접속 프록시 뒤 HTTPS, 장비 포트 비공개)을 전제로 합니다.
+
+- 점검일: 2026-11-19
+- 대상: `dev` `6e15322` (로컬에서 `docker compose up -d --build`로 띄운 backend·frontend, 예시 데이터 계정)
+- 환경: Windows Docker Desktop(x86_64) 로컬. 운영 장비(Apple Silicon Mac)와 Cloudflare Tunnel 경유 확인은 배포 리허설(#49)에서 다시 봅니다.
+- "확인"은 실제 요청이나 명령으로 본 것, "코드 확인"은 코드를 읽어 판단한 것입니다.
+
+## 1. 결과 요약
+
+| 분류 | 항목 | 결과 | 방법 |
+| --- | --- | --- | --- |
+| 접근 통제 (A01) | 로그인하지 않은 요청 | 401 | 확인 |
+| | 담당자가 관리자 API 조회·쓰기 | 403 | 확인 |
+| | 담당자가 문서 업로드(관리자 기능) | 403 | 확인 |
+| | 리더·담당자의 조회·처리 범위 | **남은 위험** (#122, 2절) | 코드 확인 |
+| | 업로드 파일 경로가 저장 폴더를 벗어나는지 | 저장·읽기 때 기준 폴더 밖이면 거부(`DocumentStorage.resolve`) | 코드 확인 |
+| 암호화 (A02) | 전송 구간 | HTTPS는 Cloudflare Tunnel이 끝냄. 장비 포트를 열지 않음(4절) | 구성 확인 |
+| | 세션 쿠키 | `HttpOnly`, `SameSite=Lax`. HTTPS 프록시 뒤(`X-Forwarded-Proto: https`)에서는 `Secure`도 붙음 | 확인 |
+| | 장비 밖 백업 | age 공개키로 암호화(배포 가이드 4.3절) | 확인(#131 시험) |
+| 주입 (A03) | SQL | JPA·`JdbcTemplate`·`@Query`가 모두 바인딩 변수 사용. 문자열을 이어 붙인 SQL 없음 | 코드 검색 |
+| | 화면 출력(XSS) | React 기본 이스케이프. `dangerouslySetInnerHTML`·`innerHTML`·`eval` 사용 없음 | 코드 검색 |
+| 설계 (A04) | 동시 완료·재전송 | 조건부 업데이트·버전 필드로 한 건만 성공(`TaskConcurrencyTest`) | 테스트 |
+| 설정 (A05) | 운영 구성의 열린 포트 | `compose.yaml`(+`compose.proxy.yaml`)에 `ports` 없음. 로컬 개발용 `compose.override.yaml`만 `127.0.0.1`에 연결 | 확인 |
+| | 관리 엔드포인트 | actuator는 `health`만 공개, `/actuator/env`는 401. 프록시 경로에는 노출 안 됨 | 확인 |
+| | 오류 응답 | 공통 형식(`code`, `message`, `requestId`)만 내려가고 예외·스택은 숨김 | 확인 |
+| | 서버 정보 노출 | API 응답은 Spring Security가 `X-Content-Type-Options`·`X-Frame-Options`를 붙임. 화면 응답의 보안 헤더와 nginx 버전 숨김은 #136에서 추가(병합 전, 그 PR에서 확인) | 확인 |
+| | 컨테이너 실행 사용자 | backend·frontend·nlp 모두 non-root | Dockerfile 확인 |
+| 취약한 구성요소 (A06) | 이미지(OS 패키지·jar·Python) | CI가 push마다 Trivy로 HIGH·CRITICAL(수정판 있는 것) 검사, 발견 시 실패. 프론트 nginx 6건은 기한부 예외(2절) | CI |
+| | 화면 의존성 | CI `npm audit --omit=dev --audit-level=high` | CI |
+| 인증 (A07) | CSRF | 상태를 바꾸는 요청에 토큰이 없거나 틀리면 403 | 확인 |
+| | 세션 고정 | 로그인하면 세션 ID가 바뀜 | 확인 |
+| | 세션 만료 | 마지막 사용 후 4시간, 최대 12시간(운영 측 답변 기준). 비활성 사용자는 다음 요청부터 차단 | 테스트·설정 |
+| | 로그인 실패 응답 | 없는 이메일과 이름이 틀린 경우 같은 응답(`EMPLOYEE_NOT_FOUND`)이라 등록 여부를 알 수 없음 | 확인 |
+| | 시험용 로그인(`demo`) | **남은 위험** (2절) | 설정 확인 |
+| 무결성 (A08) | 업로드 파일 형식 | 내용이 `%PDF-`로 시작하지 않거나 형식이 PDF가 아니면 415 | 확인 |
+| | 업로드 크기 | 20MB 초과는 413 `FILE_TOO_LARGE`(JSON). nginx 한도 26m는 backend 판정이 먼저 나오도록 여유를 둔 값 | 확인 |
+| | CI 도구 고정 | Trivy 설치본을 버전·SHA256으로 고정, Actions는 커밋 해시로 고정 | CI 설정 |
+| 기록·감시 (A09) | 감사 기록 | 할 일 완료·취소·확인은 처리 기록(`completion_logs`)에, 과정·사용자 승인·문서·템플릿·휴일 변경은 감사 로그에 지우지 않고 쌓음 | 코드 확인 |
+| | 운영 관찰 | 컨테이너 로그 14일 보관, 디스크 경고(#128). 백업 실패 알림은 #137(병합 전) | 시험 |
+| | 로그의 개인정보 | 이름·이메일을 직접 남기지 않음. 처리하지 못한 예외 메시지에 입력값이 섞일 수 있어 로그를 개인정보로 다룸(배포 가이드 4.5절) | 코드 확인 |
+| SSRF (A10) | 서버가 외부로 보내는 요청 | 특일정보 API·메신저 웹훅·`nlp` 내부 주소만. 모두 설정값이고, 외부 링크 문서의 주소는 저장만 하고 서버가 가져오지 않음 | 코드 확인 |
+| 비밀값 | 저장소 | 작업 트리 Trivy 비밀값 검사 0건, 전체 git 이력에서 웹훅·개인키·클라우드 키 패턴 0건, `.env`가 커밋된 적 없음 | 확인 |
+
+## 2. 남은 위험
+
+| 위험 | 영향 | 대응 |
+| --- | --- | --- |
+| 시험용 로그인(`AUTH_MODE=demo`)은 계정 소유를 증명하지 않음 | 등록된 이메일과 이름을 아는 사람은 그 사람으로 로그인 가능. 시도 횟수 제한도 없음 | 해커톤 기간에는 접속 주소를 공개하지 않음(운영 측 결정). 실제 운영 전에 운영 측이 Google 로그인을 붙이고 `demo`를 끔(배포 가이드 2.2절) |
+| 리더·담당자 범위 판정 (#122, 열림) | 영역 리더가 정해진 범위보다 넓게 조회·처리할 수 있는 경우가 있음 | 클라우드 담당이 수정 중(2026-11-20). #132 병합 뒤 PR, 리허설 전 병합 목표 |
+| 연동 API(서비스 토큰) | 명세 요구이지만 아직 구현되지 않아 점검하지 못함 | 구현되면 "사람 세션으로 호출 불가, 서비스 토큰으로 일반 API 호출 불가, 토큰 해시 저장"을 같은 방식으로 확인 |
+| 자동 로그인과 FileVault | 자동 로그인을 쓰려면 FileVault를 꺼야 해서 장비 분실 시 `data/`·장비 안 `backups/`를 읽을 수 있음 | 운영 측 결정. 화면 잠금과 잠긴 공간 보관 권장(배포 가이드 3절) |
+| 프론트 nginx 1.30.6 CVE 6건 (#144) | 베이스 이미지가 nginx를 1.30.6에 고정해 수정판(1.30.7)으로 올릴 수 없음. CI 검사에서 2026-12-04까지 기한부 예외 | 5건은 쓰지 않는 기능(mail, HTTP/2·3, TLS), resolver 1건만 해당(Docker 내부 DNS만 조회). 1.30.7 이미지가 나오면 올리고 예외 삭제(#145) |
+| CSP·HSTS 미설정 | 스크립트 주입이 생겼을 때 피해를 줄이는 추가 방어가 없음 | 화면 라이브러리의 인라인 스타일 때문에 CSP는 범위 밖. HSTS는 Cloudflare·사내 도메인 정책으로 운영 측이 설정 |
+
+## 3. 운영 측 인수 때 할 일
+
+2절의 남은 위험 중 운영 측이 정하거나 설정해야 하는 것을 모았습니다.
+
+- [ ] 시험용 로그인(`AUTH_MODE=demo`)을 끄고 Google 로그인을 붙입니다(배포 가이드 2.2절).
+- [ ] HSTS를 Cloudflare 또는 사내 도메인 정책에서 켭니다. 포털 컨테이너는 HTTPS를 받지 않으므로 앞단에서 설정합니다.
+- [ ] 자동 로그인과 FileVault 중 무엇을 쓸지 정합니다. 자동 로그인을 쓰면 화면 잠금과 장비 보관 위치를 함께 정합니다(배포 가이드 3절).
+- [ ] 비밀값은 리허설·시연에 쓴 값을 이어 쓰지 않고 운영용으로 새로 만듭니다. 대상: `POSTGRES_PASSWORD`, `HOLIDAY_API_KEY`(특일정보 API 키는 인수 후 운영 측 계정으로 새로 발급), `ALERT_WEBHOOK_URL`(운영 Slack 채널), `BACKUP_AGE_RECIPIENT`(백업 암호화 키), `CLOUDFLARE_TUNNEL_TOKEN`.
+- [ ] `.trivyignore`에 남은 예외가 있으면 만료일과 이유를 확인합니다(#145).
+
+## 4. 다시 확인하는 방법
+
+로컬에서 `docker compose up -d`로 띄우고 예시 데이터를 넣은 뒤(배포 가이드 6절) 확인합니다. 화면 주소는 `http://127.0.0.1:3000`입니다.
+
+```bash
+B=http://127.0.0.1:3000/api
+curl -s -o /dev/null -w '%{http_code}\n' $B/me                                # 401
+curl -s -c cj -b cj $B/auth/config                                             # csrfToken 확인
+curl -s -o /dev/null -w '%{http_code}\n' -b cj -X POST $B/auth/logout          # CSRF 없음: 403
+docker compose -f compose.yaml -f compose.proxy.yaml config | grep -E 'published|host_ip'   # 출력 없음 = 열린 포트 없음
+```
+
+- 한글 이름이 든 로그인 본문은 Windows Git Bash에서 명령줄 인자로 넘기면 인코딩이 바뀌어 422가 납니다. 본문은 파일이나 표준입력(`--data-binary @-`)으로 넘깁니다.
+- 비밀값 검사: `docker run --rm -v "$PWD":/src:ro aquasec/trivy:0.76.1 fs --scanners secret --skip-dirs /src/frontend/node_modules --skip-dirs /src/data --skip-dirs /src/backups --skip-files /src/.env /src`
