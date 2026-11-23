@@ -107,6 +107,22 @@ public class QuestionLog {
         touch();
     }
 
+    /** NLP11 관리자 처리. 처리 상태를 바꾼다. */
+    public void changeStatus(String status) {
+        this.status = status;
+        touch();
+    }
+
+    public void changeResolution(String resolution) {
+        this.resolution = resolution;
+        touch();
+    }
+
+    public void linkIntent(Long linkedIntentId) {
+        this.linkedIntentId = linkedIntentId;
+        touch();
+    }
+
     private void touch() {
         this.updatedAt = OffsetDateTime.now();
     }

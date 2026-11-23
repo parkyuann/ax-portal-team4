@@ -3,6 +3,8 @@ package com.axportal.ask;
 import com.axportal.ask.domain.QuestionLog;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,4 +19,20 @@ public interface QuestionLogRepository extends JpaRepository<QuestionLog, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from QuestionLog l where l.id = :id")
     Optional<QuestionLog> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * NLP10 목록. noAnswer와 status는 주지 않으면 거르지 않는다.
+     * 최신순이고, 같은 시각이면 id가 큰 쪽이 먼저다. (business_id, created_at) 색인을 탄다.
+     */
+    @Query("""
+            SELECT l FROM QuestionLog l
+             WHERE l.businessId = :businessId
+               AND (:noAnswer IS NULL OR l.noAnswer = :noAnswer)
+               AND (:status IS NULL OR l.status = :status)
+             ORDER BY l.createdAt DESC, l.id DESC
+            """)
+    Page<QuestionLog> search(@Param("businessId") Long businessId,
+                             @Param("noAnswer") Boolean noAnswer,
+                             @Param("status") String status,
+                             Pageable pageable);
 }

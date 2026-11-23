@@ -23,4 +23,14 @@ public enum AskResultType {
     public String dbValue() {
         return dbValue;
     }
+
+    /** DB 값을 API 값으로 바꾼다. 관리자 목록 응답이 쓴다. */
+    public static AskResultType fromDb(String dbValue) {
+        for (AskResultType type : values()) {
+            if (type.dbValue.equals(dbValue)) {
+                return type;
+            }
+        }
+        throw new IllegalArgumentException("알 수 없는 결과 유형입니다: " + dbValue);
+    }
 }
