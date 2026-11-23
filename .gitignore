@@ -6,6 +6,8 @@
 # 운영 데이터: bind mount 대상 폴더라 저장소에 들어오면 안 된다
 data/
 backups/
+# 운영 관찰 스크립트가 남기는 컨테이너 로그 보관본(infra/ops/daily.sh)
+logs/
 
 # 빌드 산출물
 build/

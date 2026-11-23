@@ -64,6 +64,8 @@ jobs:
       - run: ./gradlew test --no-daemon
         env:
           DB_PORT: ${{ job.services.db.ports['5432'] }}
+          # 테스트 설정의 기본 DB(portal_test)는 CI 컨테이너에 없으므로 일회용 DB(portal)를 쓰게 한다
+          TEST_DB_NAME: portal
       # 테스트 실패 원인을 Actions 로그에서 바로 보기 위해 결과 파일을 출력한다
       - if: failure()
         run: cat build/test-results/test/*.xml
@@ -98,7 +100,7 @@ jobs:
       # 한 이미지가 실패해도 다른 이미지의 검사 결과까지 확인한다
       fail-fast: false
       matrix:
-        service: [backend, frontend]
+        service: [backend, frontend, nlp]
     # 러너가 Docker를 다른 잡과 함께 쓰므로 실행마다 다른 태그를 붙여 다른 브랜치의 이미지를 검사하지 않게 한다
     env:
       IMAGE: ax-portal-${{ matrix.service }}:ci-${{ github.run_id }}
@@ -137,6 +139,8 @@ jobs:
           severity: HIGH,CRITICAL
           # 아직 수정 버전이 없는 취약점으로 CI가 계속 막히지 않게 한다
           ignore-unfixed: true
+          # 수정판이 베이스 이미지에 아직 없는 취약점만 만료일을 붙여 잠시 뺀다. 이유는 파일에 적는다
+          trivyignores: .trivyignore
           exit-code: "1"
       # 공용 장비 디스크가 쌓이지 않게 실패해도 이미지를 지운다
       - if: always()

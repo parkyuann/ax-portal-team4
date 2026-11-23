@@ -1,0 +1,15 @@
+/* Font declarations only; leader layouts and visual styles use Tailwind. */
+@font-face {
+  font-family: 'LeaderPretendard';
+  src: url('./PretendardVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'LeaderSuite';
+  src: url('./SUITE-Variable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+}

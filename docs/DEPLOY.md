@@ -33,7 +33,7 @@
 | `db` | `512m` | `DB_MEM_LIMIT` | 부하 중 최대 45MiB. 데이터가 늘어날 것(연 30만~50만 행)과 쿼리·정리 작업 여유를 둠 |
 | `backend` | `768m` | `BACKEND_MEM_LIMIT` | 힙은 상한의 75%(Dockerfile `MaxRAMPercentage=75`). 상한 512m에서 부하 중 최대 410MiB로 80%까지 차서, 데이터가 많은 목록 API를 생각해 한 단계 올림 |
 | `frontend` | `64m` | `FRONTEND_MEM_LIMIT` | nginx 정적 파일과 API 전달. 부하 중 최대 약 17MiB |
-| NLP(임베딩, 컨테이너 추가 전) | `1280m` 예상 | (추가 예정) | 같은 구성(sentence-transformers 6.2.0 + PyTorch CPU, `multilingual-e5-small`, 스레드 4)을 컨테이너에서 실행: 라이브러리 로드 약 420MiB, 모델 로드 후 약 790MiB, 색인 중 최대 약 1,010MiB. 상한 1g에서는 98%까지 차서 여유가 없음 |
+| `nlp` (문서 색인, 임베딩) | `1280m` | `NLP_MEM_LIMIT` | 같은 구성(sentence-transformers 6.2.0 + PyTorch CPU, `multilingual-e5-small`, 스레드 4)을 컨테이너에서 실행: 라이브러리 로드 약 420MiB, 모델 로드 후 약 790MiB, 색인 중 최대 약 1,010MiB. 상한 1g에서는 98%까지 차서 여유가 없음. 명세 상한은 2GB |
 | `cloudflared` (접속 프록시, 2.5절) | `128m` | `CLOUDFLARED_MEM_LIMIT` | 터널 연결만 유지하는 단일 프로그램. 따로 재지 않았고 #49 리허설 때 잽니다 |
 | 합계 | 약 2.7GB | | 위 5개(2,752MiB). Colima VM에 이 합계와 VM 자체 몫이 들어가야 합니다 |
 
@@ -69,12 +69,15 @@ cp .env.example .env
 | `POSTGRES_PASSWORD` | DB 비밀번호. 비어 있으면 기동을 거부합니다. |
 | `AUTH_MODE` | 로그인 방식. `demo` 또는 `google`만 허용하고, 다른 값이면 백엔드가 뜨지 않습니다. **지금 로그인이 되는 값은 `demo`뿐입니다**(아래 주의). |
 | `HOLIDAY_API_KEY` | 특일정보 API 키(2.3절). 없어도 기동은 되지만 공휴일이 자동으로 들어오지 않습니다. |
+| `ALERT_WEBHOOK_URL` | 마감 알림을 보낼 메신저 채널 웹훅 주소. 디스크 경고(4.5절)와 백업 실패 알림(4.3절)도 같은 채널로 갑니다. 비어 있으면 알림만 보내지 않고 서비스는 정상으로 뜹니다. |
+| `ALERT_WEBHOOK_FORMAT` | `DISCORD`(시연) 또는 `SLACK`(운영). 웹훅 주소와 같은 메신저로 맞춥니다. |
 
 > **주의: 로그인 방식(`AUTH_MODE`)**
 > - 인수 시점에 구현된 로그인은 이메일·이름 확인 방식(`demo`)뿐입니다. 회사 Google 계정 로그인은 운영 측이 붙이기로 했습니다.
 > - `demo`는 계정 소유를 증명하지 않습니다. 등록된 이메일과 이름을 아는 사람은 누구나 그 사람으로 로그인할 수 있습니다.
 > - 해커톤 기간에는 운영 측 결정(2026-11-10)에 따라 앞단 인증 없이 `demo`만 쓰고, 접속 주소를 외부에 공개하지 않습니다(2.5절). 주소를 아는 사람은 등록된 사용자로 로그인할 수 있으므로, 실제 운영 전에 `demo`를 끄고 Google 로그인으로 바꿉니다.
 > - **데모 로그인 차단**: `.env`를 `AUTH_MODE=google`로 바꾸고 `docker compose up -d`로 백엔드를 다시 만듭니다. 데모 로그인 요청은 404로 거부됩니다. Google 로그인이 붙기 전에 바꾸면 **아무도 로그인할 수 없습니다**. 세션을 백엔드 메모리에 두므로 백엔드를 다시 만들면 이미 로그인한 사람도 모두 로그아웃됩니다.
+> - 운영 측 질의응답(2026-11-10)과 예시 데이터 안내에 나오는 `AUTH_MODE=test`(시험용 로그인)는 이 저장소의 `demo`와 같은 뜻입니다. 값은 `demo`로 적습니다. `test`를 넣으면 아래처럼 백엔드가 뜨지 않습니다.
 > - `demo`·`google` 외의 값(오타 포함)이면 백엔드가 기동하지 않고 재시작을 반복합니다. `docker compose -f compose.yaml logs backend`에 `AUTH_MODE는 demo 또는 google이어야 합니다` 메시지가 남습니다.
 
 전체 목록과 기본값은 [README 환경변수 표](../README.md#환경변수)에 있습니다. `.env`는 저장소에 올리지 않습니다.
@@ -95,8 +98,9 @@ mkdir -p data/uploads && sudo chown 10001:10001 data/uploads
 
 동작 방식:
 
-- 백엔드가 뜰 때와 매일 04:00(KST)에 올해부터 2년 뒤까지의 공휴일을 받아 없는 것만 추가합니다. 놓친 실행은 다음 기동 때 메워집니다.
+- 백엔드가 뜰 때와 매일 04:00(KST)에 올해부터 2년 뒤까지의 공휴일을 받아 제공 측과 맞춥니다. 새로 생긴 공휴일은 추가하고, 제공 측에서 빠진 공휴일(취소·날짜 변경)은 지웁니다. 응답이 기존의 절반 미만이면 장애로 보고 삭제는 건너뜁니다. 회사 휴무일은 건드리지 않습니다. 놓친 실행은 다음 기동 때 메워집니다.
 - 외부 호출이 실패해도 기존 공휴일은 지우지 않습니다. 관리자는 화면(OPS04)에서 수동 갱신할 수 있고, 키가 없으면 503으로 알려 줍니다.
+- 자동 갱신이 실패하면 마감 알림과 같은 채널(`ALERT_WEBHOOK_URL`)로 `[공휴일 갱신 실패]`와 마지막 성공일을 보냅니다. 실패가 이어지면 키 만료(공공데이터포털 마이페이지의 활용 기간)나 제공 측 장애를 확인합니다. 그동안 새 공휴일이 마감 계산에 들어가지 않으므로, 급한 휴일은 회사 휴무일로 직접 추가합니다. 키가 비어 있으면 갱신과 알림을 모두 건너뜁니다.
 - 키 담당이 바뀌면 새 담당이 키를 발급받아 `.env`를 바꾸고 위 3번을 다시 실행합니다.
 - 키를 채팅·문서·이슈에 붙여 넣지 않습니다.
 
@@ -104,13 +108,15 @@ mkdir -p data/uploads && sudo chown 10001:10001 data/uploads
 
 ```bash
 docker compose -f compose.yaml up -d --build
-docker compose -f compose.yaml ps        # db, backend, frontend 모두 (healthy) 인지 확인
+docker compose -f compose.yaml ps        # db, backend, frontend, nlp 모두 (healthy) 인지 확인
 docker compose -f compose.yaml logs backend --tail 50
 ```
 
 - 빈 DB면 백엔드가 뜨면서 Flyway(DB 구조를 버전별로 바꾸는 도구)가 스키마를 최신 상태로 만듭니다. 별도 마이그레이션 명령은 없습니다.
 - `backend`는 DB 연결까지 포함한 상태 확인(`/actuator/health`)이 성공해야 healthy가 됩니다. 첫 기동은 1분 정도 걸립니다.
 - `BASE_PATH`(앱이 붙는 경로, 예: `/portal`)는 프론트 번들에 고정되므로 값을 바꾸면 `--build`로 다시 빌드합니다.
+- `nlp`(문서 색인)는 첫 빌드 때 PyTorch(CPU)와 고정 임베딩 모델(`intfloat/multilingual-e5-small`, 리비전 고정)을 받아 이미지에 넣습니다. 첫 빌드만 몇 분 더 걸리고, 실행 중에는 외부에서 아무것도 받지 않습니다.
+- `nlp`는 backend만 부르는 내부 서비스라 호스트 포트를 열지 않고 접속 프록시에도 노출하지 않습니다. 업로드 폴더(`./data/uploads`)는 읽기 전용으로만 봅니다.
 
 ### 2.5 접속 프록시 (Cloudflare Tunnel)
 
@@ -149,6 +155,7 @@ docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (h
 
 - nginx가 `X-Forwarded-Proto`를 backend에 넘기고, backend는 사설 주소(Docker 네트워크)에서 온 이 헤더로 HTTPS 여부를 판단합니다(`server.forward-headers-strategy=native`).
 - HTTPS로 들어온 요청이면 세션 쿠키가 `Secure; HttpOnly; SameSite=Lax`로 나갑니다. 프록시 없이 `http`로 접속하면 `Secure`가 빠집니다(로컬 개발용).
+- 세션은 마지막 요청 후 4시간, 로그인 후 최대 12시간이 지나면 만료되고 다음 요청이 401 `SESSION_EXPIRED`입니다(#71, 운영 측 질의응답 기준). 값은 `backend/src/main/resources/application.properties`의 `server.servlet.session.timeout`, `app.session.max-age`입니다.
 - 확인 상태: 로컬(Windows, Docker Desktop)에서 `BASE_PATH=/portal`로 띄우고, 같은 cloudflared 이미지의 임시 주소(Quick Tunnel, `trycloudflare.com`)를 거쳐 HTTPS로 확인했습니다(2026-11-10). 화면 200, 쿠키 `Path=/portal; Secure; HttpOnly; SameSite=Lax`, 로그인 200(세션 ID 교체), CSRF 없는 로그아웃 403, CSRF 있는 로그아웃 204, `cloudflared tunnel ready` 성공. 운영 측 토큰과 사내 도메인 연결은 운영 측이 운영 Mac에서 진행합니다.
 - 직접 확인하는 방법(토큰 없이, 확인 후 바로 지웁니다. 실행 중에는 임시 주소를 아는 누구나 접속할 수 있으므로 예시 데이터만 있는 개발 PC에서만 쓰고, 실제 데이터가 있는 운영 장비에서는 실행하지 않습니다):
 
@@ -162,6 +169,8 @@ docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (h
 
 - 모든 서비스에 `restart: unless-stopped`가 있어 Docker(Colima)가 다시 뜨면 컨테이너도 다시 뜹니다. `docker compose stop`으로 직접 멈춘 서비스는 다시 뜨지 않습니다.
 - 장비 재부팅 후 Colima가 자동으로 뜨게 합니다: `brew services start colima`
+- **macOS 자동 로그인을 켭니다**(시스템 설정 > 사용자 및 그룹 > 자동으로 로그인). `brew services`와 매일 백업·운영 관찰(launchd)은 모두 로그인한 사용자 기준으로 돌기 때문에, 자동 로그인이 꺼져 있으면 macOS 업데이트·정전 등으로 재부팅된 뒤 **누군가 로그인하기 전까지 포털, 백업, 알림이 모두 멈춥니다**. 운영 Mac은 자동 로그인으로 둡니다(운영 측 답변 2026-11-19). FileVault가 켜져 있으면 macOS에서 자동 로그인을 쓸 수 없으니, 그때는 재부팅 후 바로 로그인하는 절차를 정해 둡니다.
+  - 자동 로그인을 쓰려면 FileVault(디스크 암호화)를 꺼야 합니다. 그러면 장비를 잃어버렸을 때 `data/`(DB·업로드)와 장비 안 `backups/`를 암호 없이 읽을 수 있게 됩니다(장비 밖 복사본은 age로 암호화되어 있어 영향 없음). FileVault를 끌지는 이 위험까지 포함해 운영 측이 결정합니다. 자동 로그인을 쓴다면 화면 잠금(시스템 설정 > 잠금 화면 > 화면 보호기 시작 또는 디스플레이가 꺼진 후 즉시 암호 요구)을 켜고, 장비를 잠긴 공간에 둡니다.
 - 확인 상태: **운영 Mac에서 재부팅 시험은 아직 하지 않았습니다**(#49). 리허설 후 결과를 여기에 적습니다.
 
 ## 4. 버전 올리기와 되돌리기 (데이터 보존)
@@ -171,6 +180,8 @@ docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (h
 ```bash
 # 1) 백업 (매일 자동 백업과 같은 스크립트, 4.3절). 마지막 줄에 만든 파일 이름이 나온다
 infra/backup/backup.sh
+#    컨테이너를 다시 만들면 이전 컨테이너 로그가 사라지므로 지금까지의 로그도 받아 둔다(4.5절)
+infra/ops/daily.sh
 
 # 2) 지금 버전을 적어 둔다 (되돌릴 때 필요)
 git rev-parse --short HEAD
@@ -209,20 +220,20 @@ infra/backup/restore.sh backups/db/portal-<시각>.dump backups/uploads/<시각>
 
 ### 4.3 매일 백업과 장비 밖 복사
 
-`infra/backup/backup.sh` 한 번이 다음을 합니다. 실패하면 0이 아닌 값으로 끝나고 로그에 `오류:` 줄을 남깁니다.
+`infra/backup/backup.sh` 한 번이 다음을 합니다. 실패하면 0이 아닌 값으로 끝나고 로그에 `오류:` 줄을 남기며, 마감 알림과 같은 채널(`ALERT_WEBHOOK_URL`)로 "[백업 실패] …"를 보냅니다(운영 측 결정 2026-11-19). 설정 오류나 `backups/.lock`이 남아 시작하지 못한 경우도 알립니다. 웹훅이 비어 있으면 로그에만 남깁니다.
 
 | 대상 | 저장 위치 | 방식 |
 | --- | --- | --- |
 | DB | `backups/db/portal-<시각>.dump` | `pg_dump` 압축 형식. 받은 뒤 `pg_restore --list`로 읽히는지 확인하고 나서야 완성본 이름으로 바꿉니다 |
 | 업로드 파일 | `backups/uploads/<시각>/` | `rsync --link-dest` 스냅숏. 전날과 같은 파일은 하드링크라 날마다 전체를 복사하지 않습니다 |
-| 보관 정리 | 위 두 곳과 장비 밖 | `BACKUP_KEEP_DAYS`(기본 14일)가 지난 것을 지웁니다. 새 백업이 성공한 뒤에만 지웁니다 |
+| 보관 정리 | 위 두 곳과 장비 밖 | `BACKUP_KEEP_DAYS`(기본 14일)가 지난 것을 지웁니다. 장비 밖 업로드만 `BACKUP_COPY_UPLOAD_KEEP_DAYS`(비우면 `BACKUP_KEEP_DAYS`와 같음)를 따릅니다. 새 백업이 성공한 뒤에만 지웁니다 |
 | 장비 밖 복사 | `BACKUP_COPY_DIR/db/portal-<시각>.dump.age`, `BACKUP_COPY_DIR/uploads/uploads-<시각>.tar.age` | age 공개키(`BACKUP_AGE_RECIPIENT`)로 암호화합니다. 업로드 파일은 그날 스냅숏 전체를 tar 하나로 묶습니다 |
-| 월 보관 (선택) | `BACKUP_COPY_DIR/monthly/` | `BACKUP_KEEP_MONTHS`가 1 이상이면 매달 첫 백업을 따로 두고 그 개월 수만큼 보관합니다. 기본 0(안 함). 예: 6개월이면 `BACKUP_KEEP_MONTHS=6` |
+| 월 보관 (선택) | `BACKUP_COPY_DIR/monthly/` | `BACKUP_KEEP_MONTHS`가 1 이상이면 매달 첫 백업을 따로 두고 그 개월 수만큼 보관합니다. 기본 0(안 함). 운영은 6개월(`BACKUP_KEEP_MONTHS=6`) |
 
-- 보관 기간과 장비 밖 저장소는 운영 측 답변(2026-11-10, 2026-11-11)을 따릅니다. `BACKUP_COPY_DIR`은 운영 관리자만 멤버인 Google 공유 드라이브를 운영 Mac에 동기화한 폴더입니다. 접근 권한은 운영 측이 공유 드라이브 멤버로 관리하고, 담당자가 바뀌면 멤버에서 빼서 회수합니다.
+- 보관 기간과 장비 밖 저장소는 운영 측 답변(2026-11-10, 2026-11-11, 2026-11-19)을 따릅니다. 운영 값은 장비 안 14일, 장비 밖 DB 14일·업로드 7일, 월 보관 6개월이고 `.env.example`에 그대로 적혀 있습니다. `BACKUP_COPY_DIR`은 운영 관리자만 멤버인 Google 공유 드라이브를 운영 Mac에 동기화한 폴더입니다. 운영 Mac의 Google Drive는 스트리밍 방식이라 폴더가 `~/Library/CloudStorage/GoogleDrive-<계정>/` 아래에 있습니다. 공유 드라이브 폴더 이름은 언어 설정에 따라 다르게 보일 수 있으므로, 터미널에서 그 폴더로 `cd`한 뒤 `pwd`로 나온 절대 경로를 `.env`에 적습니다(`~`는 쓰지 않습니다). 접근 권한은 운영 측이 공유 드라이브 멤버로 관리하고, 담당자가 바뀌면 멤버에서 빼서 회수합니다.
 - `BACKUP_COPY_DIR`을 비워 두면 장비 밖 복사를 건너뛰고 경고만 남깁니다. 값을 넣었는데 폴더가 없거나(Drive 연결 끊김) `BACKUP_AGE_RECIPIENT`가 비어 있으면 장비 밖에 아무것도 쓰지 않고 실패로 끝납니다(사용자 정보가 평문으로 올라가지 않게). 이때도 장비 안 백업은 만들어집니다.
 - 장비 안 `backups/`는 암호화하지 않습니다. 원본 DB와 같은 디스크에 있어 암호화로 지키는 것이 거의 없고, 4.2절 되돌리기를 장비 밖 키 없이 할 수 있게 하기 위해서입니다.
-- 장비 밖 업로드 백업은 날마다 전체를 올리므로 장비 밖 용량은 대략 "업로드 전체 크기 × 보관 일수"(월 보관을 켜면 개월 수만큼 더)입니다. 업로드가 크게 늘면 개발 담당에게 알립니다.
+- 장비 밖 업로드 백업은 날마다 전체를 올리므로 장비 밖 용량은 대략 "업로드 전체 크기 × (업로드 보관 일수 + 월 보관 개월 수)"입니다. 운영 값(7일, 6개월)과 연 10GB 추정이면 1년 뒤 약 130GB이고, DB 백업은 1GB 미만입니다. 업로드가 크게 늘면 개발 담당에게 알립니다.
 - 백업과 복구는 `backups/.lock`으로 동시에 돌지 않습니다. 스크립트가 강제 종료되어 이 폴더가 남았다면, 다른 백업·복구가 없는 것을 확인하고 `rmdir backups/.lock`으로 지웁니다.
 - 백업에는 사용자 정보가 들어 있습니다. 화면에서 지운 데이터와 파일도 장비 안과 장비 밖 백업에 보관 기간(기본 14일) 동안 남고, 월 보관을 켜면 월 보관본에는 그 개월 수만큼 남습니다.
 
@@ -264,7 +275,7 @@ tail -n 20 backups/backup.log                                                   
 - 저장소는 `~/Documents`나 `~/Desktop`이 아닌 곳(예: `~/ax-portal`)에 둡니다. macOS 개인정보 보호 설정 때문에 launchd에서 실행한 스크립트가 이 폴더들과 Google Drive 폴더를 읽지 못할 수 있습니다. `Operation not permitted`가 나오면 시스템 설정의 전체 디스크 접근 권한을 확인합니다(공식 문서 확인 필요).
 - Linux는 cron 한 줄로 같습니다: `30 2 * * * cd <저장소 경로> && infra/backup/backup.sh >> backups/backup.log 2>&1`
 
-**백업 확인 (운영 담당)**: 백업 실패 알림(9절, CL06)이 생기기 전까지는 실패해도 로그에만 남습니다.
+**백업 확인 (운영 담당)**: 스크립트가 실패하면 메신저로 알림이 옵니다. 다만 장비가 꺼져 있거나 로그인되지 않아(3절) launchd가 아예 돌지 않은 날은 알림도 없으므로, 아래 주 1회 확인은 그대로 합니다.
 
 - 등록한 날: 위 `kickstart`로 한 번 돌려 `백업 완료` 줄과 `BACKUP_COPY_DIR`에 새 덤프가 생긴 것을 확인하고, 복호화 키로 열리는지 확인합니다: `age -d -i portal-backup-key.txt "<BACKUP_COPY_DIR>/db/portal-<시각>.dump.age" | head -c 5`가 `PGDMP`를 출력하면 정상입니다.
 - 그 뒤 주 1회: 아래로 최근 날짜의 `백업 완료`가 있는지, `오류:` 줄이 없는지 확인합니다. 문제가 있으면 개발 담당에게 로그를 전달합니다.
@@ -300,6 +311,63 @@ docker compose -f compose.yaml -f compose.proxy.yaml up -d
   - 암호화(age 1.2.1): 장비 밖 파일이 age 형식이고 평문 덤프 문자열이 없음. 복호화한 덤프의 sha256이 장비 안 덤프와 같음. 장비 밖 암호화 백업으로 기존 장비 복구 43초, 33개 테이블 행 수 일치, 지운 업로드 파일이 복원되어 sha256 일치. `-k`가 없거나 틀린 키면 서비스를 멈추기 전에 실패(종료 코드 1). 공개키 없이 `BACKUP_COPY_DIR`만 있으면 장비 밖에 쓰지 않고 실패. 15일 지난 장비 밖 파일과 200일 지난 월 보관본(6개월 설정)이 지워지고, 같은 달 두 번째 백업은 월 보관본을 늘리지 않음.
   - 확인하지 못한 것: Mac(launchd 실행, macOS 기본 `rsync`의 `--link-dest`와 `tar`, Homebrew `age`, Google 공유 드라이브 폴더 권한)과 실제 규모 데이터의 백업·복구 시간. #49 리허설에서 확인합니다.
 
+### 4.5 운영 관찰 (로그 보관·디스크 경고)
+
+로그는 두 겹으로 다룹니다.
+
+| 층 | 방식 | 지키는 것 |
+| --- | --- | --- |
+| 컨테이너 로그 상한 | 모든 서비스에 json-file `max-size`(`LOG_MAX_SIZE`, 기본 `20m`)·`max-file`(`LOG_MAX_FILE`, 기본 `5`) | Colima VM 디스크. 서비스당 최대 100MB, 6개 서비스면 최대 약 600MB |
+| 날짜별 보관 | `infra/ops/daily.sh`가 매일 지난 실행 이후의 로그를 `logs/<날짜>/<서비스>.log.gz`로 저장하고 `LOG_KEEP_DAYS`(기본 14)가 지난 폴더를 지움 | 보관 기간 14일 |
+
+- json-file 상한은 용량 기준이라 기간을 보장하지 않습니다. 하루 로그가 상한(서비스당 100MB)을 넘으면 그날 앞부분은 날짜별 보관본에 들어가기 전에 밀려납니다. 로컬 실측은 컨테이너를 다시 띄운 뒤 약 40분 동안 서비스 4개 합계가 압축 후 약 6KB였습니다(개발 환경, 사용자 1명). 사용자 30명 규모에서 하루치는 리허설(#49)과 시범 운영 때 다시 잽니다.
+- 컨테이너를 다시 만들면(버전 올리기, 설정 변경 후 `up -d`) 이전 컨테이너의 로그는 Docker가 함께 지웁니다. 그래서 4.1절 버전 올리기 1단계에서 이 스크립트를 먼저 돌립니다.
+- 보관 구간은 지난 실행 시각부터 지금까지입니다. 장비가 꺼져 있던 날이 있어도 다음 실행이 이어 받습니다. 실행 시각은 `logs/.last-run`에 Unix 초로 남습니다.
+- 확인: `gzip -dc logs/<날짜>/backend.log.gz | tail`
+- 스크립트가 도는 중에 장비가 꺼지면 `logs/.lock`이 남아 다음 실행부터 "logs/.lock이 있습니다"로 실패합니다. 다른 실행이 없는 것을 확인(`ps aux | grep daily.sh`)하고 `rmdir logs/.lock`으로 지웁니다. 지난 실행 시각부터 이어 받으므로 그사이 로그도 다음 실행에 들어옵니다(json-file 상한을 넘겨 밀려난 부분은 제외).
+- 로그는 개인정보로 다룹니다. 애플리케이션이 이름·이메일을 직접 찍지는 않지만, 처리하지 못한 예외의 메시지(DB 제약 위반 등)에 입력값이 섞일 수 있습니다. `logs/`는 `LOG_KEEP_DAYS`가 지나면 지워지고, 백업(4.3절)에는 들어가지 않습니다.
+
+디스크 경고는 같은 스크립트가 두 곳을 봅니다. 하나라도 `DISK_WARN_PERCENT`(기본 80) 이상이면 마감 알림과 같은 채널(`ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_FORMAT`)로 "[디스크 경고] …"를 보냅니다. 웹훅이 비어 있으면 스크립트 로그에만 남깁니다.
+
+| 대상 | 무엇이 쌓이나 | 확인 명령 |
+| --- | --- | --- |
+| 장비(Mac) 디스크 | `data/`(DB·업로드), `backups/`, `logs/`. 운영 Mac의 Google Drive는 스트리밍 방식이라 장비 밖 백업은 올리기 전 임시 캐시만 차지합니다 | `df -h .` |
+| Colima VM 디스크 | 이미지, 컨테이너 로그, 빌드 캐시 | `docker compose -f compose.yaml exec db df -h /` |
+
+경고를 받았을 때 (위에서부터 안전한 순서):
+
+1. 무엇이 큰지 봅니다: `du -sh data/* backups/* logs/`, `docker system df`
+2. VM 디스크면 쓰지 않는 이미지와 빌드 캐시를 지웁니다: `docker image prune -f`, `docker builder prune -f`. 실행 중인 컨테이너의 이미지와 데이터(bind mount)는 지우지 않습니다. `docker system prune -a`나 `docker volume prune`은 쓰지 않습니다.
+3. 장비 디스크면 `BACKUP_KEEP_DAYS`, `LOG_KEEP_DAYS`를 줄이거나 장비 밖 업로드 백업 크기(4.3절)를 개발 담당과 상의합니다. `data/`는 직접 지우지 않습니다.
+
+**Mac 자동 실행 (launchd)**: 아래를 `~/Library/LaunchAgents/com.axportal.ops.plist`로 저장합니다. 매일 03:30(백업 02:30 다음, 공휴일 갱신 04:00 전)에 실행합니다.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.axportal.ops</string>
+  <key>ProgramArguments</key><array><string><저장소 경로>/infra/ops/daily.sh</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>
+  <!-- launchd는 PATH가 짧아 Homebrew로 설치한 docker를 찾지 못한다 -->
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StandardOutPath</key><string><저장소 경로>/logs/ops.log</string>
+  <key>StandardErrorPath</key><string><저장소 경로>/logs/ops.log</string>
+</dict>
+</plist>
+```
+
+```bash
+mkdir -p logs                                                                   # launchd가 로그 파일을 만들 폴더
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.axportal.ops.plist  # 등록
+launchctl kickstart gui/$(id -u)/com.axportal.ops                               # 지금 한 번 실행해 확인
+tail -n 5 logs/ops.log                                                          # "디스크 사용량"과 "완료" 줄 확인
+```
+
+- Linux는 cron 한 줄로 같습니다: `30 3 * * * cd <저장소 경로> && infra/ops/daily.sh >> logs/ops.log 2>&1`
+- 실패하면 0이 아닌 값으로 끝나고 `오류:` 줄을 남깁니다. 주 1회 백업 확인 때 함께 봅니다: `grep -E "완료|오류:" logs/ops.log | tail -n 7`
+
 ## 5. 보안 수정 반영
 
 OS 패키지와 베이스 이미지의 보안 수정은 **이미지를 다시 빌드해서** 반영합니다.
@@ -316,7 +384,7 @@ docker compose -f compose.yaml up -d
 
 ## 6. 예시 데이터 (시연·개발용)
 
-> **운영 장비에서는 실행하지 않습니다.** 예시 계정과 조직이 실제 데이터와 섞이고, 예시 데이터만 지우는 명령은 아직 없습니다(#53).
+> **운영 장비에서는 넣지 않습니다.** 예시 계정과 조직이 실제 데이터와 섞입니다. 잘못 넣었다면 아래 지우기 명령으로 걷어냅니다.
 
 시연·개발 환경에서만, 백엔드가 한 번 떠서 스키마가 만들어진 뒤에 넣습니다.
 
@@ -327,12 +395,43 @@ docker compose -f compose.yaml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$PO
 
 - 시드는 빈 DB 기준입니다. 이미 들어간 상태에서 다시 넣으면 실패하고 아무것도 바뀌지 않습니다(한 트랜잭션).
 
+예시 데이터만 지우기:
+
+```bash
+docker compose -f compose.yaml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < seed/dev-seed-clear.sql
+```
+
+- 시드가 넣은 행만 지웁니다. 사업·조직 단위·영역·문서 종류는 코드와 이름이 시드와 둘 다 같을 때, 사용자는 시드의 예시 이메일일 때만 지웁니다. 이름을 실제 값으로 바꾼 행은 실제 데이터로 보고 남깁니다.
+- 예시 사용자에게 딸린 가입 신청·역할·담당 영역도 함께 지웁니다.
+- 시연 중에 만든 과정·할 일·문서·감사 로그 등이 예시 데이터를 가리키고 있으면 **아무것도 지우지 않고 실패합니다**(한 트랜잭션, 외래키 오류로 어느 표가 막았는지 나옵니다). 이런 환경은 아래처럼 처음 상태로 되돌립니다.
+- 넣기 → 지우기 → 넣기를 반복할 수 있습니다.
+
+시연·UT 환경을 처음 상태로 되돌리기 (**운영 장비에서는 하지 않습니다**):
+
+시연·UT 중에 만든 기록까지 모두 걷어 내야 할 때는 DB와 업로드 폴더를 비운 뒤 시드를 다시 넣습니다. 운영 장비에는 시드를 넣지 않으므로 이 방법은 시연·UT 환경에만 씁니다.
+
+```bash
+docker compose down                                  # 모든 서비스를 멈춘다
+ts=$(date +%Y%m%d-%H%M%S)
+mv data/postgres "data/postgres.bak-$ts"             # 바로 지우지 않고 옮겨 둔다(되돌릴 수 있게)
+mv data/uploads "data/uploads.bak-$ts"
+mkdir -p data/uploads && sudo chown 10001:10001 data/uploads   # 2.2절과 같은 권한(Mac·Linux. Windows Docker Desktop은 생략)
+docker compose up -d                                 # 빈 DB로 뜨고 backend가 마이그레이션을 적용한다
+```
+
+- backend가 healthy가 된 뒤 위 "넣기" 명령으로 시드를 넣습니다.
+- 되돌리기: `docker compose down` 후 옮겨 둔 두 폴더를 `data/postgres`, `data/uploads`로 이름을 되돌리고 `docker compose up -d`.
+- 확인이 끝나면 `.bak-*` 폴더를 지웁니다. 시연·UT 중에 입력한 이름·이메일 같은 개인정보가 남아 있을 수 있습니다.
+
 ## 7. (개발자용) 테스트 실행
 
 운영 담당은 건너뛰어도 됩니다. 전체 백엔드 테스트는 PostgreSQL(pgvector)이 필요합니다.
 
 ```bash
 docker compose up -d db                  # 로컬 override로 127.0.0.1:5432가 열린다
+# 테스트 전용 DB. 처음 한 번만 만든다(테스트는 TRUNCATE를 쓰므로 개발 DB와 분리). 이미 있으면 오류만 나고 넘어간다
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE portal_test"'
 set -a; . ./.env; set +a                 # POSTGRES_PASSWORD 등을 셸에 내보낸다
 cd backend && ./gradlew test
 ```
@@ -341,7 +440,7 @@ cd backend && ./gradlew test
 
 ```bash
 # 테스트 DB (비밀번호 없이 접속. 끝나면 지운다)
-docker run -d --name portal-testdb -e POSTGRES_DB=portal -e POSTGRES_USER=portal \
+docker run -d --name portal-testdb -e POSTGRES_DB=portal_test -e POSTGRES_USER=portal \
   -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg17
 # 같은 네트워크에서 JDK 21로 테스트. Gradle 캐시는 볼륨에 남겨 다음 실행을 빠르게 한다
 docker run --rm --network container:portal-testdb -e TZ=Asia/Seoul \
@@ -378,9 +477,6 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 | 항목 | 명세 요구 | 상태 |
 | --- | --- | --- |
 | 사내 도메인 연결 | 사내 도메인 + HTTPS로 접속 | 구성과 임시 주소 확인은 2.5절. 토큰·도메인 연결은 운영 측이 운영 Mac에서 진행 |
-| 백업 실패 알림 | 백업이 실패하면 운영 담당이 알 수 있어야 함 | 미구현. 지금은 종료 코드와 `backups/backup.log`만 남고, 운영 담당이 주 1회 확인(4.3절). 메신저 알림(CL06)이 생기면 연결 |
 | 운영 Mac 실측 | 운영 장비에서 설치·재부팅 확인 | 미실시 (#49). 현재 확인은 Windows(x86_64) 로컬과 CI(arm64 빌드) |
-| 운영 관찰 | 로그 14일 보관, 디스크 사용량 경고 | 미구현 (#52) |
-| 예시 데이터 지우기 | 한 명령으로 예시 데이터만 삭제 | 미구현 (#53) |
 | 운영 로그인 | 회사 Google 계정 로그인 | 운영 측이 붙이기로 함. 그전까지 `demo`(2.2절 주의) |
-| NLP(물어보기) 컨테이너 | 운영 장비 안에서 임베딩 모델 실행, 2GB 이하 | 미구현. NLP가 HTTP 서비스로 정해진 뒤 진행 |
+| 물어보기(ASK) | 운영 장비 안에서 질문 분류·문서 검색 | 문서 색인 서비스(`nlp`)만 compose에 있음. 물어보기 API(ASK01)는 미구현 |

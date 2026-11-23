@@ -22,7 +22,7 @@ test('BOM, 열 순서, 따옴표 안의 쉼표·개행·이스케이프와 공�
   const text = '\uFEFF' + columns.toReversed().join(',') + '\r\n' + fields.toReversed().join(',');
   const rows = reviewCsv(readCsv(text), mockCourses(), '사업 1');
   assert.equal(rows[0].fields[2], '예시, "과정"\nA');
-  assert.equal(rows[0].assignees, '오세진 · 정도윤');
+  assert.equal(rows[0].assignees, '예시 사용자 1 · 예시 사용자 2');
   assert.equal(rows[0].verdict, '추가');
 });
 

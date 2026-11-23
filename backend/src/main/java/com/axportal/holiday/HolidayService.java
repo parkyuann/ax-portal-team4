@@ -4,14 +4,24 @@ import com.axportal.common.audit.AuditLog;
 import com.axportal.common.audit.AuditLogRepository;
 import com.axportal.common.error.ApiException;
 import com.axportal.common.error.ErrorCode;
+import com.axportal.task.TaskRepository;
+import com.axportal.task.TaskRescheduler;
+import com.axportal.task.domain.Task;
+import com.axportal.task.domain.TaskStatus;
+import com.axportal.task.schedule.DueDateCalculator;
+import com.axportal.task.schedule.Holidays;
 import com.axportal.user.UserRoleRepository;
 import com.axportal.user.domain.UserRole;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,15 +38,17 @@ public class HolidayService {
     private final HolidayRepository repository;
     private final UserRoleRepository userRoleRepository;
     private final AuditLogRepository auditLogRepository;
+    private final TaskRepository taskRepository;
     private final TransactionTemplate transaction;
 
     public HolidayService(HolidayApiClient apiClient, HolidayRepository repository,
                           UserRoleRepository userRoleRepository, AuditLogRepository auditLogRepository,
-                          PlatformTransactionManager transactionManager) {
+                          TaskRepository taskRepository, PlatformTransactionManager transactionManager) {
         this.apiClient = apiClient;
         this.repository = repository;
         this.userRoleRepository = userRoleRepository;
         this.auditLogRepository = auditLogRepository;
+        this.taskRepository = taskRepository;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -91,7 +103,8 @@ public class HolidayService {
         }
         // 한계: 수동 갱신과 예약 갱신이 같은 순간에 겹치면 유니크 제약 위반으로 한쪽이 실패한다. 다음 실행에서 메워진다
         repository.saveAll(toAdd);
-        // 쉬는 날이 바뀌면 미완료 마감 재계산이 필요하다(질의응답 25번). 마감 계산(BE06)이 생기면 여기서 연결한다(#36)
+        // 같은 트랜잭션 안에서 마감도 다시 잡는다. 휴일만 바뀌고 마감은 그대로인 상태가 남지 않게 한다
+        reschedule(Stream.concat(toAdd.stream(), toRemove.stream()).map(Holiday::getDate).toList());
 
         return new RefreshResult(toAdd.size(), 0, received.size() - toAdd.size(), toRemove.size(), removalSkipped);
     }
@@ -115,7 +128,7 @@ public class HolidayService {
      * OPS02. 회사 휴무일 추가.
      * 그 날이 이미 쉬는 날(공휴일이든 회사 휴무일이든)이면 거절해 관리자가 같은 날을 두 번 넣지 않게 한다.
      * 반대로 자동 갱신은 회사 휴무일이 있는 날의 공휴일도 저장한다. 외부 데이터를 버리면 휴무일을 지울 때 공휴일까지 사라진다.
-     * 미완료 마감 재계산은 마감 계산(BE06)이 생기면 연결한다(#36).
+     * 미완료 마감은 같은 트랜잭션에서 다시 잡는다(#36).
      */
     @Transactional
     public Holiday addManual(Long actorId, LocalDate date, String name) {
@@ -128,8 +141,9 @@ public class HolidayService {
             throw new ApiException(ErrorCode.HOLIDAY_ALREADY_EXISTS, List.of(new ApiException.FieldError(
                     "date", "DUPLICATE", "이미 '" + names + "'(으)로 등록된 날짜입니다.")));
         }
-        Holiday saved = repository.save(new Holiday(date, name.strip(), Holiday.Source.MANUAL));
-        audit("HOLIDAY_CREATE", date.toString(), actorId);
+        Holiday saved = repository.saveAndFlush(new Holiday(date, name.strip(), Holiday.Source.MANUAL));
+        TaskRescheduler.Result result = reschedule(List.of(date));
+        audit("HOLIDAY_CREATE", date.toString(), actorId, counts(result));
         return saved;
     }
 
@@ -142,8 +156,10 @@ public class HolidayService {
             throw new ApiException(ErrorCode.HOLIDAY_NOT_MANUAL);
         }
         repository.delete(holiday);
+        repository.flush();
+        TaskRescheduler.Result result = reschedule(List.of(holiday.getDate()));
         // 행이 사라지면 숫자 id는 의미가 없어 날짜로 남긴다
-        audit("HOLIDAY_DELETE", holiday.getDate().toString(), actorId);
+        audit("HOLIDAY_DELETE", holiday.getDate().toString(), actorId, counts(result));
     }
 
     /** OPS04. 관리자가 직접 누르는 갱신. 예약 갱신과 같은 refresh를 쓰고, 외부 실패는 502로 알린다. */
@@ -183,8 +199,48 @@ public class HolidayService {
                 List.of(new ApiException.FieldError(field, "INVALID", message)));
     }
 
+    /**
+     * 쉬는 날이 바뀐 날짜들에 걸리는 미완료 할 일의 마감을 다시 잡는다(#36, 질의응답 25번 "자동 재계산").
+     *
+     * 원래 날짜(raw_date)가 바뀐 날보다 앞선 할 일은 당길 일이 없어 뺀다. 뒤쪽은 연휴가 이어지면
+     * 얼마든지 멀리 영향을 줄 수 있어 자르지 않는다.
+     * ponytail: 바뀐 날 이후 미완료 할 일을 전부 다시 계산한다. 수백 건 수준이라 충분하다.
+     * 수만 건으로 늘면 바뀐 날부터 이어지는 쉬는 날 구간까지만 고르도록 좁힌다
+     */
+    private TaskRescheduler.Result reschedule(Collection<LocalDate> changedDates) {
+        if (changedDates.isEmpty()) {
+            return new TaskRescheduler.Result(0, 0, 0);
+        }
+        LocalDate from = changedDates.stream().min(Comparator.naturalOrder()).orElseThrow();
+        List<Task> tasks = taskRepository.findByStatusAndRawDateGreaterThanEqual(TaskStatus.TODO, from);
+        if (tasks.isEmpty()) {
+            return new TaskRescheduler.Result(0, 0, 0);
+        }
+        // 원래 날짜에서 앞으로 당길 수 있는 만큼까지 쉬는 날을 읽는다. 안 읽은 날은 영업일로 취급되어 조용히 틀린다
+        LocalDate lastRaw = tasks.stream().map(Task::getRawDate).max(Comparator.naturalOrder()).orElseThrow();
+        Holidays holidays = Holidays.from(repository.findByDateBetween(
+                from.minusDays(DueDateCalculator.MAX_SHIFT_DAYS), lastRaw));
+
+        TaskRescheduler.Result result = TaskRescheduler.forHolidays(tasks, holidays);
+        // 바로 반영해 다른 사용자의 동시 완료와 겹친 경우(낙관적 잠금 충돌)를 이 트랜잭션 안에서 드러낸다
+        taskRepository.saveAllAndFlush(tasks);
+        // 예약 갱신은 실행한 사람이 없어 감사 로그 대신 애플리케이션 로그로 남는다
+        log.info("쉬는 날 변경으로 마감을 다시 잡았습니다 from={} recalculated={} changed={}",
+                from, result.recalculated(), result.changed());
+        return result;
+    }
+
+    private static Map<String, String> counts(TaskRescheduler.Result result) {
+        return Map.of("recalculated", String.valueOf(result.recalculated()),
+                "changed", String.valueOf(result.changed()));
+    }
+
     private void audit(String action, String targetId, Long actorId) {
-        auditLogRepository.save(AuditLog.of(action, "HOLIDAY", targetId, actorId));
+        audit(action, targetId, actorId, null);
+    }
+
+    private void audit(String action, String targetId, Long actorId, Map<String, String> changes) {
+        auditLogRepository.save(AuditLog.of(action, "HOLIDAY", targetId, actorId, changes));
     }
 
     private static String key(Holiday holiday) {

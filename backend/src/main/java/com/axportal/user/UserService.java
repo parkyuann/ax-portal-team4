@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -291,6 +292,122 @@ public class UserService {
                 AuditLog.of("USER_REJECT", "USER", String.valueOf(target.getId()), actorId));
 
         return signupApplicationService.toResponse(application);
+    }
+
+    /**
+     * USR04 관리자의 사용자 수정. 승인된 사용자의 상태·소속·영역·역할을 고친다.
+     *
+     * 보내지 않은 필드는 그대로 둔다. orgUnitId만 "안 보냄"과 "null"이 다른 뜻이라
+     * 요청 객체가 setter 호출 여부를 들고 있다.
+     *
+     * 세 가지를 막는다.
+     *   PENDING·REJECTED를 ACTIVE로   승인(USR03)을 건너뛰는 뒷문이 된다
+     *   자기 자신을 INACTIVE로        UserStatusFilter 때문에 스스로 잠긴다
+     *   자기 ADMIN 역할 제거          마지막 관리자면 되돌릴 경로가 없어진다
+     */
+    @Transactional
+    public UserResponse updateByAdmin(Long actorId, String targetUserId,
+                                      AdminUserUpdateRequest request) {
+        // 리더는 이 API를 쓸 수 없다(명세 USR04). 권한을 상태·버전보다 먼저 본다
+        adminGuard.require(actorId);
+
+        User target = userRepository.findById(parseId(targetUserId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (target.getVersion() != request.getVersion()) {
+            throw new ApiException(ErrorCode.VERSION_CONFLICT);
+        }
+
+        boolean self = target.getId().equals(actorId);
+        applyStatus(target, request.getStatus(), self);
+
+        try {
+            if (request.isOrgUnitIdPresent()) {
+                target.changeOrgUnit(toId(request.getOrgUnitId()));
+            }
+            if (request.getAreaIds() != null) {
+                replaceAreas(target.getId(), request.getAreaIds());
+            }
+            if (request.getRoles() != null) {
+                replaceRoles(target.getId(), request.getRoles(), self);
+            }
+            // 역할·영역은 다른 테이블이라 그것만 고치면 users 행이 그대로다.
+            // 행을 건드려야 @Version 이 올라 동시 수정이 409 로 걸린다
+            target.markUpdated();
+            userRepository.saveAndFlush(target);
+        } catch (DataIntegrityViolationException e) {
+            // 없는 조직·영역 id를 보낸 경우다. 어느 값이 문제인지는 제약 이름으로만
+            // 알 수 있어 필드를 특정하지 않는다. 미리 존재를 확인하면 더 친절해진다
+            throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
+
+        auditLogRepository.save(
+                AuditLog.of("USER_UPDATE", "USER", String.valueOf(target.getId()), actorId));
+
+        return userContextAssembler.toUserResponse(target);
+    }
+
+    /**
+     * 상태 변경. ACTIVE와 INACTIVE 사이만 오간다.
+     * PENDING·REJECTED를 여기서 올리면 신청 기록도 역할 부여 검사도 남지 않는다.
+     */
+    private void applyStatus(User target, UserStatus status, boolean self) {
+        if (status == null) {
+            return;
+        }
+        if (status != UserStatus.ACTIVE && status != UserStatus.INACTIVE) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                    new ApiException.FieldError("status", "INVALID",
+                            "ACTIVE 또는 INACTIVE만 지정할 수 있습니다.")));
+        }
+        if (!target.isActive() && !target.isInactive()) {
+            throw new ApiException(ErrorCode.INVALID_USER_STATE);
+        }
+        // 스스로 잠그면 UserStatusFilter가 다음 요청부터 막아 되돌릴 수 없다
+        if (self && status == UserStatus.INACTIVE) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                    new ApiException.FieldError("status", "SELF_DEACTIVATE",
+                            "자신을 비활성으로 바꿀 수 없습니다.")));
+        }
+        if (status == UserStatus.ACTIVE) {
+            target.activate();
+        } else {
+            target.deactivate();
+        }
+    }
+
+    /** 담당 영역 통째 교체. 빈 목록이면 전부 해제된다. */
+    private void replaceAreas(Long userId, List<String> areaIds) {
+        userAreaRepository.deleteByUserId(userId);
+        userAreaRepository.flush();
+        userAreaRepository.saveAll(areaIds.stream()
+                .map(this::parseId)
+                .distinct()
+                .map(areaId -> UserArea.of(userId, areaId))
+                .toList());
+        userAreaRepository.flush();
+    }
+
+    /**
+     * 역할 통째 교체. 빈 목록이면 전부 해제된다.
+     * 관리자가 부르는 API라 ADMIN 부여를 막지 않는다. 범위 조합은 승인과 같은 규칙이다.
+     */
+    private void replaceRoles(Long userId, List<RoleAssignmentInput> inputs, boolean self) {
+        inputs.forEach(this::validateScopePair);
+
+        // 관리자를 만드는 경로가 이 API뿐이라, 마지막 관리자가 스스로 떼면 막힌다
+        if (self && inputs.stream().noneMatch(input -> input.role() == Role.ADMIN)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                    new ApiException.FieldError("roles", "SELF_ADMIN_REMOVAL",
+                            "자신의 관리자 역할은 뺄 수 없습니다.")));
+        }
+
+        userRoleRepository.deleteByUserId(userId);
+        userRoleRepository.flush();
+        userRoleRepository.saveAll(inputs.stream()
+                .map(input -> UserRole.of(userId, input.role(), input.scopeType(),
+                        toId(input.scopeId())))
+                .toList());
+        userRoleRepository.flush();
     }
 
     /**

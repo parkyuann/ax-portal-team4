@@ -7,7 +7,7 @@ export interface AuthUser {
   name: string;
   email: string;
   status: UserStatus;
-  roles?: { id: string; role: string }[];
+  roles?: RoleAssignment[];
 }
 export interface Application {
   status: string;
@@ -18,4 +18,19 @@ export interface Application {
   rejectionReason?: string | null;
   version: number;
 }
-export interface AuthContext { user: AuthUser; application?: Application | null }
+export interface AuthContext {
+  user: AuthUser;
+  application?: Application | null;
+  availableBusinesses: { id: string; name: string }[];
+  activeBusinessId: string | null;
+  activeRoleAssignmentId: string | null;
+  permissions: string[];
+}
+
+export interface RoleAssignment {
+  id: string;
+  role: 'ASSIGNEE' | 'LEADER' | 'ADMIN' | 'VIEWER';
+  scopeType: 'ORG_UNIT' | 'AREA' | 'GLOBAL';
+  scopeId: string | null;
+  businessId: string | null;
+}

@@ -1,8 +1,0 @@
-.leader-course-progress { margin-top: 20px; }
-.leader-course-table-wrap { overflow-x: auto; border: 1px solid var(--ds-border); border-radius: 8px; }
-.leader-course-table-wrap table { width: 100%; border-collapse: collapse; text-align: left; }
-.leader-course-table-wrap :is(th, td) { padding: 12px 14px; }
-.leader-course-table-wrap thead { background: var(--ds-subtle); color: var(--ds-secondary); }
-.leader-course-table-wrap tbody tr { border-top: 1px solid var(--ds-border); }
-.leader-course-table-wrap td { white-space: nowrap; }
-.leader-course-table-wrap td[data-overdue='true'] { color: var(--ds-danger); font-weight: 600; }

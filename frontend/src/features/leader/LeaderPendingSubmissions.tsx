@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Alert, Button, Card, Input, Select } from 'antd';
 import { ConfirmDialog, FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 import { TaskDetailDialog } from '../tasks/TaskDetailDialog.tsx';
-import './leader-pending-submissions.css';
 
 
 export type ReviewSubmission = (task: Task) => void | 'already-reviewed' | Promise<void | 'already-reviewed'>;
@@ -38,7 +37,7 @@ export function LeaderPendingSubmissions({ tasks, onReview, onViewAll, showFilte
   if (state === 'error') return <FeedbackState state="error" title="리더 확인 대기 목록을 불러오지 못했습니다."
     description="잠시 후 다시 시도해 주세요." onRetry={onRetry} />;
 
-  return <Card className="leader-pending-submissions" title="리더 확인이 필요한 제출 메모"
+  return <Card className="leader-pending-submissions mt-5" title="리더 확인이 필요한 제출 메모"
     extra={onViewAll && <Button type="link" onClick={onViewAll}>완료 확인 전체 보기 →</Button>}>
     {reviewConflict && <Alert className="mb-4" type="warning" showIcon closable
       title="다른 리더가 이미 확인한 업무입니다." description="최신 처리 상태를 목록에 반영했습니다."
@@ -51,8 +50,8 @@ export function LeaderPendingSubmissions({ tasks, onReview, onViewAll, showFilte
     </div>}
     {visible.length ? <>
       <StatusTag tone="warning">리더 확인 대기 {pending.length}건</StatusTag>
-      {showFilters && <span className="leader-pending-result ds-muted" role="status">{visible.length}건 표시</span>}
-      <ul className="leader-pending-list">
+      {showFilters && <span className="leader-pending-result ds-muted ms-2 text-xs" role="status">{visible.length}건 표시</span>}
+      <ul className="leader-pending-list mt-3 mb-0 list-none p-0 [&_li]:grid [&_li]:gap-2 [&_li]:border-0 [&_li]:border-t [&_li]:border-solid [&_li]:border-(--ds-border) [&_li]:py-3 [&_time]:ms-2 [&_time]:text-xs [&_time]:text-(--ds-secondary) [&_.ant-btn-link]:px-0 [&_p]:m-0">
         {visible.map(({ task, submission }) => <li key={task.id}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -67,7 +66,7 @@ export function LeaderPendingSubmissions({ tasks, onReview, onViewAll, showFilte
             </div>
           </div>
           <p><strong>{task.title}</strong> <span className="ds-muted">{task.course}</span></p>
-          <p className="leader-pending-memo">{submission?.memo?.trim() || '제출 메모 없음'}</p>
+          <p className="leader-pending-memo whitespace-pre-wrap wrap-anywhere rounded-md bg-(--ds-subtle) p-2.5">{submission?.memo?.trim() || '제출 메모 없음'}</p>
         </li>)}
       </ul>
     </> : <FeedbackState state="empty" title={pending.length ? '검색·필터 조건에 맞는 제출이 없습니다.' : '리더 확인 대기 중인 제출이 없습니다.'} />}

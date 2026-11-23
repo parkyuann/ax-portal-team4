@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="503.5" height="503.5" viewBox="0 0 503.5 503.5" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path id="Ellipse 2" d="M503.5 235.5C503.5 365.563 392.525 503.5 275.601 503.5C158.677 503.5 0 365.563 0 235.5C0 105.437 174.867 0 291.791 0C408.715 0 503.5 105.437 503.5 235.5Z" fill="url(#paint0_linear_0_29)" fill-opacity="0.2"/>
+<defs>
+<linearGradient id="paint0_linear_0_29" x1="108.264" y1="125.914" x2="251.75" y2="503.5" gradientUnits="userSpaceOnUse">
+<stop stop-color="#181A20"/>
+<stop offset="1" stop-color="#FF6000"/>
+</linearGradient>
+</defs>
+</svg>

@@ -1,0 +1,467 @@
+package com.axportal.ask;
+
+import com.axportal.ask.NlpSearchClient.IntentHit;
+import com.axportal.ask.NlpSearchClient.NlpSearchException;
+import com.axportal.ask.NlpSearchClient.PassageHit;
+import com.axportal.ask.NlpSearchClient.SearchResult;
+import com.axportal.ask.domain.QuestionLog;
+import com.axportal.ask.domain.QuestionLogCandidate;
+import com.axportal.ask.dto.AskRequest;
+import com.axportal.ask.dto.AskResult;
+import com.axportal.ask.dto.AskResult.Answer;
+import com.axportal.ask.dto.AskResult.Candidate;
+import com.axportal.ask.dto.AskResult.Citation;
+import com.axportal.ask.dto.AskSelectionRequest;
+import com.axportal.ask.dto.NoAnswerResponse;
+import com.axportal.common.error.ApiException;
+import com.axportal.common.error.ErrorCode;
+import com.axportal.common.security.BusinessAccessGuard;
+import com.axportal.document.DocumentRepository;
+import com.axportal.document.domain.Document;
+import com.axportal.knowledge.IntentRepository;
+import com.axportal.knowledge.QaItemRepository;
+import com.axportal.knowledge.domain.Intent;
+import com.axportal.knowledge.domain.QaItem;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * ASK01~ASK03 물어보기.
+ *
+ * NLP는 점수가 붙은 후보만 준다. 무엇을 보여 줄지는 여기서 정하고, 후보가 가리키는
+ * 의도와 대상은 매번 현재 DB로 다시 확인한다. NLP 색인은 낡았을 수 있어 내려간 Q&A나
+ * 문서, 남의 사업 자료가 그대로 나가면 안 된다(명세 ASK01·ASK02).
+ *
+ * 분기는 점수 기준 두 개로 나뉜다. 가장 높은 의도가 answer-threshold 이상이면 그 의도의
+ * 대상으로 바로 답한다. 그보다 낮아도 candidate-threshold 이상인 의도가 있으면 후보로
+ * 보여 준다. 의도가 없으면 passage-threshold 이상인 문서 구절이 있을 때 문서로, 아무것도
+ * 없으면 "답 없음"이다.
+ *
+ * 질문 원문은 로그에 남기지 않는다. 개인정보가 걸린 질문은 저장하지 않고 거절한다.
+ *
+ * ASK01의 NLP 호출은 트랜잭션 밖이다. 선택(ASK02)과 답 없음(ASK03)은 NLP를 부르지
+ * 않아 메서드 단위 트랜잭션이다.
+ */
+@Service
+@RequiredArgsConstructor
+public class AskService {
+
+    private static final int MAX_CANDIDATES = 3;
+    private static final int MAX_CITATIONS = 3;
+    private static final int MAX_EXCERPT_LENGTH = 500;
+    private static final int MAX_QUESTION_LENGTH = 1000;
+    private static final int MAX_VERSION_LENGTH = 100;
+
+    private final QuestionLogRepository logRepository;
+    private final QuestionLogCandidateRepository candidateRepository;
+    private final IntentRepository intentRepository;
+    private final QaItemRepository qaItemRepository;
+    private final DocumentRepository documentRepository;
+    private final NlpSearchClient nlpSearchClient;
+    private final PersonalDataDetector personalDataDetector;
+    private final BusinessAccessGuard businessAccessGuard;
+    private final TransactionTemplate transactionTemplate;
+
+    /** 이 점수 이상이면 가장 높은 의도의 대상으로 바로 답한다. NLP 점수 분포에 맞춰 정한다. */
+    @Value("${app.ask.answer-threshold:0.8}")
+    private double answerThreshold;
+
+    /** 이 점수 이상인 의도는 후보로 보여 준다. */
+    @Value("${app.ask.candidate-threshold:0.4}")
+    private double candidateThreshold;
+
+    /**
+     * 이 점수 이상인 문서 구절만 문서 답으로 보여 준다. 벡터 검색은 항상 가장 가까운
+     * 구절을 주므로 기준이 없으면 관련 없는 질문에도 구절이 답으로 나간다.
+     */
+    @Value("${app.ask.passage-threshold:0.4}")
+    private double passageThreshold;
+
+    /** 이미 확인한 의도와 그 대상의 현재 모습. */
+    private record Resolved(AskResultType type, Answer answer,
+                            List<Citation> citations, String screenPath) {
+    }
+
+    private record Hit(Intent intent, double score, Resolved resolved) {
+    }
+
+    private record Passage(Document document, int page, String excerpt, double score) {
+    }
+
+    // =====================================================
+    // ASK01
+    // =====================================================
+
+    public AskResult ask(Long actorId, AskRequest request) {
+        Long businessId = bodyId(request.businessId());
+        businessAccessGuard.require(actorId, businessId);
+
+        String question = request.question().trim();
+        if (question.isEmpty() || question.length() > MAX_QUESTION_LENGTH) {
+            throw fieldError("question", "INVALID", "질문은 1자 이상 1000자 이하로 입력해 주세요.");
+        }
+        if (personalDataDetector.containsPersonalData(question)) {
+            throw new ApiException(ErrorCode.PERSONAL_DATA_DETECTED, List.of(
+                    new ApiException.FieldError("question", "PERSONAL_DATA",
+                            "개인정보로 보이는 내용을 빼고 다시 입력해 주세요.")));
+        }
+
+        // NLP 호출은 트랜잭션 밖에서 한다. 느린 응답이 DB 연결을 붙잡지 않게 하려는 것이다.
+        // 호출이 끝난 뒤의 확인과 저장만 한 트랜잭션으로 묶는다
+        SearchResult found = search(businessId, question);
+        return transactionTemplate.execute(
+                status -> answer(actorId, businessId, question, found));
+    }
+
+    /** 검색 결과를 현재 DB로 확인하고 질문 기록을 저장한다. */
+    private AskResult answer(Long actorId, Long businessId, String question,
+                             SearchResult found) {
+        List<Passage> passages = validPassages(businessId, found.passages());
+        List<Hit> hits = validHits(businessId, found.intents(), passages);
+
+        String model = limit(found.modelVersion());
+        String content = limit(found.contentVersion());
+
+        if (!hits.isEmpty() && hits.get(0).score() >= answerThreshold) {
+            Hit top = hits.get(0);
+            QuestionLog log = logRepository.save(QuestionLog.create(
+                    businessId, actorId, question, top.resolved().type().dbValue(),
+                    top.intent().getId(), model, content));
+            return toResult(log.getId(), top.resolved(), top.intent().getId(),
+                    top.score(), List.of());
+        }
+
+        List<Hit> candidates = hits.stream()
+                .filter(h -> h.score() >= candidateThreshold)
+                .limit(MAX_CANDIDATES)
+                .toList();
+        if (!candidates.isEmpty()) {
+            QuestionLog log = logRepository.save(QuestionLog.create(
+                    businessId, actorId, question, AskResultType.CANDIDATES.dbValue(),
+                    null, model, content));
+            List<Candidate> shown = new ArrayList<>();
+            for (int i = 0; i < candidates.size(); i++) {
+                Hit hit = candidates.get(i);
+                BigDecimal score = round4(hit.score());
+                candidateRepository.save(QuestionLogCandidate.create(
+                        log.getId(), i + 1, hit.intent().getId(), score));
+                shown.add(new Candidate(String.valueOf(hit.intent().getId()),
+                        hit.intent().getName(), score.doubleValue()));
+            }
+            return new AskResult(String.valueOf(log.getId()), AskResultType.CANDIDATES,
+                    shown.get(0).score(), null, null, shown, List.of(), null);
+        }
+
+        List<Passage> relevant = passages.stream()
+                .filter(p -> p.score() >= passageThreshold)
+                .toList();
+        if (!relevant.isEmpty()) {
+            QuestionLog log = logRepository.save(QuestionLog.create(
+                    businessId, actorId, question, AskResultType.DOCUMENTS.dbValue(),
+                    null, model, content));
+            List<Citation> citations = relevant.stream()
+                    .limit(MAX_CITATIONS)
+                    .map(this::toCitation)
+                    .toList();
+            return new AskResult(String.valueOf(log.getId()), AskResultType.DOCUMENTS,
+                    round4(relevant.get(0).score()).doubleValue(),
+                    null, null, List.of(), citations, null);
+        }
+
+        QuestionLog log = logRepository.save(QuestionLog.create(
+                businessId, actorId, question, AskResultType.NO_ANSWER.dbValue(),
+                null, model, content));
+        return new AskResult(String.valueOf(log.getId()), AskResultType.NO_ANSWER,
+                0, null, null, List.of(), List.of(), null);
+    }
+
+    // =====================================================
+    // ASK02
+    // =====================================================
+
+    @Transactional
+    public AskResult select(Long actorId, String logId, AskSelectionRequest request) {
+        QuestionLog log = findOwnLog(actorId, logId);
+        businessAccessGuard.require(actorId, log.getBusinessId());
+        Long intentId = bodyId(request.intentId());
+
+        // 이미 "답 없음"으로 닫은 질문은 다시 고를 수 없다
+        if (log.isNoAnswer()) {
+            throw new ApiException(ErrorCode.ASK_ALREADY_HANDLED);
+        }
+        QuestionLogCandidate chosen = candidateRepository
+                .findByQuestionLogIdOrderByRankNoAsc(log.getId()).stream()
+                .filter(c -> c.getIntentId().equals(intentId))
+                .findFirst()
+                .orElseThrow(() -> fieldError("intentId", "NOT_A_CANDIDATE",
+                        "이 질문에 제시한 후보가 아닙니다."));
+        // 같은 후보를 다시 고르는 것은 같은 결과다. 다른 후보로 바꿀 수는 없다
+        if (log.getSelectedIntentId() != null && !log.getSelectedIntentId().equals(intentId)) {
+            throw new ApiException(ErrorCode.ASK_ALREADY_HANDLED);
+        }
+
+        Intent intent = intentRepository.findById(intentId)
+                .orElseThrow(() -> fieldError("intentId", "INACTIVE", "사용할 수 없는 의도입니다."));
+        Resolved resolved = resolve(intent, log.getBusinessId(), List.of())
+                .orElseThrow(() -> fieldError("intentId", "INACTIVE", "사용할 수 없는 의도입니다."));
+
+        if (log.getSelectedIntentId() == null) {
+            log.select(intentId);
+        }
+        return toResult(log.getId(), resolved, intentId,
+                chosen.getScore().doubleValue(), List.of());
+    }
+
+    // =====================================================
+    // ASK03
+    // =====================================================
+
+    @Transactional
+    public NoAnswerResponse noAnswer(Long actorId, String logId) {
+        QuestionLog log = findOwnLog(actorId, logId);
+        businessAccessGuard.require(actorId, log.getBusinessId());
+
+        if (log.isNoAnswer()) {
+            return new NoAnswerResponse(String.valueOf(log.getId()), true);
+        }
+        if (log.getSelectedIntentId() != null) {
+            throw new ApiException(ErrorCode.ASK_ALREADY_HANDLED);
+        }
+        log.markNoAnswer();
+        return new NoAnswerResponse(String.valueOf(log.getId()), true);
+    }
+
+    // =====================================================
+    // 검색 결과를 현재 DB로 확인한다
+    // =====================================================
+
+    private SearchResult search(Long businessId, String question) {
+        SearchResult result;
+        try {
+            result = nlpSearchClient.search(businessId, question);
+        } catch (NlpSearchException e) {
+            throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE);
+        }
+        if (result == null) {
+            throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE);
+        }
+        // 점수가 0~1을 벗어나면 저장할 수 없고 믿을 수도 없다. 응답 자체를 실패로 본다
+        boolean broken = result.intents().stream().anyMatch(h -> !validScore(h.score()))
+                || result.passages().stream().anyMatch(p -> !validScore(p.score()));
+        if (broken) {
+            throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE);
+        }
+        return result;
+    }
+
+    private boolean validScore(double score) {
+        return !Double.isNaN(score) && score >= 0 && score <= 1;
+    }
+
+    /** 점수 내림차순으로, 지금도 쓸 수 있는 의도만 남긴다. */
+    private List<Hit> validHits(Long businessId, List<IntentHit> intentHits,
+                                List<Passage> passages) {
+        List<IntentHit> sorted = intentHits.stream()
+                .filter(h -> h.intentId() != null)
+                .sorted(Comparator.comparingDouble(IntentHit::score).reversed())
+                .toList();
+        Map<Long, Intent> intents = intentRepository
+                .findAllById(sorted.stream().map(IntentHit::intentId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(Intent::getId, Function.identity()));
+
+        Set<Long> seen = new HashSet<>();
+        List<Hit> hits = new ArrayList<>();
+        for (IntentHit hit : sorted) {
+            Intent intent = intents.get(hit.intentId());
+            if (intent == null || !seen.add(intent.getId())) {
+                continue;
+            }
+            resolve(intent, businessId, passages)
+                    .ifPresent(r -> hits.add(new Hit(intent, hit.score(), r)));
+        }
+        return hits;
+    }
+
+    /** 점수 내림차순으로, 같은 사업의 활성 문서 구절만 남긴다. */
+    private List<Passage> validPassages(Long businessId, List<PassageHit> passageHits) {
+        List<PassageHit> sorted = passageHits.stream()
+                .filter(p -> p.documentId() != null && p.page() >= 1)
+                .sorted(Comparator.comparingDouble(PassageHit::score).reversed())
+                .toList();
+        Map<Long, Document> documents = documentRepository
+                .findAllById(sorted.stream().map(PassageHit::documentId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(Document::getId, Function.identity()));
+
+        List<Passage> passages = new ArrayList<>();
+        for (PassageHit hit : sorted) {
+            Document document = documents.get(hit.documentId());
+            if (usable(document, businessId)) {
+                passages.add(new Passage(document, hit.page(),
+                        abbreviate(hit.excerpt()), hit.score()));
+            }
+        }
+        return passages;
+    }
+
+    /**
+     * 의도의 대상을 지금 DB로 확인하고 보여 줄 모습을 만든다.
+     *
+     * 의도나 대상이 내려갔거나 다른 사업 것이면 비어 있다. Q&A의 근거 문서가 내려가
+     * 있으면 답은 주되 근거만 뺀다. 답변 자체는 쓸 수 있기 때문이다.
+     */
+    private Optional<Resolved> resolve(Intent intent, Long businessId, List<Passage> passages) {
+        if (!intent.isActive() || !intent.getBusinessId().equals(businessId)) {
+            return Optional.empty();
+        }
+        return switch (intent.getTargetType()) {
+            case QA -> resolveQa(intent, businessId, passages);
+            case DOC -> resolveDocument(intent, businessId, passages);
+            case SCREEN -> Optional.ofNullable(intent.getTargetScreenPath())
+                    .map(path -> new Resolved(AskResultType.SCREEN, null, List.of(), path));
+        };
+    }
+
+    private Optional<Resolved> resolveQa(Intent intent, Long businessId, List<Passage> passages) {
+        if (intent.getTargetQaId() == null) {
+            return Optional.empty();
+        }
+        QaItem qa = qaItemRepository.findById(intent.getTargetQaId()).orElse(null);
+        if (qa == null || !qa.isActive() || !qa.getBusinessId().equals(businessId)) {
+            return Optional.empty();
+        }
+        List<Citation> citations = List.of();
+        if (qa.getDocumentId() != null && qa.getPageNo() != null) {
+            Document document = documentRepository.findById(qa.getDocumentId()).orElse(null);
+            if (usable(document, businessId)) {
+                int page = qa.getPageNo();
+                String excerpt = passages.stream()
+                        .filter(p -> p.document().getId().equals(document.getId())
+                                && p.page() == page)
+                        .map(Passage::excerpt)
+                        .findFirst()
+                        .orElse("");
+                citations = List.of(new Citation(String.valueOf(document.getId()),
+                        document.getTitle(), page, excerpt));
+            }
+        }
+        return Optional.of(new Resolved(AskResultType.ANSWER,
+                new Answer(String.valueOf(qa.getId()), qa.getAnswer()), citations, null));
+    }
+
+    private Optional<Resolved> resolveDocument(Intent intent, Long businessId,
+                                               List<Passage> passages) {
+        if (intent.getTargetDocumentId() == null) {
+            return Optional.empty();
+        }
+        Document document = documentRepository.findById(intent.getTargetDocumentId())
+                .orElse(null);
+        if (!usable(document, businessId)) {
+            return Optional.empty();
+        }
+        List<Citation> citations = passages.stream()
+                .filter(p -> p.document().getId().equals(document.getId()))
+                .limit(MAX_CITATIONS)
+                .map(this::toCitation)
+                .collect(Collectors.toCollection(ArrayList::new));
+        // 검색이 그 문서의 구절을 주지 않았으면 문서의 첫 쪽을 가리킨다
+        if (citations.isEmpty()) {
+            citations.add(new Citation(String.valueOf(document.getId()),
+                    document.getTitle(), 1, ""));
+        }
+        return Optional.of(new Resolved(AskResultType.DOCUMENTS, null, citations, null));
+    }
+
+    private boolean usable(Document document, Long businessId) {
+        return document != null && document.isActive()
+                && document.getBusinessId().equals(businessId);
+    }
+
+    // =====================================================
+    // 도우미
+    // =====================================================
+
+    private AskResult toResult(Long logId, Resolved resolved, Long intentId,
+                               double confidence, List<Candidate> candidates) {
+        return new AskResult(String.valueOf(logId), resolved.type(),
+                round4(confidence).doubleValue(), String.valueOf(intentId),
+                resolved.answer(), candidates, resolved.citations(), resolved.screenPath());
+    }
+
+    private Citation toCitation(Passage passage) {
+        return new Citation(String.valueOf(passage.document().getId()),
+                passage.document().getTitle(), passage.page(), passage.excerpt());
+    }
+
+    /**
+     * 다른 사람의 질문은 있는지조차 알리지 않는다.
+     * 행에 쓰기 잠금을 걸어 같은 질문의 동시 요청을 줄 세운다. 두 번째 요청은 첫 번째가
+     * 끝난 뒤의 상태를 보므로 중복 호출은 같은 결과가 되고 VERSION_CONFLICT가 나가지 않는다.
+     */
+    private QuestionLog findOwnLog(Long actorId, String logId) {
+        QuestionLog log = logRepository.findByIdForUpdate(pathId(logId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (!log.getUserId().equals(actorId)) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        return log;
+    }
+
+    /** question_log_candidates.score가 numeric(5,4)라 소수 넷째 자리까지 맞춘다. */
+    private BigDecimal round4(double score) {
+        return BigDecimal.valueOf(score).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private String abbreviate(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        return trimmed.length() <= MAX_EXCERPT_LENGTH
+                ? trimmed : trimmed.substring(0, MAX_EXCERPT_LENGTH);
+    }
+
+    private String limit(String version) {
+        if (version == null) {
+            return null;
+        }
+        return version.length() <= MAX_VERSION_LENGTH
+                ? version : version.substring(0, MAX_VERSION_LENGTH);
+    }
+
+    private ApiException fieldError(String field, String code, String message) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR,
+                List.of(new ApiException.FieldError(field, code, message)));
+    }
+
+    private Long pathId(String value) {
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new ApiException(ErrorCode.INVALID_QUERY);
+        }
+    }
+
+    private Long bodyId(String value) {
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
+    }
+}

@@ -3,7 +3,7 @@
 | 용도 | 선택 | 확인한 선언 |
 |---|---|---|
 | 로컬 임베딩 | sentence-transformers 6.2.0 | Apache-2.0 |
-| 쪽별 PDF 추출 | pypdf 6.10.0 | BSD-3-Clause |
+| 쪽별 PDF 추출 | pypdf 6.21.4 | BSD-3-Clause |
 | 색인 HTTP 계약·검증 | FastAPI 0.162.2, Pydantic 2.14.3 | MIT |
 | 로컬 색인 HTTP 실행 | Uvicorn 0.54.0 | BSD-3-Clause |
 | V3 트랜잭션 저장 | psycopg 및 psycopg-binary 3.3.8 | LGPL-3.0-only |

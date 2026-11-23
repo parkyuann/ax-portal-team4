@@ -3,6 +3,9 @@ server {
     listen 8080;
     root /srv/portal;
 
+    # 응답 헤더와 오류 화면에 nginx 버전을 드러내지 않는다
+    server_tokens off;
+
     # 프록시 뒤에서 리다이렉트 주소에 내부 포트 8080이 드러나지 않게 한다
     absolute_redirect off;
 
@@ -11,8 +14,10 @@ server {
     set $backend http://backend:8080;
 
     location ${BASE_PATH}/api/ {
-        # 문서 업로드 제한 20MB에 맞춘다. nginx 기본값 1MB면 업로드가 413으로 막힌다
-        client_max_body_size 20m;
+        # 업로드 크기 판정은 backend가 한다(20MB 초과는 413 FILE_TOO_LARGE JSON).
+        # 여기를 20m로 두면 20MB 파일이 multipart 경계만큼 넘쳐 nginx HTML 413으로 먼저 막힌다.
+        # backend multipart 한도(25MB)보다 조금 크게 둔다. nginx 기본값 1MB면 업로드가 전부 막힌다
+        client_max_body_size 26m;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         # 앞단 프록시(cloudflared)가 받은 원래 프로토콜(https)을 backend까지 전달한다
@@ -22,6 +27,11 @@ server {
     }
 
     location ${BASE_PATH}/ {
+        # 화면·정적 파일에만 보안 헤더를 붙인다. /api/ 응답은 backend(Spring Security)가 같은 헤더를 이미 붙이므로
+        # server 블록에 두면 API 응답에 두 번 들어간다. always: 404 같은 오류 응답에도 붙인다
+        add_header X-Content-Type-Options "nosniff" always;   # 브라우저가 파일 형식을 추측해 스크립트로 실행하지 않게
+        add_header X-Frame-Options "DENY" always;             # 다른 사이트가 포털을 iframe에 넣어 클릭을 가로채지 못하게
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;  # 외부로 나가는 링크에 내부 경로를 넘기지 않게
         # 화면 경로를 새로고침해도 React 앱이 열리도록 없는 파일은 index.html로 보낸다
         try_files $uri ${BASE_PATH}/index.html;
     }

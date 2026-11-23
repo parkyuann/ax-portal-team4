@@ -1,23 +1,11 @@
-import { Card } from 'antd';
-import './assignee-summary.css';
-
-export function AssigneeSummary({ summary }: { summary: { overdue: number; dueToday: number; dueSoon: number; pendingReview: number; reviewed: number; dateLabel: string } }) {
+export function AssigneeSummary({ summary }: { summary: { total: number; overdue: number; dueToday: number; completed: number } }) {
   const metrics = [
-    { label: '마감 지남', value: summary.overdue, detail: '우선 확인', tone: 'danger' },
-    { label: '오늘 마감', value: summary.dueToday, detail: summary.dateLabel, tone: 'primary' },
-    { label: '마감 임박', value: summary.dueSoon, detail: '다음 3영업일' },
-    { label: '리더 확인 대기', value: summary.pendingReview, detail: `리더 확인 완료 ${summary.reviewed}` },
+    { label: '전체 할 일', value: summary.total, detail: '배정된 업무', color: 'text-(--ds-text)' },
+    { label: '마감 지남', value: summary.overdue, detail: '확인 필요', color: 'text-(--ds-danger)' },
+    { label: '오늘 마감', value: summary.dueToday, detail: '오늘 포함', color: 'text-(--ds-link)' },
+    { label: '완료', value: summary.completed, detail: '리더 확인 대기 포함', color: 'text-(--ds-text)' },
   ];
-
   return <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-4" aria-label="핵심 현황">
-    {metrics.map(({ label, value, detail, tone }) => (
-      <Card key={label} className="assignee-summary-card">
-        <p className="assignee-summary-label">{label}</p>
-        <div className="assignee-summary-metric flex items-baseline justify-between gap-2">
-          <strong data-tone={tone}>{value}</strong>
-          <span>{detail}</span>
-        </div>
-      </Card>
-    ))}
+    {metrics.map(({ label, value, detail, color }) => <div key={label} className="rounded-(--ds-radius-control) bg-(--ds-overlay) p-5 shadow-(--ds-shadow)"><p className="mb-2 text-sm text-(--ds-secondary)">{label}</p><div className="flex flex-wrap items-baseline justify-between gap-2"><strong className={color + ' text-[28px]'}>{value}</strong><span className="text-xs text-(--ds-secondary)">{detail}</span></div></div>)}
   </section>;
 }

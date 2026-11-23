@@ -1,7 +1,7 @@
 import { CourseRegistrationResult } from '../features/courses/CourseRegistrationResult.tsx';
 import { useEffect, useState } from 'react';
 import { saveOneOffTask } from './courseDetailTasks.ts';
-import { Alert, Card } from 'antd';
+import { Alert } from 'antd';
 import { FeedbackState } from '../shared/design-system/index.ts';
 import { CourseForm } from '../features/courses/CourseForm.tsx';
 import { readPreviewCourses, savePreviewCourse } from './coursePreviewStore.ts';
@@ -90,9 +90,5 @@ export function CourseListPreview({ businessId }: { businessId: string }) {
   return <div className="grid gap-4">
     <CourseList rows={rows.filter(row => row.businessId === businessId)} state={scenario} onRetry={retry}
       initialState={readCourseListState(params)} onListStateChange={updateListState} detailHref={href} />
-    <div className="grid gap-4 min-[1051px]:grid-cols-2">
-      <Card title="단건 등록"><p className="ds-muted">과정명·기간·외부 키를 입력하고 영역별 담당자를 지정합니다.</p></Card>
-      <Card title="CSV 일괄 가져오기"><p className="ds-muted">추가·변경·오류 건수와 행별 검증 내역을 먼저 확인합니다.</p></Card>
-    </div>
   </div>;
 }

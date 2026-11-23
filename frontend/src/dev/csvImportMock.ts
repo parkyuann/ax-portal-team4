@@ -1,14 +1,14 @@
 const headers = ['external_key', 'business', 'name', 'start_date', 'end_date', 'capacity', 'length_type', 'org_unit', 'assignee_area1', 'assignee_area2'];
-const existing = 'CLOUD-26-03,사업 1,클라우드 엔지니어 3기,2026-09-01,2026-11-30,30,단기,조직 단위 1,user3@example.com,user2@example.com';
+const existing = 'CLOUD-26-03,사업 1,과정 3,2026-09-01,2026-11-30,30,단기,조직 단위 1,user3@example.com,user2@example.com';
 const sample = [
-  'FE-26-04,사업 1,프론트엔드 개발 4기,2026-11-09,2027-02-05,30,단기,조직 단위 1,user1@example.com,user2@example.com',
-  'BE-26-03,사업 1,백엔드 개발 3기,2026-11-16,2027-02-19,30,단기,조직 단위 1,user3@example.com,user4@example.com',
+  'FE-26-04,사업 1,과정 4,2026-11-09,2027-02-05,30,단기,조직 단위 1,user1@example.com,user2@example.com',
+  'BE-26-03,사업 1,과정 5,2026-11-16,2027-02-19,30,단기,조직 단위 1,user3@example.com,user4@example.com',
   existing.replace(/user2@/, 'user5@'),
-  'DE-26-01,사업 1,데이터 엔지니어 1기,2026-12-07,2026-11-27,30,단기,조직 단위 1,user1@example.com,',
-  ',사업 1,서비스 기획 입문,2026-11-23,2026-12-18,30,단기,조직 단위 1,unknown@example.com,',
-  'UX-26-03,사업 1,UX 리서치 입문 3기,2026-12-01,2027-01-29,30,단기,조직 단위 1,user1@example.com,user5@example.com',
+  'DE-26-01,사업 1,과정 6,2026-12-07,2026-11-27,30,단기,조직 단위 1,user1@example.com,',
+  ',사업 1,과정 7,2026-11-23,2026-12-18,30,단기,조직 단위 1,unknown@example.com,',
+  'UX-26-03,사업 1,과정 8,2026-12-01,2027-01-29,30,단기,조직 단위 1,user1@example.com,user5@example.com',
 ];
-const people = new Map(['오세진', '정도윤', '김민수', '한수빈', '이지은'].map((name, index) => [`user${index + 1}@example.com`, name]));
+const people = new Map(['예시 사용자 1', '예시 사용자 2', '예시 사용자 3', '예시 사용자 4', '예시 사용자 5'].map((name, index) => [`user${index + 1}@example.com`, name]));
 
 export const csvTemplate = [headers.join(','), ...sample].join('\r\n');
 export const mockCourses = () => new Map([['CLOUD-26-03', existing.split(',')]]);
@@ -17,7 +17,7 @@ export type CsvRow = { line: number; fields: string[]; verdict: Verdict; detail:
 
 export class CsvValidationError extends Error {}
 
-export function readCsv(text: string) {
+export function readCsvTable(text: string) {
   // Quoted fields can contain commas, escaped quotes and line breaks.
   const source = text.replace(/^\uFEFF/, '');
   const field = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r\n|\n|\r|$)/gy;
@@ -36,16 +36,22 @@ export function readCsv(text: string) {
   }
   if (row.length) records.push([...row, '']);
   const columns = records.shift() ?? [];
-  if (new Set(columns).size !== columns.length || headers.some(header => !columns.includes(header))) {
+  if (!columns.length || new Set(columns).size !== columns.length || headers.slice(0, 8).some(header => !columns.includes(header))) {
     throw new CsvValidationError('필수 열이 없거나 중복되었습니다. CSV 양식의 헤더를 확인해 주세요.');
   }
-  return records.map(record => {
+  for (const record of records) {
     if (record.length !== columns.length) throw new CsvValidationError('헤더와 데이터 행의 열 개수가 다릅니다.');
-    return headers.map(header => record[columns.indexOf(header)]);
-  });
+  }
+  return { columns, records };
 }
 
-function isDate(value: string) {
+export function readCsv(text: string) {
+  const { columns, records } = readCsvTable(text);
+  if (headers.some(header => !columns.includes(header))) throw new CsvValidationError('필수 열을 확인해 주세요.');
+  return records.map(record => headers.map(header => record[columns.indexOf(header)]));
+}
+
+export function isDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value);
   return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;

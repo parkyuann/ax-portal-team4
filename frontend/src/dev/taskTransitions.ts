@@ -22,6 +22,7 @@ export function transitionTask(task: Task, action: TaskAction, memo: string | nu
     throw new Error('이 업무를 처리할 권한이 없습니다.');
   }
   if ((action === 'CANCEL') !== isCompleted(task)) throw new Error('이미 처리 상태가 변경되었습니다.');
+  if (action === 'COMPLETE' && (memo?.length ?? 0) > 1000) throw new Error('제출 메모는 1,000자 이내로 입력하세요.');
   if (action === 'CANCEL' && (!(memo ?? '').trim() || (memo?.length ?? 0) > cancellationMemoLimit)) throw new Error('취소 사유를 1~1,000자로 입력하세요.');
   const logs = [...(task.logs ?? [])];
   if (action === 'CANCEL') {
@@ -34,8 +35,8 @@ export function transitionTask(task: Task, action: TaskAction, memo: string | nu
     ...(action === 'CANCEL' ? task.scheduleChange?.latestDeadline : undefined),
     resumeStatus: action === 'COMPLETE' ? task.status : task.resumeStatus,
     resumeTone: action === 'COMPLETE' ? task.tone : task.resumeTone,
-    status: action === 'COMPLETE' ? '승인 대기' : task.resumeStatus ?? '진행 중',
-    tone: action === 'COMPLETE' ? 'warning' : task.resumeTone ?? 'info',
+    status: action === 'COMPLETE' ? task.needsReview === false ? '완료' : '승인 대기' : task.resumeStatus ?? '진행 중',
+    tone: action === 'COMPLETE' ? task.needsReview === false ? 'success' : 'warning' : task.resumeTone ?? 'info',
     reviewedAt: null,
     logs: [log, ...logs],
   };

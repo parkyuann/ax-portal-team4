@@ -27,16 +27,17 @@ export function createComponentTokens(mode: 'light' | 'dark') {
   return {
     Button: { primaryColor: p.primaryText, solidTextColor: p.primaryText, primaryShadow: 'none',
       defaultBg: p.surface, defaultColor: p.text, defaultBorderColor: p.border,
-      defaultHoverColor: p.link, defaultHoverBorderColor: p.primary, defaultHoverBg: p.subtle,
+      defaultHoverColor: p.link, defaultHoverBorderColor: p.brand, defaultHoverBg: p.subtle,
       fontWeight: 600 },
     Card: { borderRadiusLG: foundations.radius.card, bodyPadding: 24, headerFontSize: 18 },
-    Input: { activeBorderColor: p.focus, hoverBorderColor: p.primary, activeShadow: `0 0 0 2px ${p.infoBg}` },
+    Input: { activeBorderColor: p.focus, hoverBorderColor: p.brand, activeShadow: `0 0 0 2px ${p.infoBg}` },
     DatePicker: { cellWidth: 40, cellHeight: 28, textHeight: 40 },
-    Select: { activeBorderColor: p.focus, hoverBorderColor: p.primary, optionSelectedBg: p.infoBg },
+    Select: { activeBorderColor: p.focus, hoverBorderColor: p.brand, optionSelectedBg: p.infoBg },
+    Pagination: { colorPrimary: p.brand, colorPrimaryHover: p.brand, itemActiveColor: p.text, itemActiveColorHover: p.text, itemActiveBg: p.overlay },
     Modal: { borderRadiusLG: foundations.radius.card, contentBg: p.overlay, headerBg: p.overlay },
     Tag: { borderRadiusSM: foundations.radius.pill },
     Typography: { titleMarginTop: 0, titleMarginBottom: 16 },
     Alert: { borderRadiusLG: foundations.radius.control },
-    Tabs: { itemColor: p.secondary, itemSelectedColor: p.link, itemHoverColor: p.link, itemActiveColor: p.link, inkBarColor: p.primary },
+    Tabs: { itemColor: p.secondary, itemSelectedColor: p.text, itemHoverColor: p.link, itemActiveColor: p.text, inkBarColor: p.brand },
   };
 }

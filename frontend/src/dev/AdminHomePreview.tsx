@@ -1,139 +1,100 @@
-import { reportRows, reportCounts, kstDate } from './complianceReport.ts';
+import { useEffect, useState } from 'react';
 import { Button, Card, Table } from 'antd';
-import { FeedbackState, StatusTag } from '../shared/design-system/index.ts';
-import { coursePreviewUrl } from './coursePreview.ts';
-import { readPreviewCourses } from './coursePreviewStore.ts';
-import { usePreviewLoadState } from './usePreviewLoadState.ts';
-import checklist from './admin-home-assets/checklist.svg';
-import user from './admin-home-assets/user.svg';
-import layers from './admin-home-assets/layers.svg';
-import settings from './admin-home-assets/settings.svg';
-import report from './admin-home-assets/report.svg';
-import document from './admin-home-assets/document.svg';
-import spreadsheet from './admin-home-assets/spreadsheet.svg';
-import './admin-home-preview.css';
+import { leaderApi } from '../features/leader/leaderApi.ts';
+import type { UserDto } from '../features/leader/leaderApi.ts';
+import { listAuditLogs } from './auditApi.ts';
+import type { AuditLog } from './auditApi.ts';
+import { auditLabels } from './auditLogs.ts';
+import { FeedbackState } from '../shared/design-system/index.ts';
 
-const requests = [
-  { name: '예시 사용자 1', request: '가입 · 담당자 신청', date: '10.30. 09:30', scope: '조직 단위 1 · 영역 1', menu: 'approvals' },
-  { name: '예시 사용자 2', request: '가입 · 담당자 신청', date: '10.30. 09:10', scope: '조직 단위 1 · 영역 2', menu: 'approvals' },
-  { name: '예시 사용자 3', request: '가입 · 열람 전용 신청', date: '10.29. 17:40', scope: '조직 단위 1 · 영역 1', menu: 'approvals' },
-  { name: '예시 사용자 4', request: '역할 미배정 · 부여 필요', date: '10.29. 16:20', scope: '조직 단위 1 · 가입 승인 완료', menu: 'users' },
-];
+import shortcutIllustrations from './admin-home-assets/shortcut-illustrations.png';
+import lionFace from '../shared/layout/assets/lion-face.png';
 
-const auditEvents = [
-  { type: '일정 변경', title: '과정 일정 조정', date: '10.30. 09:32', description: '과정 1 · 일정 변경 기록' },
-  { type: '권한 변경', title: '예시 사용자 역할 변경', date: '10.29. 16:20', description: '조직 단위 1 · 권한 변경 기록' },
-  { type: '완료 취소', title: '예시 할 일 완료 취소', date: '10.29. 14:10', description: '과정 2 · 기존 이력 보존' },
-];
+const card = "bg-(--ds-overlay)! shadow-none! [&_.ant-card-head]:border-b-0";
 
 const shortcuts = [
-  { icon: checklist, title: '과정 · 담당자 배정', description: '과정 등록 · CSV 사전 검증', label: '과정 관리', menu: 'courses' },
-  { icon: user, title: '사용자 · 권한', description: '가입 신청 검토 · 역할 부여', label: '권한 관리', menu: 'users' },
-  { icon: layers, title: '할 일 템플릿', description: '기준일 · 반복 규칙 · 리더 확인', detail: '템플릿 편집 및 관리', label: '템플릿 관리', menu: 'templates' },
-  { icon: settings, title: '환경 설정 · 마감 규칙', description: '공휴일 · 휴무일 · 영업일 당김', detail: '서비스 토큰과 설정 이력 관리', label: '환경 설정', menu: 'environment' },
-  { icon: report, title: '이행 현황', description: '마감일 기준 완료 · 미완료 집계', detail: 'F33 권장 · 완료와 리더 확인 CSV', label: '이행 현황', menu: 'compliance' },
-  { icon: document, title: '가이드라인 PDF', description: '문서 업로드 · 버전 관리', detail: '업무 지침과 근거 문서 관리', label: '문서 관리' },
+  { crop: "h-[34px] w-[39px]", image: "h-[257.93%] left-[-12.66%] top-[-14.11%] w-[335.37%]", title: '사용자 · 권한', description: '가입 신청 검토 · 역할 부여', menu: 'users' },
+  { crop: "h-[34px] w-[36px]", image: "h-[278.26%] left-[-151.03%] top-[-23.1%] w-[395.88%]", title: '과정 · 담당자 배정', description: '과정 등록 · CSV 사전 검증', menu: 'courses' },
+  { crop: "h-8 w-[36px]", image: "h-[274.53%] left-[-257.14%] top-[-20.11%] w-[365.71%]", title: '템플릿 편집 · 관리', description: '기준일 · 반복 규칙 · 리더 확인', menu: 'templates' },
+  { crop: "h-8 w-[36px]", image: "h-[250.37%] left-[-14.35%] top-[-133.74%] w-[339.07%]", title: '설정', description: '서비스 토큰 · 마감 규칙 관리', menu: 'environment' },
+  { crop: "h-[34px] w-[36px]", image: "h-[256%] left-[-142.93%] top-[-134.25%] w-[368.35%]", title: '시스템 리포트 · 감사 로그', description: '이행 현황 리포트 · 업무 취소 이력', menu: 'compliance' },
+  { crop: "h-[29.934px] w-[36px]", image: "h-[269.47%] left-[-233.48%] top-[-145.26%] w-[336.11%]", title: '챗봇 관리', description: '가이드라인 문서 · AI 질문 통계', menu: 'statistics' },
 ];
 
-const percent = (completed: number, total: number) => total ? Math.round(completed / total * 100) + '%' : '—';
-
-export function AdminHomePreview({ businessId, onNavigate }: {
-  businessId: string;
+export function AdminHomePreview({ live, userName, onNavigate, auditBusinessId }: {
+  live: boolean;
+  auditBusinessId?: string;
+  userName: string;
   onNavigate: (menu: string) => void;
 }) {
-  const { scenario, retry } = usePreviewLoadState('homeState');
-  const courses = scenario === 'ready'
-    ? readPreviewCourses(sessionStorage).filter(course => course.businessId === businessId)
-    : [];
-  const day = kstDate(new Date());
-  const tasks = reportRows(courses, businessId);
-  const active = courses.filter(course => course.status === 'ONGOING').map(course => { const counts = reportCounts(tasks.filter(task => task.courseId === course.id), day); return { ...course, completedTasks: counts.done, totalTasks: counts.total, overdueTasks: counts.overdue }; });
-  const totals = active.reduce((sum, course) => ({ completed: sum.completed + course.completedTasks, total: sum.total + course.totalTasks }), { completed: 0, total: 0 });
-  const pending = scenario === 'ready' && businessId === 'business-1' ? requests : [];
-  const events = scenario === 'ready' && businessId === 'business-1' ? auditEvents : [];
-  const approvals = pending.filter(item => item.menu === 'approvals').length;
-  const missingRoles = pending.length - approvals;
-  const unassigned = courses.filter(course => !course.assignments.some(group => group.userIds.length)).length;
-  const activeUnassigned = active.filter(course => !course.assignments.some(group => group.userIds.length)).length;
-  const ready = scenario === 'ready' || scenario === 'empty';
-  const metrics = [
-    { title: '가입 승인 대기', value: approvals, detail: '신청 검토', tone: 'accent' },
-    { title: '역할 미배정', value: missingRoles, detail: '사용자', tone: 'accent' },
-    { title: '담당자 미배정', value: unassigned, detail: '과정', tone: 'danger' },
-    { title: '등록 과정', value: courses.length, detail: '운영 중 ' + active.length + '개' },
-  ];
-  const link = (label: string, menu?: string) => <Button className="admin-home-link" type="link" disabled={!menu} onClick={menu ? () => onNavigate(menu) : undefined}>{label}</Button>;
+  const [audit, setAudit] = useState<AuditLog[]>();
+  const [auditError, setAuditError] = useState(false);
+  const [auditRevision, reloadAudit] = useState(0);
+  const [pending, setPending] = useState<{ rows: UserDto[]; total: number }>();
+  const [error, setError] = useState(false);
+  const [revision, reload] = useState(0);
+  useEffect(() => {
+    if (!live) return;
+    const controller = new AbortController();
+    setError(false);
+    leaderApi.users({ status: 'PENDING', page: 1, size: 3 }, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setPending({ rows: result.items, total: result.totalElements }); })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [live, revision]);
 
-  return <div className="admin-home">
-    {ready ? <section className="admin-home-metrics" aria-label="핵심 현황">
-      {metrics.map(metric => <Card key={metric.title} className="admin-home-card">
-        <p className="admin-home-muted">{metric.title}</p>
-        <div className="admin-home-metric"><strong data-tone={metric.tone}>{metric.value}</strong><small>{metric.detail}</small></div>
-      </Card>)}
-    </section> : <Card className="admin-home-card"><FeedbackState state={scenario} title={scenario === 'error' ? '운영 현황을 불러오지 못했습니다.' : '운영 현황을 불러오는 중입니다.'} onRetry={retry} /></Card>}
+  useEffect(() => {
+    if (!auditBusinessId) return;
+    const controller = new AbortController();
+    setAuditError(false);
+    void listAuditLogs({ businessId: auditBusinessId, page: 1, size: 3 }, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setAudit(result.items); })
+      .catch(() => { if (!controller.signal.aborted) setAuditError(true); });
+    return () => controller.abort();
+  }, [auditBusinessId, auditRevision]);
 
-    <section aria-labelledby="admin-shortcuts">
-      <div className="admin-home-heading"><h2 id="admin-shortcuts">운영 관리 바로가기</h2><span>사업 / 조직 범위 안에서만 조회 · 변경 가능</span></div>
-      <div className="admin-home-shortcuts">
-        {shortcuts.map(({ icon, title, description, detail, label, menu }) => <Card key={title} className="admin-home-card admin-home-shortcut">
-          <h3><span className="admin-home-icon"><img src={icon} alt="" /></span>{title}</h3>
-          <p>{description}</p>
-          <small>{detail ?? (ready ? (menu === 'courses' ? '담당자 미배정 ' + unassigned + '개' : '가입 ' + approvals + '건 · 역할 미배정 ' + missingRoles + '명') : '현황 조회 대기')}</small>
-          {link(label + ' →', menu)}
-        </Card>)}
+  return <div className="grid items-start gap-5 xl:grid-cols-[minmax(220px,1fr)_minmax(0,4fr)]">
+    <Card className={card + " overflow-hidden [&_.ant-card-body]:p-0!"}>
+      <div className="h-20 bg-(--ds-brand)" />
+      <div className="grid justify-items-center gap-3 p-5">
+        <span className="relative -mt-20 size-[104px] overflow-hidden rounded-full bg-(--ds-workspace)"><img src={lionFace} alt="" className="absolute inset-[14%] size-[72%] object-contain" /></span>
+        <strong>{userName}</strong>
+        <span className="text-xs text-(--ds-secondary)">관리자</span>
+        <Button onClick={() => onNavigate('courses')}>담당 과정 ›</Button>
       </div>
-    </section>
-
-    {ready && <>
-      <div className="admin-home-columns">
-        <Card className="admin-home-card">
-          <div className="admin-home-heading"><h2>최근 가입 신청 · 검토할 요청</h2>{link('사용자 · 권한 관리 →', 'users')}</div>
-          <div className="admin-home-tags"><span className="admin-home-badge is-accent">가입 승인 대기 {approvals}</span><span className="admin-home-badge">역할 미배정 {missingRoles}</span></div>
-          <Table dataSource={pending} rowKey="name" size="small" pagination={false} scroll={{ x: 530 }}
-            locale={{ emptyText: <FeedbackState state="empty" title="검토할 요청이 없습니다." /> }}
-            columns={[
-              { title: '신청자 / 대상', dataIndex: 'name', render: name => <strong>{name}</strong> },
-              { title: '요청 내용', render: (_, row) => <>{row.request}<small>{row.scope}</small></> },
-              { title: '접수 시각', dataIndex: 'date', width: 118 },
-              { title: '검토', width: 90, render: (_, row) => link(row.menu === 'approvals' ? '검토 ›' : '설정 ›', row.menu) },
-            ]} />
-        </Card>
-        <Card className="admin-home-card">
-          <div className="admin-home-heading"><h2>최근 감사 이력</h2>{link('전체 보기 →', 'audit')}</div>
-          {events.length === 0 ? <FeedbackState state="empty" title="최근 감사 이력이 없습니다." /> :
-            <ul className="admin-home-audit">{events.map(event => <li key={event.title}>
-              <div><span className="admin-home-badge">{event.type}</span><small>{event.date}</small></div>
-              <strong>{event.title}</strong><small>{event.description}</small>
-            </li>)}</ul>}
-        </Card>
-      </div>
-      <Card className="admin-home-card">
-        <div className="admin-home-heading"><h2>과정별 운영 이행 상태</h2>{link('과정 관리 전체 보기 →', 'courses')}</div>
-        <div className="admin-home-course-summary">
-          <strong>{businessId === 'business-1' ? '사업 1' : '사업 2'} · {active.length}개 과정</strong>
-          <span>완료 {totals.completed} / {totals.total}건 · {percent(totals.completed, totals.total)}　|　미완료 {totals.total - totals.completed}건</span>
-          <span className="admin-home-badge is-accent">미배정 {activeUnassigned}개</span>
+    </Card>
+    <div className="grid min-w-0 gap-5">
+      <Card title="운영 관리 바로가기" className={card}>
+        <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+          {shortcuts.map(item => <button type="button" key={item.menu} onClick={() => onNavigate(item.menu)}
+            className="flex items-center gap-3 rounded-xl border border-solid border-(--ds-border) bg-(--ds-overlay) px-4 py-3 text-left text-(--ds-text) shadow-sm hover:border-(--ds-brand) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
+            <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-(--ds-primaryBg)"><span className={"relative block overflow-hidden " + item.crop}><img src={shortcutIllustrations} alt="" className={"absolute max-w-none " + item.image} /></span></span>
+            <span className="min-w-0 flex-1"><strong>{item.title}</strong><span className="mt-1 block text-xs">{item.description}</span></span>
+            <span aria-hidden="true">›</span>
+          </button>)}
         </div>
-        <Table dataSource={active} rowKey="id" size="small" pagination={false} scroll={{ x: 620 }}
-          locale={{ emptyText: <FeedbackState state="empty" title="운영 중인 과정이 없습니다." /> }}
-          columns={[
-            { title: '과정 / 조직', render: (_, course) => <><strong>{course.name}</strong><small>{course.orgUnitName}</small></> },
-            { title: '완료 / 전체', width: 110, render: (_, course) => course.completedTasks + ' / ' + course.totalTasks },
-            { title: '진행률', width: 84, render: (_, course) => percent(course.completedTasks, course.totalTasks) },
-            { title: '기한 지남', width: 94, render: (_, course) => course.overdueTasks },
-            { title: '담당자 배정', width: 168, render: (_, course) => course.assignments.some(group => group.userIds.length) ? <StatusTag tone="success">배정 완료</StatusTag> : <span className="admin-home-badge is-accent">미배정</span> },
-            { title: '관리', width: 90, render: (_, course) => <Button className="admin-home-link" type="link" href={coursePreviewUrl(location.href, businessId, course.id).href}>상세 ›</Button> },
-          ]} />
-        <small className="admin-home-note">미배정은 담당자가 없는 과정을 집계합니다. 이행 수치는 과정 상세와 같은 업무 원본을 KST 오늘 기준으로 집계합니다.</small>
       </Card>
-      <div className="admin-home-columns">
-        <section className="admin-home-import" aria-label="CSV 사전 검증">
-          <img src={spreadsheet} alt="" />
-          <div><strong>CSV 일괄 가져오기 · 사전 검증</strong><small>추가 · 변경 · 오류를 Dry Run에서 확인한 뒤 최종 적용을 승인합니다.</small></div>
-          <Button onClick={() => onNavigate('csv-import')}>CSV Dry Run</Button>
-        </section>
-        <Card className="admin-home-card admin-home-original"><strong>원본 과정 기능</strong><div>{link('이행 현황 리포트 →', 'compliance')} · {link('AI 질문 통계 →', 'statistics')}</div></Card>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">
+        <Card title="최근 감사 이력" className={card} extra={<Button type="link" onClick={() => onNavigate('audit')}>전체 보기</Button>}>
+          {auditError ? <FeedbackState state="error" onRetry={() => reloadAudit(value => value + 1)} />
+            : auditBusinessId && !audit ? <FeedbackState state="loading" />
+            : audit?.length ? <ul className="m-0 grid list-none gap-3 p-0">{audit.map(row => <li key={row.id} className="grid gap-1 border-0 border-b border-solid border-(--ds-border) pb-3">
+              <strong>{auditLabels[row.action] ?? row.action}</strong>
+              <span className="text-xs text-(--ds-secondary)">{row.targetType} · {row.targetId}</span>
+              <time className="text-xs text-(--ds-secondary)" dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</time>
+            </li>)}</ul> : <FeedbackState state="empty" title="표시할 감사 이력이 없습니다." />}
+        </Card>
+        <Card title="가입 신청 · 요청 검토" className={card} extra={<Button type="link" onClick={() => onNavigate('users')}>사용자 · 권한 관리</Button>}>
+          {error ? <FeedbackState state="error" onRetry={() => reload(value => value + 1)} /> : <>
+            {pending && <p className="mb-3 text-sm font-semibold">가입 승인 대기 {pending.total}건</p>}
+            <Table size="small" rowKey="id" loading={live && !pending} pagination={false} dataSource={pending?.rows ?? []}
+              locale={{ emptyText: '표시할 가입 신청이 없습니다.' }} columns={[
+                { title: '신청자 / 대상', render: (_, row) => <><strong>{row.name}</strong><div className="text-xs text-(--ds-secondary)">{row.email}</div></> },
+                { title: '검토', render: () => <Button type="link" onClick={() => onNavigate('approvals')}>확인 ›</Button> },
+              ]} />
+          </>}
+        </Card>
       </div>
-    </>}
+    </div>
   </div>;
 }

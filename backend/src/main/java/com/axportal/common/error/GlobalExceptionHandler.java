@@ -10,6 +10,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 import java.util.UUID;
@@ -77,6 +79,28 @@ public class GlobalExceptionHandler {
         List<ApiException.FieldError> fields =
                 List.of(new ApiException.FieldError(e.getName(), "INVALID", "형식을 확인해 주세요."));
         return build(ErrorCode.INVALID_QUERY, fields, request);
+    }
+
+    /**
+     * 올린 파일이 멀티파트 제한을 넘은 경우.
+     *
+     * 톰캣이 본문을 다 읽기 전에 끊어 컨트롤러까지 오지 않는다. 기본 처리로 두면
+     * 마지막 Exception 핸들러가 잡아 500이 나가는데, 파일이 크다는 사실은 사용자가
+     * 고칠 수 있는 문제라 명세의 413 FILE_TOO_LARGE로 돌린다. 애플리케이션이 재는
+     * 20MB와 톰캣의 25MB 사이도 같은 코드로 나가, 화면은 한 가지만 다루면 된다.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleTooLarge(HttpServletRequest request) {
+        return build(ErrorCode.FILE_TOO_LARGE, List.of(), request);
+    }
+
+    /**
+     * 매핑 없는 경로(#119). Spring 6.1부터 예외로 던져지므로 아래 catch-all보다 먼저 잡아야
+     * 500·error 로그가 아닌 404가 된다. 화면이 아직 없는 API를 먼저 부르는 경우가 여기다.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResource(HttpServletRequest request) {
+        return build(ErrorCode.NOT_FOUND, List.of(), request);
     }
 
     @ExceptionHandler(Exception.class)

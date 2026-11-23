@@ -15,7 +15,7 @@ class AuthModeCheckTest {
 
     private AuthService withMode(String value) {
         // 저장소는 검사에 쓰이지 않아 null로 둔다
-        AuthService service = new AuthService(null, null, null);
+        AuthService service = new AuthService(null, null, null,null,null);
         ReflectionTestUtils.setField(service, "configuredMode", value);
         return service;
     }
