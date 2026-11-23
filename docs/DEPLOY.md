@@ -3,7 +3,8 @@
 운영 장비에 포털을 설치하고, 재시작·버전 올리기·보안 수정 반영·복구를 하는 방법입니다.
 
 - **읽는 사람**: 1~6절과 8절은 운영 장비를 맡는 운영 담당자, 7절은 코드를 고치는 개발자용입니다. 운영 담당자는 7절을 건너뛰어도 됩니다.
-- **작성 기준**: `dev` `6cfabd5`(2026-11-06), 접속 프록시(2.5절)는 `5f50fc4`(2026-11-10). 실제로 동작하는 구성(`db`, `backend`, `frontend`, `cloudflared`)만 적고, 아직 없는 기능은 [9절](#9-아직-없는-것)에 모았습니다.
+- **작성 기준**: `dev` `6cfabd5`(2026-11-06), 접속 프록시(2.5절)는 `5f50fc4`(2026-11-10). 실제로 동작하는 구성(`db`, `backend`, `frontend`, `nlp`, `cloudflared`)만 적고, 아직 없는 기능은 [9절](#9-아직-없는-것)에 모았습니다.
+- **Mac 리허설(#49, 2026-11-22)**: `dev` `12af1cd`를 팀원 Mac(Apple M5, 메모리 16GB, macOS Tahoe 26.5.2, Colima CPU 4·메모리 4GB·디스크 60GB·`vz`)에 처음부터 설치해 이 가이드대로 확인했습니다. 운영 Mac(M1)이 아닌 같은 arm64 장비의 대체 확인이고, 결과는 각 절의 "M5 리허설"에 적었습니다. 리허설에서는 로컬 개발용 `compose.override.yaml`을 함께 써서 `127.0.0.1` 포트가 열려 있었습니다.
 
 | 역할 | 하는 일 |
 | --- | --- |
@@ -39,7 +40,8 @@
 
 - 측정 방법: 로컬(Windows x86_64, Docker Desktop)에서 예시 데이터를 넣고, 로그인 세션 하나로 조회 API를 동시 20개씩 약 50초 동안 반복 호출하면서 `docker stats`로 1초마다 기록했습니다(2026-11-10). 권장값(512m·768m·64m)에서 `backend` 최대 398MiB, `db` 45MiB, `frontend` 17MiB였고, 더 낮춘 상한(`db` 256m, `backend` 512m)에서도 OOM(메모리 초과로 강제 종료)이나 재시작은 없었습니다.
 - 예전 `.env`(`1g`, `128m`)를 그대로 쓰면 그 값이 기본값보다 우선합니다. 운영 장비의 `.env`는 위 권장값으로 바꿉니다.
-- 한계: 운영 장비(M1)에서 잰 값이 아니고, 데이터도 예시 규모입니다. 운영 Mac 리허설(#49)과 성능 시험 때 `docker stats`로 다시 재서 이 표를 고칩니다.
+- M5 리허설(arm64, 2026-11-22): 예시 데이터에서 조회 API 동시 20개 × 약 50초와 PDF 색인을 함께 돌리며 `docker stats`를 10초 간격으로 기록했습니다. 최대 `db` 106MiB, `backend` 568MiB(상한 768m의 74%), `frontend` 17MiB, `nlp` 938MiB(상한 1280m의 73%)였고, 요청은 모두 200, OOMKilled는 없었습니다. **`backend`가 상한의 74%까지 올라가므로 운영에서 지켜볼 값입니다.** 데이터가 늘어 80%를 자주 넘으면 `BACKEND_MEM_LIMIT`을 한 단계 올립니다.
+- 한계: 운영 장비(M1, 8GB)에서 잰 값이 아니고, 데이터도 예시 규모입니다. 물어보기 검색(NLP 질문 임베딩)이 켜지기 전 값이라, 켠 뒤에는 `nlp`를 다시 잽니다. 운영 측 첫 설치와 성능 시험 때 `docker stats`로 다시 재서 이 표를 고칩니다.
 - 상한에 닿으면 컨테이너가 강제 종료되고 `restart` 정책으로 다시 뜹니다. `docker inspect -f '{{.State.OOMKilled}}' <컨테이너>`가 `true`면 그 서비스의 상한을 올립니다.
 
 ## 2. 처음 설치
@@ -54,6 +56,10 @@ docker info --format '{{.Architecture}}'   # aarch64 이면 Apple Silicon 네이
 ```
 
 `docker compose` 명령이 없다고 나오면 Homebrew의 `docker-compose` 설치 안내(플러그인 경로 설정)를 따릅니다.
+
+- **`docker`는 반드시 Homebrew로 설치합니다.** Docker Desktop이 함께 깔린 장비에서 Docker Desktop의 `docker`를 쓰면, 재부팅 후 Colima 자동 시작(3절)이 `docker not found`로 실패합니다. 그 경로가 launchd 서비스의 PATH 밖에 있기 때문입니다(M5 리허설). `which docker`가 `/opt/homebrew/bin/docker`인지 확인합니다.
+- Docker Desktop이 함께 깔린 장비는 `docker`가 어느 쪽에 붙는지도 봅니다. `docker context ls`에서 `colima` 줄에 `*`가 있어야 합니다. 없으면 `docker context use colima`. Colima를 다시 시작한 뒤 context가 `desktop-linux`로 바뀌면 스택이 없는 것처럼 보이고, 다시 띄우려 하면 포트가 충돌합니다.
+- M5 리허설: `colima`·`age` 설치와 Colima 시작까지 약 4분(Homebrew는 미리 있음).
 
 ### 2.2 저장소와 환경 변수
 
@@ -112,7 +118,9 @@ docker compose -f compose.yaml ps        # db, backend, frontend, nlp 모두 (he
 docker compose -f compose.yaml logs backend --tail 50
 ```
 
+- **`up`에는 항상 `-d`를 붙입니다.** `-d` 없이 띄우면 터미널에 로그가 이어지고, 그 상태에서 `Ctrl+C`를 누르면 스택 전체가 멈춥니다. 데이터는 그대로이니 `up -d`로 다시 띄웁니다.
 - 빈 DB면 백엔드가 뜨면서 Flyway(DB 구조를 버전별로 바꾸는 도구)가 스키마를 최신 상태로 만듭니다. 별도 마이그레이션 명령은 없습니다.
+- M5 리허설: 첫 `up -d --build`에서 모두 healthy까지 2분 7초. 설치 직후 Colima VM 디스크는 이미지 한 벌 약 4.4GB(추정)와 빌드 캐시 6.8GB였습니다. 빌드 캐시는 4.5절대로 지울 수 있습니다.
 - `backend`는 DB 연결까지 포함한 상태 확인(`/actuator/health`)이 성공해야 healthy가 됩니다. 첫 기동은 1분 정도 걸립니다.
 - `BASE_PATH`(앱이 붙는 경로, 예: `/portal`)는 프론트 번들에 고정되므로 값을 바꾸면 `--build`로 다시 빌드합니다.
 - `nlp`(문서 색인)는 첫 빌드 때 PyTorch(CPU)와 고정 임베딩 모델(`intfloat/multilingual-e5-small`, 리비전 고정)을 받아 이미지에 넣습니다. 첫 빌드만 몇 분 더 걸리고, 실행 중에는 외부에서 아무것도 받지 않습니다.
@@ -171,7 +179,17 @@ docker compose -f compose.yaml -f compose.proxy.yaml ps   # cloudflared까지 (h
 - 장비 재부팅 후 Colima가 자동으로 뜨게 합니다: `brew services start colima`
 - **macOS 자동 로그인을 켭니다**(시스템 설정 > 사용자 및 그룹 > 자동으로 로그인). `brew services`와 매일 백업·운영 관찰(launchd)은 모두 로그인한 사용자 기준으로 돌기 때문에, 자동 로그인이 꺼져 있으면 macOS 업데이트·정전 등으로 재부팅된 뒤 **누군가 로그인하기 전까지 포털, 백업, 알림이 모두 멈춥니다**. 운영 Mac은 자동 로그인으로 둡니다(운영 측 답변 2026-11-19). FileVault가 켜져 있으면 macOS에서 자동 로그인을 쓸 수 없으니, 그때는 재부팅 후 바로 로그인하는 절차를 정해 둡니다.
   - 자동 로그인을 쓰려면 FileVault(디스크 암호화)를 꺼야 합니다. 그러면 장비를 잃어버렸을 때 `data/`(DB·업로드)와 장비 안 `backups/`를 암호 없이 읽을 수 있게 됩니다(장비 밖 복사본은 age로 암호화되어 있어 영향 없음). FileVault를 끌지는 이 위험까지 포함해 운영 측이 결정합니다. 자동 로그인을 쓴다면 화면 잠금(시스템 설정 > 잠금 화면 > 화면 보호기 시작 또는 디스플레이가 꺼진 후 즉시 암호 요구)을 켜고, 장비를 잠긴 공간에 둡니다.
-- 확인 상태: **운영 Mac에서 재부팅 시험은 아직 하지 않았습니다**(#49). 리허설 후 결과를 여기에 적습니다.
+재부팅 후 확인 (로그인한 뒤 약 1분 기다렸다가):
+
+```bash
+colima status                               # "colima is running"
+docker context ls                           # colima 줄에 * (2.1절)
+docker compose -f compose.yaml ps           # 모두 (healthy)
+```
+
+- Colima가 뜨지 않았으면 `colima start`로 직접 띄웁니다. 컨테이너는 `up` 없이 다시 뜹니다. 자동 시작이 실패한 이유는 Homebrew 서비스 로그(`/opt/homebrew/var/log/colima.log`)에 남습니다. `docker not found`면 2.1절의 Homebrew `docker` 설치를 확인합니다.
+- FileVault가 켜진 Mac은 재부팅 후 누군가 로그인해야 Colima와 포털이 뜹니다(위 자동 로그인 항목).
+- M5 리허설(2026-11-22, FileVault 켜짐, 수동 로그인): Colima 자동 시작은 Docker Desktop의 `docker`를 쓰고 있어 `docker not found`로 실패했습니다. `colima start` 22초 뒤 컨테이너는 `up` 없이 약 25초 만에 healthy가 됐습니다. 자동 로그인은 확인하지 못했습니다. 운영 Mac의 재부팅 시험은 운영 측 첫 설치 때 합니다.
 
 ## 4. 버전 올리기와 되돌리기 (데이터 보존)
 
@@ -272,6 +290,9 @@ launchctl kickstart gui/$(id -u)/com.axportal.backup                            
 tail -n 20 backups/backup.log                                                        # "백업 완료" 줄 확인
 ```
 
+- plist를 고친 뒤 다시 등록할 때는 먼저 해제합니다: `launchctl bootout gui/$(id -u)/com.axportal.backup`. 이미 등록된 작업을 다시 `bootstrap`하면 `Bootstrap failed: 5: Input/output error`가 납니다(이미 등록돼 있다는 뜻이라 동작에는 문제가 없습니다).
+- `backups/backup.log`는 launchd로 돌 때만 생깁니다. `infra/backup/backup.sh`를 터미널에서 직접 돌리면 결과는 화면에만 나옵니다.
+
 - 저장소는 `~/Documents`나 `~/Desktop`이 아닌 곳(예: `~/ax-portal`)에 둡니다. macOS 개인정보 보호 설정 때문에 launchd에서 실행한 스크립트가 이 폴더들과 Google Drive 폴더를 읽지 못할 수 있습니다. `Operation not permitted`가 나오면 시스템 설정의 전체 디스크 접근 권한을 확인합니다(공식 문서 확인 필요).
 - Linux는 cron 한 줄로 같습니다: `30 2 * * * cd <저장소 경로> && infra/backup/backup.sh >> backups/backup.log 2>&1`
 
@@ -309,7 +330,8 @@ docker compose -f compose.yaml -f compose.proxy.yaml up -d
   - 빈 장비 복구: 새로 clone한 폴더(`data/` 없음, `.env`는 다른 비밀번호)에서 장비 밖 복사본(암호화를 넣기 전 평문 형식)으로 `restore.sh`를 실행해 세 서비스 healthy까지 **44초**(이미지 빌드 19초 별도). 33개 테이블의 행 수와 업로드 파일 sha256이 원본과 같고, Flyway는 "up to date"로 마이그레이션을 다시 적용하지 않음.
   - 기존 장비 복구(4.2절 경우): 35초, 행 수 일치. 확인 질문에 yes가 아니면 아무것도 바꾸지 않고 끝남.
   - 암호화(age 1.2.1): 장비 밖 파일이 age 형식이고 평문 덤프 문자열이 없음. 복호화한 덤프의 sha256이 장비 안 덤프와 같음. 장비 밖 암호화 백업으로 기존 장비 복구 43초, 33개 테이블 행 수 일치, 지운 업로드 파일이 복원되어 sha256 일치. `-k`가 없거나 틀린 키면 서비스를 멈추기 전에 실패(종료 코드 1). 공개키 없이 `BACKUP_COPY_DIR`만 있으면 장비 밖에 쓰지 않고 실패. 15일 지난 장비 밖 파일과 200일 지난 월 보관본(6개월 설정)이 지워지고, 같은 달 두 번째 백업은 월 보관본을 늘리지 않음.
-  - 확인하지 못한 것: Mac(launchd 실행, macOS 기본 `rsync`의 `--link-dest`와 `tar`, Homebrew `age`, Google 공유 드라이브 폴더 권한)과 실제 규모 데이터의 백업·복구 시간. #49 리허설에서 확인합니다.
+  - M5 리허설(2026-11-22, macOS 기본 `rsync`·`tar`, Homebrew `age`, 장비 밖 폴더는 로컬 폴더): 백업 1.5초(DB 덤프 132KB), 장비 밖 암호화 복사와 월 보관본 생성, 복호화 결과 `PGDMP` 확인. launchd 백업·운영 관찰 모두 `bootstrap`·`kickstart` 성공(종료 코드 0, 저장소는 홈 폴더 아래). 보관 정리는 15일 지난 DB 백업과 8일 지난 업로드 백업만 지우고 8일 지난 DB 백업은 남김. 빈 장비 복구 **44초**(이미지 캐시가 있는 상태. 빈 장비는 첫 빌드 시간(2.4절)이 더해집니다), 행 수(users·courses·tasks·documents)와 업로드 파일 해시 일치.
+  - 확인하지 못한 것: Google 공유 드라이브 폴더 권한(운영 측 진행)과 실제 규모 데이터의 백업·복구 시간.
 
 ### 4.5 운영 관찰 (로그 보관·디스크 경고)
 
@@ -337,7 +359,7 @@ docker compose -f compose.yaml -f compose.proxy.yaml up -d
 경고를 받았을 때 (위에서부터 안전한 순서):
 
 1. 무엇이 큰지 봅니다: `du -sh data/* backups/* logs/`, `docker system df`
-2. VM 디스크면 쓰지 않는 이미지와 빌드 캐시를 지웁니다: `docker image prune -f`, `docker builder prune -f`. 실행 중인 컨테이너의 이미지와 데이터(bind mount)는 지우지 않습니다. `docker system prune -a`나 `docker volume prune`은 쓰지 않습니다.
+2. VM 디스크면 쓰지 않는 이미지와 빌드 캐시를 지웁니다: `docker image prune -f`, `docker builder prune -f`. 실행 중인 컨테이너의 이미지와 데이터(bind mount)는 지우지 않습니다. `docker system prune -a`나 `docker volume prune`은 쓰지 않습니다. 빌드 캐시는 첫 설치만으로 약 6.8GB였습니다(M5 리허설). 지우면 다음 빌드(4.1절, 5절)가 처음처럼 오래 걸릴 뿐 실행에는 영향이 없습니다.
 3. 장비 디스크면 `BACKUP_KEEP_DAYS`, `LOG_KEEP_DAYS`를 줄이거나 장비 밖 업로드 백업 크기(4.3절)를 개발 담당과 상의합니다. `data/`는 직접 지우지 않습니다.
 
 **Mac 자동 실행 (launchd)**: 아래를 `~/Library/LaunchAgents/com.axportal.ops.plist`로 저장합니다. 매일 03:30(백업 02:30 다음, 공휴일 갱신 04:00 전)에 실행합니다.
@@ -366,7 +388,9 @@ tail -n 5 logs/ops.log                                                          
 ```
 
 - Linux는 cron 한 줄로 같습니다: `30 3 * * * cd <저장소 경로> && infra/ops/daily.sh >> logs/ops.log 2>&1`
+- 다시 등록할 때는 4.3절과 같이 `launchctl bootout gui/$(id -u)/com.axportal.ops`를 먼저 합니다.
 - 실패하면 0이 아닌 값으로 끝나고 `오류:` 줄을 남깁니다. 주 1회 백업 확인 때 함께 봅니다: `grep -E "완료|오류:" logs/ops.log | tail -n 7`
+- M5 리허설: `db`를 멈춘 상태에서도 로그는 받고 "Colima VM 디스크 사용량을 읽지 못했습니다"를 남긴 뒤 종료 코드 1로 끝났습니다. 디스크 경고·백업 실패·공휴일 갱신 실패 알림 세 가지가 모두 Discord로 왔습니다.
 
 ## 5. 보안 수정 반영
 
@@ -473,6 +497,10 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 | 사용자에게 포털 대신 Cloudflare 오류 화면이 보임 | 터널이 끊김(`cloudflared` 중지, 장비·Colima 꺼짐, 나가는 연결 막힘), 또는 터널은 붙었지만 `frontend`가 응답하지 않음 | `docker compose -f compose.yaml -f compose.proxy.yaml ps`로 `cloudflared`와 `frontend`가 healthy인지 확인하고, 아니면 해당 서비스 로그를 봅니다. 장비를 고칠 수 없으면 운영 담당이 사용자에게 공지합니다. |
 | 프록시로 접속하면 로그인이 유지되지 않음 | `BASE_PATH`가 실제 접속 경로와 다름(쿠키 `Path`가 어긋남) | `.env`의 `BASE_PATH`를 접속 경로와 맞추고 `--build`로 다시 빌드합니다. |
 | 공휴일이 안 들어옴 | 키 없음 또는 외부 API 실패 | 백엔드 로그의 `공휴일 갱신` 줄을 확인하고, 관리자 화면에서 수동 갱신합니다. |
+| 재부팅 후 Colima가 안 뜸 | Docker Desktop의 `docker`를 써서 launchd에서 `docker not found` | 2.1절대로 Homebrew `docker`를 설치하고, 지금은 `colima start`로 띄웁니다(3절). |
+| 컨테이너가 하나도 안 보이고, 다시 띄우면 포트 충돌 | `docker` context가 Docker Desktop(`desktop-linux`)으로 바뀜 | `docker context use colima` 뒤 `docker compose -f compose.yaml ps`. 새로 띄우지 않습니다. |
+| `Bootstrap failed: 5: Input/output error` | 같은 launchd 작업을 두 번 등록 | 이미 등록된 상태입니다. 다시 등록하려면 `bootout` 먼저(4.3절). |
+| 메신저에서 복사한 명령이 오류 | 메신저가 백슬래시(`\`)나 `*`를 지움 | 이 문서 파일에서 직접 복사합니다. |
 
 ## 9. 아직 없는 것
 
@@ -481,6 +509,6 @@ Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCON
 | 항목 | 명세 요구 | 상태 |
 | --- | --- | --- |
 | 사내 도메인 연결 | 사내 도메인 + HTTPS로 접속 | 구성과 임시 주소 확인은 2.5절. 토큰·도메인 연결은 운영 측이 운영 Mac에서 진행 |
-| 운영 Mac 실측 | 운영 장비에서 설치·재부팅 확인 | 미실시 (#49). 현재 확인은 Windows(x86_64) 로컬과 CI(arm64 빌드) |
+| 운영 Mac 실측 | 운영 장비에서 설치·재부팅 확인 | 대체 장비(M5, Colima)에서 설치·백업·복구·재부팅을 확인(2026-11-22, #49). 운영 Mac(M1)은 운영 측 첫 설치 때 확인 |
 | 운영 로그인 | 회사 Google 계정 로그인 | 운영 측이 붙이기로 함. 그전까지 `demo`(2.2절 주의) |
-| 물어보기(ASK) | 운영 장비 안에서 질문 분류·문서 검색 | 문서 색인 서비스(`nlp`)만 compose에 있음. 물어보기 API(ASK01)는 미구현 |
+| 물어보기(ASK) | 운영 장비 안에서 질문 분류·문서 검색 | 물어보기 API(ASK01~03)는 있지만 NLP 검색에 아직 연결되지 않아 모든 질문이 "답 없음"입니다(#151·#154 진행 중) |
