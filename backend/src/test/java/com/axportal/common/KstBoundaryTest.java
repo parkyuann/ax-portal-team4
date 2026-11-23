@@ -104,6 +104,13 @@ class KstBoundaryTest {
                 INSERT INTO task_assignees (task_id, user_id)
                 SELECT ?, id FROM users WHERE email = 't-active@example.com'
                 """, taskId);
+        // 앱은 과정 담당자에서 할 일 담당자를 만든다. 같은 상태로 맞춘다(TSK01은 둘 다 본다)
+        jdbc.update("""
+                INSERT INTO course_assignees (course_id, area_id, user_id)
+                SELECT t.course_id, t.area_id, u.id FROM tasks t, users u
+                 WHERE t.id = ? AND u.email = 't-active@example.com'
+                ON CONFLICT DO NOTHING
+                """, taskId);
     }
 
     @Test

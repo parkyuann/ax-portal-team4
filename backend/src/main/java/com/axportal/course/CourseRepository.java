@@ -27,6 +27,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
      *   closedOrgUnits  폐쇄 조직의 과정 전부(리더)
      *   nonClosedAll    폐쇄를 뺀 전부(전체 범위 열람 전용)
      *   assigned        본인이 배정된 과정(담당자)
+     *   leaderAreaIds   그 영역의 할 일이 하나라도 있는 과정(영역 리더, 조직 무관)
      *
      * 폐쇄 조직(org_units.is_public)은 운영이 끝나 기록 열람용으로 남긴 조직이다.
      * 관리자와 리더에게만 보이고 담당자와 열람 전용에게는 보이지 않는다
@@ -52,6 +53,8 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
                     OR c.orgUnitId IN :orgUnitIds
                     OR (:closedOrgUnits = true AND c.orgUnitId IN (
                             SELECT o.id FROM OrgUnit o WHERE o.isPublic = true))
+                    OR EXISTS (SELECT 1 FROM Task tk
+                                WHERE tk.courseId = c.id AND tk.areaId IN :leaderAreaIds)
                     OR (c.orgUnitId NOT IN (
                             SELECT o2.id FROM OrgUnit o2 WHERE o2.isPublic = true)
                         AND (:nonClosedAll = true
@@ -78,6 +81,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
                         @Param("orgUnitIds") Collection<Long> orgUnitIds,
                         @Param("closedOrgUnits") boolean closedOrgUnits,
                         @Param("assigned") boolean assigned,
+                        @Param("leaderAreaIds") Collection<Long> leaderAreaIds,
                         @Param("q") String q,
                         @Param("orgUnitId") Long orgUnitId,
                         @Param("areaId") Long areaId,

@@ -101,6 +101,7 @@ public class LeaderHomeService {
                 scope.orgUnitIds().isEmpty() ? NO_ORG_UNITS : scope.orgUnitIds(),
                 scope.closedOrgUnits(),
                 scope.assigned(),
+                scope.leaderAreaIds().isEmpty() ? NO_ORG_UNITS : scope.leaderAreaIds(),
                 orgUnit,
                 area);
 

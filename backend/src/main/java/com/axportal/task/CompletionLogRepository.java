@@ -22,7 +22,8 @@ public interface CompletionLogRepository extends JpaRepository<CompletionLog, Lo
      * HOM03 처리 기록 피드. 볼 수 있는 과정의 기록만, 최신 순으로 읽는다.
      *
      * 범위 조건은 CourseRepository.search와 같은 규칙이다. 두 군데에 적는 꼴이라
-     * 한쪽만 고치지 않도록 같이 본다. 보관한 과정의 기록은 뺀다.
+     * 한쪽만 고치지 않도록 같이 본다. 보관한 과정의 기록은 뺀다. 영역 리더의 영역은
+     * 기록의 할 일 영역으로 본다(질의응답 16번).
      *
      * 기간은 null을 받지 않는다. null 파라미터는 Postgres가 타입을 정하지 못해
      * 거부하므로 호출하는 쪽이 아주 이른 시각과 아주 늦은 시각으로 채운다.
@@ -45,6 +46,8 @@ public interface CompletionLogRepository extends JpaRepository<CompletionLog, Lo
                        AND c.archivedAt IS NULL
                        AND (:allOrgUnits = true
                             OR c.orgUnitId IN :orgUnitIds
+                            OR EXISTS (SELECT 1 FROM Task ta
+                                        WHERE ta.id = l.taskId AND ta.areaId IN :leaderAreaIds)
                             OR (:closedOrgUnits = true AND c.orgUnitId IN (
                                     SELECT o.id FROM OrgUnit o WHERE o.isPublic = true))
                             OR (c.orgUnitId NOT IN (
@@ -93,6 +96,7 @@ public interface CompletionLogRepository extends JpaRepository<CompletionLog, Lo
                                        @Param("orgUnitIds") Collection<Long> orgUnitIds,
                                        @Param("closedOrgUnits") boolean closedOrgUnits,
                                        @Param("assigned") boolean assigned,
+                                       @Param("leaderAreaIds") Collection<Long> leaderAreaIds,
                                        @Param("courseId") Long courseId,
                                        @Param("actions") Collection<CompletionLog.Action> actions,
                                        @Param("reviewState") String reviewState,
@@ -108,11 +112,11 @@ public interface CompletionLogRepository extends JpaRepository<CompletionLog, Lo
     default Page<CompletionLog> searchFeed(Long businessId, Long userId, boolean allOrgUnits,
                                            boolean nonClosedAll, Collection<Long> orgUnitIds,
                                            boolean closedOrgUnits, boolean assigned,
-                                           Long courseId, Collection<CompletionLog.Action> actions,
+                                           Collection<Long> leaderAreaIds, Long courseId, Collection<CompletionLog.Action> actions,
                                            String reviewState, OffsetDateTime fromAt,
                                            OffsetDateTime toAt, Pageable pageable) {
         return searchFeedWith(businessId, userId, allOrgUnits, nonClosedAll, orgUnitIds,
-                closedOrgUnits, assigned, courseId, actions, reviewState, fromAt, toAt,
+                closedOrgUnits, assigned, leaderAreaIds, courseId, actions, reviewState, fromAt, toAt,
                 CompletionLog.Action.REVIEW, CompletionLog.Action.CANCEL,
                 CompletionLog.Action.COMPLETE, CompletionLog.Action.REVIEW_CANCEL, pageable);
     }

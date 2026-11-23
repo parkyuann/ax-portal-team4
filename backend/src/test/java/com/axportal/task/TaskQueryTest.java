@@ -113,13 +113,21 @@ class TaskQueryTest {
     }
 
     private void assignCourse(Long courseId, String areaCode, String email) {
-        jdbc.update("INSERT INTO course_assignees (course_id, area_id, user_id) VALUES (?, ?, ?)",
-                courseId, idOf("areas", areaCode), userId(email));
+        jdbc.update("""
+                INSERT INTO course_assignees (course_id, area_id, user_id) VALUES (?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """, courseId, idOf("areas", areaCode), userId(email));
     }
 
     private void assignTask(Long taskId, String email) {
         jdbc.update("INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)",
                 taskId, userId(email));
+        // 앱은 과정 담당자에서 할 일 담당자를 만든다. 같은 상태로 맞춘다(TSK01은 둘 다 본다)
+        jdbc.update("""
+                INSERT INTO course_assignees (course_id, area_id, user_id)
+                SELECT course_id, area_id, ? FROM tasks WHERE id = ?
+                ON CONFLICT DO NOTHING
+                """, userId(email), taskId);
     }
 
     private void complete(Long taskId, String email) {
@@ -165,8 +173,10 @@ class TaskQueryTest {
     }
 
     @Test
-    @DisplayName("scope를 ALL_AREAS로 주면 배정된 과정의 다른 영역도 나온다")
+    @DisplayName("scope를 ALL_AREAS로 주면 다른 영역 열람이 켜진 영역의 담당자는 배정된 과정의 다른 영역도 본다")
     void 전체_영역으로_넓힌다() throws Exception {
+        // 운영 측 11/6 답변: 보는 사람 영역의 설정을 따른다. 꺼진 경우는 ScopeByAreaTest
+        jdbc.update("UPDATE areas SET allow_cross_area_read = true WHERE code = 'TAREA1'");
         Long courseId = insertCourse("C-0001", "TORG1");
         Long mine = insertTask(courseId, "내 일", LocalDate.now().plusDays(1), "TAREA1");
         insertTask(courseId, "다른 영역 일", LocalDate.now().plusDays(1), "TAREA2");
@@ -328,8 +338,8 @@ class TaskQueryTest {
     }
 
     @Test
-    @DisplayName("다른 조직 리더는 폐쇄 조직 과정의 할 일을 보되 확인은 못 한다")
-    void 폐쇄_조직은_조회만_된다() throws Exception {
+    @DisplayName("다른 조직 리더도 폐쇄 조직 과정의 할 일을 보고 확인한다")
+    void 폐쇄_조직은_다른_조직_리더도_확인한다() throws Exception {
         Long courseId = insertCourse("C-0002", "TORG2");
         Long taskId = insertTask(courseId, "확인 필요한 일", LocalDate.now().minusDays(1), "TAREA1");
         jdbc.update("UPDATE tasks SET needs_review = true WHERE id = ?", taskId);
@@ -341,11 +351,11 @@ class TaskQueryTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].permissions.canReview").value(true));
 
-        // 조직 1 리더는 보이기는 해도 확인은 못 한다(명세 TSK06)
+        // 조직 1 리더도 확인한다. 질의응답 15번이 명세 TSK06의 "확인 금지"보다 우선한다
         mockMvc.perform(get("/api/courses/" + courseId + "/tasks").session(leader1()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.items[0].permissions.canReview").value(false));
+                .andExpect(jsonPath("$.items[0].permissions.canReview").value(true));
     }
 
     // =====================================================

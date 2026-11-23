@@ -95,6 +95,7 @@ public class CompletionLogQueryService {
                 scope.orgUnitIds().isEmpty() ? NO_ORG_UNITS : scope.orgUnitIds(),
                 scope.closedOrgUnits(),
                 scope.assigned(),
+                scope.leaderAreaIds().isEmpty() ? NO_ORG_UNITS : scope.leaderAreaIds(),
                 course,
                 actions,
                 state,

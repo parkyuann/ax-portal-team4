@@ -6,12 +6,16 @@ import com.axportal.common.error.ErrorCode;
 import com.axportal.course.domain.Course;
 import com.axportal.course.domain.CourseAssignee;
 import com.axportal.course.dto.CourseResponse;
+import com.axportal.lookup.AreaRepository;
 import com.axportal.lookup.OrgUnitRepository;
+import com.axportal.lookup.domain.Area;
 import com.axportal.lookup.domain.OrgUnit;
+import com.axportal.task.TaskRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +43,7 @@ public class CourseQueryService {
     private static final Set<String> STATUSES = Set.of("UPCOMING", "ONGOING", "ENDED");
 
     /**
-     * 볼 수 있는 조직이 하나도 없을 때 넣는 값.
+     * 볼 수 있는 조직(또는 영역)이 하나도 없을 때 넣는 값.
      * 빈 컬렉션을 IN에 넘기면 구현에 따라 깨지는 SQL이 나온다.
      */
     private static final Collection<Long> NO_ORG_UNITS = List.of(-1L);
@@ -47,6 +51,8 @@ public class CourseQueryService {
     private final CourseRepository courseRepository;
     private final CourseAssigneeRepository courseAssigneeRepository;
     private final OrgUnitRepository orgUnitRepository;
+    private final AreaRepository areaRepository;
+    private final TaskRepository taskRepository;
     private final CourseScopeResolver scopeResolver;
     /** 오늘 날짜는 서버 시간대가 아니라 이 시계로 정한다. KST로 고정돼 있다(TimeConfig). */
     private final Clock clock;
@@ -69,6 +75,7 @@ public class CourseQueryService {
                 scope.orgUnitIds().isEmpty() ? NO_ORG_UNITS : scope.orgUnitIds(),
                 scope.closedOrgUnits(),
                 scope.assigned(),
+                scope.leaderAreaIds().isEmpty() ? NO_ORG_UNITS : scope.leaderAreaIds(),
                 keywordPattern(q),
                 orgUnitId == null ? null : queryId(orgUnitId),
                 areaId == null ? null : queryId(areaId),
@@ -97,32 +104,70 @@ public class CourseQueryService {
         return toResponse(course, courseAssigneeRepository.findByCourseId(course.getId()));
     }
 
-    /** 다른 화면이 과정 하나를 볼 수 있는지 물을 때도 쓴다. */
-    public void requireVisible(Long actorId, Course course) {
+    /**
+     * 그 과정에서 볼 수 있는 할 일의 영역. 과정을 볼 수 없으면 403이다.
+     * 다른 화면(과정별 할 일, 할 일 상세)이 과정 하나를 볼 수 있는지 물을 때도 쓴다.
+     */
+    public AreaView requireVisible(Long actorId, Course course) {
         CourseScope scope = scopeResolver.resolve(actorId, course.getBusinessId());
-        if (visible(scope, actorId, course)) {
-            return;
+        AreaView view = areaView(scope, actorId, course);
+        if (view != null) {
+            return view;
         }
         throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
-    /** 목록 쿼리와 같은 규칙이다. 두 군데에 적는 꼴이라 한쪽만 고치지 않도록 같이 본다. */
-    private boolean visible(CourseScope scope, Long actorId, Course course) {
-        if (scope.allOrgUnits()) {
-            return true;
-        }
-        if (scope.orgUnitIds().contains(course.getOrgUnitId())) {
-            return true;
+    /**
+     * 과정 하나에 대한 판정. 목록 쿼리(CourseRepository.search)와 같은 규칙이다.
+     * 두 군데에 적는 꼴이라 한쪽만 고치지 않도록 같이 본다. 볼 수 없으면 null이다.
+     *
+     * 과정 전체가 보이는 경우(관리자, 그 조직의 리더·열람 전용, 폐쇄 조직의 리더)는 모든 영역이다.
+     * 아니면 영역 단위로만 보인다.
+     *   영역 리더   자기 영역의 할 일이 있는 과정에서 그 영역(질의응답 16번)
+     *   담당자      배정된 과정에서 배정된 영역. 그 영역이 다른 영역 열람을 허용하면
+     *              과정 전체를 본다(11/6 답변, 보는 사람 영역 기준)
+     */
+    private AreaView areaView(CourseScope scope, Long actorId, Course course) {
+        if (scope.allOrgUnits() || scope.orgUnitIds().contains(course.getOrgUnitId())) {
+            return AreaView.ALL;
         }
         if (isClosedOrgUnit(course.getOrgUnitId())) {
             // 폐쇄 조직은 리더에게만 열린다. 배정돼 있어도 담당자에게는 보이지 않는다
-            return scope.closedOrgUnits();
+            return scope.closedOrgUnits() ? AreaView.ALL : null;
         }
         if (scope.nonClosedAll()) {
-            return true;
+            return AreaView.ALL;
         }
-        return scope.assigned()
-                && courseAssigneeRepository.existsByCourseIdAndUserId(course.getId(), actorId);
+
+        Set<Long> areas = new HashSet<>();
+        if (!scope.leaderAreaIds().isEmpty()
+                && taskRepository.existsByCourseIdAndAreaIdIn(course.getId(), scope.leaderAreaIds())) {
+            areas.addAll(scope.leaderAreaIds());
+        }
+        if (scope.assigned()) {
+            List<Long> mine = courseAssigneeRepository.findByCourseIdAndUserId(course.getId(), actorId)
+                    .stream().map(CourseAssignee::getAreaId).toList();
+            if (areaRepository.findAllById(mine).stream().anyMatch(Area::isAllowCrossAreaRead)) {
+                return AreaView.ALL;
+            }
+            areas.addAll(mine);
+        }
+        return areas.isEmpty() ? null : new AreaView(false, Set.copyOf(areas));
+    }
+
+    /**
+     * 과정 안에서 볼 수 있는 할 일의 영역.
+     *
+     * @param all     과정의 모든 영역
+     * @param areaIds all이 아닐 때 볼 수 있는 영역
+     */
+    public record AreaView(boolean all, Set<Long> areaIds) {
+
+        static final AreaView ALL = new AreaView(true, Set.of());
+
+        public boolean includes(Long areaId) {
+            return all || areaIds.contains(areaId);
+        }
     }
 
     /** org_units.is_public은 운영이 끝나 모든 리더에게 공개된 조직을 뜻한다. */

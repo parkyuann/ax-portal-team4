@@ -95,6 +95,12 @@ class AssigneeHomeTest {
                 Long.class, courseId, title);
         jdbc.update("INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)",
                 id, userId("t-active@example.com"));
+        // 앱은 과정 담당자에서 할 일 담당자를 만든다. 같은 상태로 맞춘다(HOM01은 둘 다 본다)
+        jdbc.update("""
+                INSERT INTO course_assignees (course_id, area_id, user_id)
+                SELECT course_id, area_id, ? FROM tasks WHERE id = ?
+                ON CONFLICT DO NOTHING
+                """, userId("t-active@example.com"), id);
         return id;
     }
 

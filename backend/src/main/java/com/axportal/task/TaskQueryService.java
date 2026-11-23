@@ -8,6 +8,8 @@ import com.axportal.course.CourseScope;
 import com.axportal.course.CourseScopeResolver;
 import com.axportal.course.CourseRepository;
 import com.axportal.course.domain.Course;
+import com.axportal.lookup.OrgUnitRepository;
+import com.axportal.lookup.domain.OrgUnit;
 import com.axportal.task.domain.CompletionLog;
 import com.axportal.task.domain.DeadlineState;
 import com.axportal.task.domain.Task;
@@ -40,9 +42,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * TSK01 내 할 일, TSK02 과정별 할 일, TSK03 상세.
  *
- * 과정이 보이면 그 과정의 할 일도 보인다. 리더는 자기 조직 과정이면 영역을 가리지
- * 않고 보기 때문이다(운영 측 답변 2026-10-30 1번). 그래서 범위 판정은
- * CourseQueryService에 맡기고 여기서 다시 영역으로 좁히지 않는다.
+ * 범위 판정은 CourseQueryService.requireVisible에 맡긴다. 조직 리더는 자기 조직 과정이면
+ * 영역을 가리지 않고 본다(운영 측 답변 2026-10-30 1번). 영역 리더와 담당자는 과정이
+ * 보여도 볼 수 있는 영역의 할 일만 본다(질의응답 16번, 11/6 답변, #122).
+ * TSK01은 쿼리로 같은 범위를 따로 적는다(TaskRepository.searchMine).
  *
  * deadlineState와 permissions는 저장값이 아니라 여기서 계산한다.
  */
@@ -53,6 +56,8 @@ public class TaskQueryService {
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_Q_LENGTH = 200;
+    /** 과정 전체를 볼 때 IN에 넘기는 자리 채움 값. 빈 컬렉션은 구현에 따라 깨진 SQL이 된다. */
+    private static final Collection<Long> NO_AREAS = List.of(-1L);
     private static final Set<String> DEADLINE_STATES =
             Set.of("OVERDUE", "DUE_SOON", "WITHIN_7_DAYS", "NORMAL", "NO_DUE");
 
@@ -65,6 +70,7 @@ public class TaskQueryService {
     private final DeadlineBoundsProvider boundsProvider;
     private final CourseQueryService courseQueryService;
     private final CourseScopeResolver scopeResolver;
+    private final OrgUnitRepository orgUnitRepository;
     private final RoleRanker roleRanker;
 
     /** TSK01. businessId는 필수다. */
@@ -80,6 +86,7 @@ public class TaskQueryService {
                 business,
                 actorId,
                 allAreas(scope),
+                scopeResolver.resolve(actorId, business).closedVisible(),
                 courseId == null ? null : queryId(courseId),
                 taskStatus(status),
                 keywordPattern(q),
@@ -94,16 +101,21 @@ public class TaskQueryService {
         return PageResponse.of(found, toResponses(actorId, found.getContent(), bounds));
     }
 
-    /** TSK02. 과정을 볼 수 있는지 먼저 검사한다. */
+    /**
+     * TSK02. 과정을 볼 수 있는지 먼저 검사하고, 과정 전체를 볼 수 없으면 볼 수 있는
+     * 영역의 할 일만 낸다(#122).
+     */
     public PageResponse<TaskResponse> listByCourse(Long actorId, String courseId, String areaId,
                                                    String status, String q, int page, int size) {
         requirePaging(page, size);
         Course course = courseRepository.findById(queryId(courseId))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        courseQueryService.requireVisible(actorId, course);
+        CourseQueryService.AreaView view = courseQueryService.requireVisible(actorId, course);
 
         Page<Task> found = taskRepository.searchByCourse(
                 course.getId(),
+                view.all(),
+                view.all() ? NO_AREAS : view.areaIds(),
                 areaId == null ? null : queryId(areaId),
                 taskStatus(status),
                 keywordPattern(q),
@@ -118,7 +130,10 @@ public class TaskQueryService {
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         Course course = courseRepository.findById(task.getCourseId())
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        courseQueryService.requireVisible(actorId, course);
+        // 과정이 보여도 그 할 일의 영역을 볼 수 없으면 목록(TSK02)과 같이 막는다
+        if (!courseQueryService.requireVisible(actorId, course).includes(task.getAreaId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
 
         TaskResponse response = describe(actorId, task);
         List<CompletionLog> logs =
@@ -149,6 +164,14 @@ public class TaskQueryService {
 
         Map<Long, Course> courses = byId(courseRepository.findAllById(
                 tasks.stream().map(Task::getCourseId).distinct().toList()), Course::getId);
+        // 폐쇄 조직의 과정은 모든 리더가 확인한다(질의응답 15번). 처리 판정에 쓴다
+        Set<Long> closedOrgUnits = new HashSet<>();
+        for (OrgUnit orgUnit : orgUnitRepository.findAllById(
+                courses.values().stream().map(Course::getOrgUnitId).distinct().toList())) {
+            if (orgUnit.isPublic()) {
+                closedOrgUnits.add(orgUnit.getId());
+            }
+        }
         Map<Long, TaskTemplate> templates = byId(templateRepository.findAllById(
                 tasks.stream().map(Task::getTemplateId).filter(java.util.Objects::nonNull)
                         .distinct().toList()), TaskTemplate::getId);
@@ -190,7 +213,8 @@ public class TaskQueryService {
             responses.add(toResponse(task, course, templates.get(task.getTemplateId()),
                     assignees.getOrDefault(task.getId(), List.of()),
                     mine.contains(task.getId()), scope, actorId, actorRank,
-                    completerRank, bounds));
+                    completerRank, course != null && closedOrgUnits.contains(course.getOrgUnitId()),
+                    bounds));
         }
         return responses;
     }
@@ -207,7 +231,8 @@ public class TaskQueryService {
     private TaskResponse toResponse(Task task, Course course, TaskTemplate template,
                                     List<String> assigneeIds, boolean assignedToMe,
                                     CourseScope scope, Long actorId, int actorRank,
-                                    int completerRank, DeadlineBounds bounds) {
+                                    int completerRank, boolean closedOrgUnit,
+                                    DeadlineBounds bounds) {
         return new TaskResponse(
                 String.valueOf(task.getId()),
                 String.valueOf(task.getBusinessId()),
@@ -237,7 +262,7 @@ public class TaskQueryService {
                 task.getVersion(),
                 task.getUpdatedAt(),
                 permissions(task, course, assignedToMe, scope, actorId,
-                        actorRank, completerRank));
+                        actorRank, completerRank, closedOrgUnit));
     }
 
     /**
@@ -271,24 +296,26 @@ public class TaskQueryService {
      */
     private TaskResponse.Permissions permissions(Task task, Course course, boolean assignedToMe,
                                                  CourseScope scope, Long actorId,
-                                                 int actorRank, int completerRank) {
+                                                 int actorRank, int completerRank,
+                                                 boolean closedOrgUnit) {
         // 상시 업무는 완료 처리가 없다(운영 측 답변 2026-10-30 4번).
         // 열람 전용은 배정돼 있어도 처리하지 못한다. requireAssignee와 기준을 맞춘다
         boolean canComplete = !task.isDone() && task.hasDueDate() && assignedToMe
                 && actorRank > RoleRanker.NONE;
 
-        // 폐쇄 조직 과정은 다른 조직 리더가 조회만 하고 처리는 못 한다(명세 TSK06).
-        // 조회 범위가 아니라 처리 범위로 본다. 열람 전용의 조직은 조회 범위에만 있다
-        boolean ownOrgUnit = course != null && scope.canActOn(course.getOrgUnitId());
+        // 조회 범위가 아니라 처리 범위로 본다. 열람 전용의 조직과 영역 리더의 소속 조직은
+        // 조회 범위에만 있다. 판정은 TaskCommandService.requireActable과 같다
+        boolean actable = course != null
+                && scope.canActOn(course.getOrgUnitId(), task.getAreaId(), closedOrgUnit);
 
-        // 처리한 사람 본인이거나, 그 과정 조직의 한 단계 위 역할이어야 한다
+        // 처리한 사람 본인이거나, 처리 범위 안의 한 단계 위 역할이어야 한다
         // (운영 측 답변 2026-10-30 2번)
         boolean canCancel = task.isDone()
                 && (actorId.equals(task.getCompletedBy())
-                || (ownOrgUnit && actorRank > completerRank));
+                || (actable && actorRank > completerRank));
 
         boolean canReview = task.isDone() && task.isNeedsReview() && !task.isReviewed()
-                && ownOrgUnit;
+                && actable;
 
         return new TaskResponse.Permissions(canComplete, canCancel, canReview);
     }

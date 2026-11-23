@@ -3,6 +3,7 @@ package com.axportal.home;
 import com.axportal.common.error.ApiException;
 import com.axportal.common.error.ErrorCode;
 import com.axportal.course.CourseRepository;
+import com.axportal.course.CourseScopeResolver;
 import com.axportal.course.domain.Course;
 import com.axportal.task.DeadlineBounds;
 import com.axportal.task.DeadlineBoundsProvider;
@@ -34,6 +35,7 @@ public class AssigneeHomeService {
     private final CourseRepository courseRepository;
     private final DeadlineBoundsProvider boundsProvider;
     private final RoleRanker roleRanker;
+    private final CourseScopeResolver scopeResolver;
 
     public AssigneeHomeResponse get(Long actorId, String businessId) {
         Long business = queryId(businessId);
@@ -42,7 +44,8 @@ public class AssigneeHomeService {
         }
 
         DeadlineBounds bounds = boundsProvider.current();
-        List<MyTaskRow> rows = homeTaskRepository.findMine(business, actorId);
+        List<MyTaskRow> rows = homeTaskRepository.findMine(business, actorId,
+                scopeResolver.resolve(actorId, business).closedVisible());
 
         int overdue = 0;
         int dueSoon = 0;

@@ -116,6 +116,12 @@ class HomeConsistencyTest {
     private void assign(Long taskId) {
         jdbc.update("INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)",
                 taskId, userId("t-active@example.com"));
+        // 앱은 과정 담당자에서 할 일 담당자를 만든다. 같은 상태로 맞춘다(TSK01·HOM01은 둘 다 본다)
+        jdbc.update("""
+                INSERT INTO course_assignees (course_id, area_id, user_id)
+                SELECT course_id, area_id, ? FROM tasks WHERE id = ?
+                ON CONFLICT DO NOTHING
+                """, userId("t-active@example.com"), taskId);
     }
 
     private void markDone(Long taskId) {
@@ -219,8 +225,9 @@ class HomeConsistencyTest {
     }
 
     @Test
-    @DisplayName("폐쇄 조직의 과정은 리더가 홈과 기록에서 보지만 일괄 확인은 FORBIDDEN이다")
-    void 폐쇄_조직은_보이지만_확인은_못_한다() throws Exception {
+    @DisplayName("폐쇄 조직의 과정은 다른 조직 리더도 홈과 기록에서 보고 일괄 확인한다")
+    void 폐쇄_조직은_다른_조직_리더도_확인한다() throws Exception {
+        // 질의응답 15번이 명세 1.2절의 "공개 조직은 조회 전용"보다 우선한다(#122)
         // org_units.is_public은 운영이 끝나 기록 열람용으로 남긴 조직이다
         jdbc.update("UPDATE org_units SET is_public = true WHERE code = 'TORG2'");
         Long closed = insertCourse("C-0002", "TORG2");
@@ -250,7 +257,6 @@ class HomeConsistencyTest {
                         .content("""
                                 {"items":[{"taskId":"%d","version":%d}]}""".formatted(task, version)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.results[0].success").value(false))
-                .andExpect(jsonPath("$.results[0].error.code").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.results[0].success").value(true));
     }
 }
