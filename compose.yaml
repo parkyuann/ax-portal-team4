@@ -55,6 +55,12 @@ services:
       UPLOAD_DIR: /app/data/uploads
       NLP_BASE_URL: ${NLP_BASE_URL:-http://nlp:8000}
       NLP_MANUAL_TRIGGER: ${NLP_MANUAL_TRIGGER:-false}
+      # 물어보기 NLP 연동. 기본값은 꺼짐과 기존 기준이라 .env에 없으면 동작이 달라지지 않는다
+      ASK_NLP_ENABLED: ${ASK_NLP_ENABLED:-false}
+      ASK_DIRECT_ANSWERS_ENABLED: ${ASK_DIRECT_ANSWERS_ENABLED:-false}
+      ASK_CANDIDATE_THRESHOLD: ${ASK_CANDIDATE_THRESHOLD:-0.4}
+      ASK_PASSAGE_THRESHOLD: ${ASK_PASSAGE_THRESHOLD:-0.4}
+      NLP_READ_TIMEOUT: ${NLP_READ_TIMEOUT:-10s}
     volumes:
       # 업로드 파일은 컨테이너가 아니라 장비의 일반 폴더에 둔다 (인수 조건, 백업 대상)
       - ./data/uploads:/app/data/uploads

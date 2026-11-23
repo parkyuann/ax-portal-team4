@@ -48,6 +48,7 @@ public class IntentExampleAdminService {
     private final IntentRepository intentRepository;
     private final AuditLogRepository auditLogRepository;
     private final NlpKnowledgeClient nlpKnowledgeClient;
+    private final ExampleIndexPreparer examplePreparer;
     private final AdminGuard adminGuard;
 
     private static final int MAX_PAGE_SIZE = 100;
@@ -162,6 +163,8 @@ public class IntentExampleAdminService {
             log.warn("예시 색인에 실패했습니다. id={}", example.getId(), e);
             throw new ApiException(ErrorCode.INDEX_UPDATE_FAILED);
         }
+        // NLP 검색은 사업의 활성 예시 전체를 미리 받아 둔다. 바뀐 한 건이 아니라 전체 목록을 보낸다
+        examplePreparer.prepare(intent.getBusinessId());
     }
 
     private Intent findIntent(String intentId) {

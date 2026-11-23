@@ -18,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -40,7 +41,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * NLP 검색은 목으로 바꾼다. 점수와 후보를 테스트가 정해서 분기를 하나씩 본다.
  * 목에 아무것도 정하지 않으면 null이 돌아와 503이 되므로, 각 테스트가 결과를 정한다.
  */
-@SpringBootTest(properties = "app.auth.mode=demo")
+@SpringBootTest(properties = {
+        "app.auth.mode=demo",
+        // 점수 기준은 이 테스트가 고정한다. 셸의 환경변수(ASK_*)가 남아 있어도 결과가 바뀌지 않는다.
+        "app.ask.direct-answers-enabled=true",
+        "app.ask.candidate-threshold=0.4",
+        "app.ask.passage-threshold=0.4"
+})
 @AutoConfigureMockMvc
 @Sql("/permission-fixture.sql")
 @Transactional
@@ -49,6 +56,7 @@ class AskTest {
     @Autowired MockMvc mockMvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
+    @Autowired AskService askService;
     @MockitoBean NlpSearchClient nlpSearchClient;
 
     private void flush() {
@@ -158,7 +166,7 @@ class AskTest {
      */
     private void willReturn(List<IntentHit> intents, List<PassageHit> passages) {
         doReturn(new SearchResult(intents, passages, "model-1", "content-1"))
-                .when(nlpSearchClient).search(any(), any());
+                .when(nlpSearchClient).search(any());
     }
 
     private ResultActions ask(MockHttpSession session, Object businessId, String question)
@@ -248,7 +256,7 @@ class AskTest {
 
         ask(session, other, "질문").andExpect(status().isForbidden());
         ask(session, 999999, "질문").andExpect(status().isForbidden());
-        verify(nlpSearchClient, never()).search(any(), any());
+        verify(nlpSearchClient, never()).search(any());
         assertThat(logCount()).isZero();
     }
 
@@ -281,7 +289,7 @@ class AskTest {
                     .andExpect(jsonPath("$.error.code").value("PERSONAL_DATA_DETECTED"))
                     .andExpect(jsonPath("$.error.fields[0].field").value("question"));
         }
-        verify(nlpSearchClient, never()).search(any(), any());
+        verify(nlpSearchClient, never()).search(any());
         assertThat(logCount()).isZero();
     }
 
@@ -552,6 +560,33 @@ class AskTest {
     }
 
     @Test
+    @DisplayName("바로 답변을 끄면 점수가 높아도 후보로 보여 준다. 후보를 고르면 대상이 나온다")
+    void 바로_답변을_끄면_후보로_간다() throws Exception {
+        Long intent = insertScreenIntent(businessId(), "INT-1", "의도", true);
+        MockHttpSession session = user();
+        willReturn(List.of(new IntentHit(intent, 0.95)), List.of());
+
+        ReflectionTestUtils.setField(askService, "directAnswersEnabled", false);
+        try {
+            MvcResult result = ask(session, businessId(), "질문")
+                    .andExpect(jsonPath("$.resultType").value("CANDIDATES"))
+                    .andExpect(jsonPath("$.intentId").doesNotExist())
+                    .andExpect(jsonPath("$.candidates.length()").value(1))
+                    .andExpect(jsonPath("$.candidates[0].intentId")
+                            .value(String.valueOf(intent)))
+                    .andReturn();
+
+            String logId = JsonPath.read(
+                    result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.logId");
+            select(session, logId, intent)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.resultType").value("SCREEN"));
+        } finally {
+            ReflectionTestUtils.setField(askService, "directAnswersEnabled", true);
+        }
+    }
+
+    @Test
     @DisplayName("질문 기록에는 질문한 사람과 사업이 남는다")
     void 질문한_사람과_사업을_기록한다() throws Exception {
         willReturn(List.of(), List.of());
@@ -585,7 +620,7 @@ class AskTest {
     void 검색_실패는_503이다() throws Exception {
         MockHttpSession session = user();
 
-        given(nlpSearchClient.search(any(), any()))
+        given(nlpSearchClient.search(any()))
                 .willThrow(new NlpSearchException("닿지 못했습니다.", null));
         ask(session, businessId(), "질문")
                 .andExpect(status().isServiceUnavailable())

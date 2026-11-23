@@ -1,17 +1,20 @@
 package com.axportal.knowledge;
 
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * 색인을 건너뛰는 임시 구현.
+ * 색인을 건너뛰는 구현.
  *
- * NLP의 색인 경로와 형식이 정해지지 않아 호출하지 않고 번호만 로그에 남긴다.
- * 이 상태에서는 Q&A와 의도, 예시를 저장해도 검색에 반영되지 않는다. 경로가 정해지면 실제 구현으로
- * 바꾸고 이 클래스를 지운다.
+ * app.ask.nlp.enabled가 꺼져 있거나 없으면 쓰인다. 이 상태에서는 NLP를 호출하지 않고
+ * 번호만 로그에 남기므로, Q&A와 의도, 예시를 저장해도 NLP 준비가 일어나지 않는다.
+ * 켜져 있으면 HttpNlpKnowledgeClient가 대신 등록된다.
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "app.ask.nlp.enabled", havingValue = "false", matchIfMissing = true)
 public class SkippingNlpKnowledgeClient implements NlpKnowledgeClient {
 
     @Override
@@ -27,5 +30,10 @@ public class SkippingNlpKnowledgeClient implements NlpKnowledgeClient {
     @Override
     public void syncIntent(IntentIndexEntry entry) {
         log.warn("의도 색인을 건너뜁니다. id={}, active={}", entry.id(), entry.active());
+    }
+
+    @Override
+    public void prepareExamples(Long businessId, List<ExampleIndexEntry> examples) {
+        log.warn("예시 준비를 건너뜁니다. businessId={}, count={}", businessId, examples.size());
     }
 }

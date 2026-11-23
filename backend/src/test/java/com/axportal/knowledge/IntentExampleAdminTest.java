@@ -4,6 +4,7 @@ import com.axportal.knowledge.NlpKnowledgeClient.ExampleIndexEntry;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -123,6 +126,22 @@ class IntentExampleAdminTest {
     private Long auditCount(String action) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM audit_logs WHERE action = ?", Long.class, action);
+    }
+
+    /** 가장 마지막으로 NLP에 보낸 사업의 활성 예시 목록. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private List<ExampleIndexEntry> lastPrepared() {
+        ArgumentCaptor<List<ExampleIndexEntry>> captor =
+                ArgumentCaptor.forClass((Class) List.class);
+        verify(nlpKnowledgeClient, atLeastOnce())
+                .prepareExamples(eq(businessId()), captor.capture());
+        return captor.getValue();
+    }
+
+    private void insertExample(Long intentId, String question, boolean active) {
+        jdbc.update("""
+                INSERT INTO intent_examples (intent_id, question, active)
+                VALUES (?, ?, ?)""", intentId, question, active);
     }
 
     // =====================================================
@@ -265,6 +284,74 @@ class IntentExampleAdminTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_QUERY"));
         verify(nlpKnowledgeClient, never()).syncExample(any());
+        verify(nlpKnowledgeClient, never()).prepareExamples(any(), any());
+    }
+
+    // =====================================================
+    // 예시 준비(NLP 검색용 활성 예시 전체)
+    // =====================================================
+
+    @Test
+    @DisplayName("등록하면 그 사업의 활성 예시 전체를 NLP에 준비시킨다")
+    void 등록하면_활성_예시_전체를_준비한다() throws Exception {
+        Long intent = insertIntent("INT-1", true);
+        MockHttpSession session = admin();
+        create(session, intent, "질문 1");
+        create(session, intent, "질문 2");
+
+        verify(nlpKnowledgeClient, times(2)).prepareExamples(eq(businessId()), any());
+        List<ExampleIndexEntry> prepared = lastPrepared();
+        assertThat(prepared).extracting(ExampleIndexEntry::question)
+                .containsExactly("질문 1", "질문 2");
+        assertThat(prepared).allSatisfy(e -> {
+            assertThat(e.active()).isTrue();
+            assertThat(e.intentId()).isEqualTo(intent);
+            assertThat(e.businessId()).isEqualTo(businessId());
+        });
+    }
+
+    @Test
+    @DisplayName("내려둔 예시, 내려둔 의도의 예시, 다른 사업의 예시는 준비 목록에 넣지 않는다")
+    void 쓸_수_없는_예시는_준비_목록에서_뺀다() throws Exception {
+        Long active = insertIntent("INT-1", true);
+        Long off = insertIntent("OFF-1", false);
+        insertExample(active, "기존 질문", true);
+        insertExample(active, "내려둔 예시", false);
+        insertExample(off, "내려둔 의도의 예시", true);
+
+        jdbc.update("""
+                INSERT INTO businesses (code, name, display_order, active)
+                VALUES ('TBIZ2', '다른 사업', 2, true)""");
+        jdbc.update("""
+                INSERT INTO intents (business_id, intent_key, name, target_type,
+                                     target_screen_path, active)
+                VALUES ((SELECT id FROM businesses WHERE code = 'TBIZ2'), 'INT-D', '이름',
+                        'SCREEN', '/tasks', true)""");
+        Long other = jdbc.queryForObject(
+                "SELECT id FROM intents WHERE intent_key = 'INT-D'", Long.class);
+        insertExample(other, "다른 사업의 예시", true);
+
+        create(admin(), active, "새 질문");
+
+        assertThat(lastPrepared()).extracting(ExampleIndexEntry::question)
+                .containsExactly("기존 질문", "새 질문");
+    }
+
+    @Test
+    @DisplayName("예시를 내리면 그 문장을 뺀 목록으로 준비시킨다")
+    void 예시를_내리면_목록에서_빠진다() throws Exception {
+        Long intent = insertIntent("INT-1", true);
+        MockHttpSession session = admin();
+        Created first = create(session, intent, "질문 1");
+        create(session, intent, "질문 2");
+
+        patchExample(session, first.id(), """
+                {"active":false,"version":%d}""".formatted(first.version()))
+                .andExpect(status().isOk());
+
+        verify(nlpKnowledgeClient, times(3)).prepareExamples(eq(businessId()), any());
+        assertThat(lastPrepared()).extracting(ExampleIndexEntry::question)
+                .containsExactly("질문 2");
     }
 
     // =====================================================
@@ -387,6 +474,7 @@ class IntentExampleAdminTest {
 
         // 등록 때 한 번만 불렸다
         verify(nlpKnowledgeClient, times(1)).syncExample(any());
+        verify(nlpKnowledgeClient, times(1)).prepareExamples(any(), any());
         assertThat(auditCount("EXAMPLE_UPDATE")).isZero();
     }
 

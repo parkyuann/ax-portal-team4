@@ -85,6 +85,11 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 | `NLP_UPLOAD_ROOT`     | NLP를 compose 밖에서 직접 실행할 때 | 공유 PDF 폴더 (compose는 읽지 않음) | (각자 설정) |
 | `NLP_MODEL_CACHE`     | NLP를 compose 밖에서 직접 실행할 때 | 고정 E5 모델 캐시 폴더 (compose는 이미지 안 모델 사용) | (각자 설정) |
 | `NLP_INDEX_DATABASE_URL` | NLP를 compose 밖에서 직접 실행할 때 | 색인용 V3 PostgreSQL 접속 정보 (compose는 `POSTGRES_*` 사용) | (비밀값, 각자 설정) |
+| `ASK_NLP_ENABLED`     | 아니요 | 물어보기 검색과 예시 준비를 NLP 서버로 보낼지 여부. `true` 또는 `false`. 다른 값이면 기동 실패. `false`면 검색 결과가 비고 예시 준비를 건너뜀 | `false`             |
+| `ASK_DIRECT_ANSWERS_ENABLED` | 아니요 | `true`면 점수가 높은 첫 결과를 바로 답변으로 보냄. `false`면 항상 후보 선택으로 보냄 | `false`             |
+| `ASK_CANDIDATE_THRESHOLD` | 아니요 | 후보로 올리는 최소 점수 | `0.4`               |
+| `ASK_PASSAGE_THRESHOLD` | 아니요 | 문서 근거로 쓰는 최소 점수 | `0.4`               |
+| `NLP_READ_TIMEOUT`    | 아니요 | NLP 서버 응답 대기 시간. 첫 임베딩이 느리면 늘림 | `10s`               |
 | `DB_MEM_LIMIT`        | 아니요 | DB 컨테이너 메모리 상한                     | `512m`              |
 | `BACKEND_MEM_LIMIT`   | 아니요 | 백엔드 컨테이너 메모리 상한 (힙은 이 값의 75%) | `768m`         |
 | `FRONTEND_MEM_LIMIT`  | 아니요 | 프론트 컨테이너 메모리 상한                 | `64m`               |

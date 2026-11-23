@@ -125,4 +125,63 @@ class ExampleIndexFailureTest {
                 "SELECT count(*) FROM audit_logs WHERE action = 'EXAMPLE_UPDATE'", Long.class))
                 .isZero();
     }
+
+    @Test
+    @DisplayName("예시 준비에 실패하면 등록은 503이고 예시와 감사 기록이 남지 않는다")
+    void 등록_준비_실패는_저장을_되돌린다() throws Exception {
+        doThrow(new NlpKnowledgeException("준비 서버에 닿지 못했습니다.", null))
+                .when(nlpKnowledgeClient).prepareExamples(any(), any());
+        Long intent = insertIntent();
+
+        mockMvc.perform(post("/api/admin/intents/" + intent + "/examples")
+                        .session(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"question":"휴가는 어떻게 쓰나요?"}""")
+                        .with(csrf()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("INDEX_UPDATE_FAILED"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM intent_examples WHERE intent_id = ?", Long.class, intent))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM audit_logs WHERE action = 'EXAMPLE_CREATE'", Long.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("예시 준비에 실패하면 수정은 503이고 문장과 활성 상태가 그대로다")
+    void 수정_준비_실패는_수정을_되돌린다() throws Exception {
+        doThrow(new NlpKnowledgeException("준비 서버에 닿지 못했습니다.", null))
+                .when(nlpKnowledgeClient).prepareExamples(any(), any());
+        Long intent = insertIntent();
+        jdbc.update("""
+                INSERT INTO intent_examples (intent_id, question) VALUES (?, '원래 문장')""",
+                intent);
+        Long example = jdbc.queryForObject(
+                "SELECT id FROM intent_examples WHERE intent_id = ?", Long.class, intent);
+        int version = jdbc.queryForObject(
+                "SELECT version FROM intent_examples WHERE id = ?", Integer.class, example);
+
+        mockMvc.perform(patch("/api/admin/examples/" + example)
+                        .session(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"question":"바뀐 문장","active":false,"version":%d}"""
+                                .formatted(version))
+                        .with(csrf()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("INDEX_UPDATE_FAILED"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT question FROM intent_examples WHERE id = ?", String.class, example))
+                .isEqualTo("원래 문장");
+        assertThat(jdbc.queryForObject(
+                "SELECT active FROM intent_examples WHERE id = ?", Boolean.class, example))
+                .isTrue();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM audit_logs WHERE action = 'EXAMPLE_UPDATE'", Long.class))
+                .isZero();
+    }
 }

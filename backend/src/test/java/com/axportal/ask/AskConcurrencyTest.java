@@ -95,7 +95,7 @@ class AskConcurrencyTest {
         doReturn(new SearchResult(
                 List.of(new IntentHit(first, 0.7), new IntentHit(second, 0.6)),
                 List.of(), "model-1", "content-1"))
-                .when(nlpSearchClient).search(any(), any());
+                .when(nlpSearchClient).search(any());
 
         MvcResult result = mockMvc.perform(post("/api/ask")
                         .session(session)

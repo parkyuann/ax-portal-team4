@@ -61,6 +61,7 @@ public class IntentAdminService {
     private final BusinessRepository businessRepository;
     private final AuditLogRepository auditLogRepository;
     private final NlpKnowledgeClient nlpKnowledgeClient;
+    private final ExampleIndexPreparer examplePreparer;
     private final AdminGuard adminGuard;
     private final BusinessAccessGuard businessAccessGuard;
 
@@ -183,6 +184,10 @@ public class IntentAdminService {
 
         String targetKey = targetKeyOf(intent);
         syncIndex(intent, targetKey);
+        // 의도를 켜고 끄면 검색에 쓰이는 활성 예시 목록이 달라진다
+        if (changed.contains("active")) {
+            examplePreparer.prepare(intent.getBusinessId());
+        }
         auditLogRepository.save(AuditLog.of("INTENT_UPDATE", "INTENT",
                 String.valueOf(intent.getId()), actorId,
                 Map.of("fields", String.join(",", changed))));

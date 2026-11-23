@@ -3,6 +3,7 @@ package com.axportal.ask;
 import com.axportal.ask.NlpSearchClient.IntentHit;
 import com.axportal.ask.NlpSearchClient.NlpSearchException;
 import com.axportal.ask.NlpSearchClient.PassageHit;
+import com.axportal.ask.NlpSearchClient.SearchRequest;
 import com.axportal.ask.NlpSearchClient.SearchResult;
 import com.axportal.ask.domain.QuestionLog;
 import com.axportal.ask.domain.QuestionLogCandidate;
@@ -72,6 +73,8 @@ public class AskService {
     private final QaItemRepository qaItemRepository;
     private final DocumentRepository documentRepository;
     private final NlpSearchClient nlpSearchClient;
+    private final SearchableDocumentRepository searchableDocumentRepository;
+    private final ActiveExampleRepository activeExampleRepository;
     private final PersonalDataDetector personalDataDetector;
     private final BusinessAccessGuard businessAccessGuard;
     private final TransactionTemplate transactionTemplate;
@@ -79,6 +82,14 @@ public class AskService {
     /** 이 점수 이상이면 가장 높은 의도의 대상으로 바로 답한다. NLP 점수 분포에 맞춰 정한다. */
     @Value("${app.ask.answer-threshold:0.8}")
     private double answerThreshold;
+
+    /**
+     * false이면 점수가 answer-threshold 이상이어도 바로 답하지 않고 후보로 보여 준다.
+     * 답 없음 기준이 정해지기 전에 후보 선택과 답 없음 신고 흐름을 검수하려고 둔 임시
+     * 스위치다. 명세에는 없다. 기본값은 true라 설정하지 않으면 동작이 달라지지 않는다.
+     */
+    @Value("${app.ask.direct-answers-enabled:false}")
+    private boolean directAnswersEnabled;
 
     /** 이 점수 이상인 의도는 후보로 보여 준다. */
     @Value("${app.ask.candidate-threshold:0.4}")
@@ -136,7 +147,8 @@ public class AskService {
         String model = limit(found.modelVersion());
         String content = limit(found.contentVersion());
 
-        if (!hits.isEmpty() && hits.get(0).score() >= answerThreshold) {
+        if (directAnswersEnabled && !hits.isEmpty()
+                && hits.get(0).score() >= answerThreshold) {
             Hit top = hits.get(0);
             QuestionLog log = logRepository.save(QuestionLog.create(
                     businessId, actorId, question, top.resolved().type().dbValue(),
@@ -249,10 +261,18 @@ public class AskService {
     // 검색 결과를 현재 DB로 확인한다
     // =====================================================
 
+    /**
+     * NLP에 질문과 검색 범위를 보낸다. 범위는 검색 전에 줄여서 보낸다. 전체에서 상위
+     * 후보를 뽑은 뒤에 거르면 허용된 후보가 순위 밖으로 밀려 결과가 빈다. 문서는 같은
+     * 사업의 활성 파일 문서 중 색인이 있는 것, 예시는 활성 의도의 활성 예시다.
+     */
     private SearchResult search(Long businessId, String question) {
+        SearchRequest request = new SearchRequest(businessId, question,
+                searchableDocumentRepository.findSearchableIds(businessId),
+                activeExampleRepository.findActive(businessId));
         SearchResult result;
         try {
-            result = nlpSearchClient.search(businessId, question);
+            result = nlpSearchClient.search(request);
         } catch (NlpSearchException e) {
             throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE);
         }
