@@ -21,8 +21,15 @@ export const foundations = {
   layout: { header: 64, rail: 76, content: 1440, compactBreakpoint: 800 },
 };
 
+const guide = {
+  guideBg: '#3A3F4B',
+  guideText: foundations.brand.white,
+  guideShadow: '0 5px 16px #7C889C0D',
+};
+
 export const palettes = {
   light: {
+    ...guide,
     workspace: '#F9F9F9', brandTint: '#FFF4E8', muted: '#828895', deadlineText: '#896D00', deadlineBg: '#FFFADB', brand: foundations.brand.orange, chartAccent: foundations.brand.orange,
     page: '#F9F9F9', surface: '#F9F9F9', subtle: '#F3F4F6', overlay: '#FFFFFF',
     text: '#24272E', secondary: '#657084', disabled: '#ADB2BC', border: '#E0E3E8',
@@ -33,6 +40,7 @@ export const palettes = {
     shadow: '0 4px 12px rgba(24, 32, 45, 0.04)',
   },
   dark: {
+    ...guide,
     workspace: '#181A20', brandTint: 'rgba(255,96,0,0.2)', muted: '#828895', deadlineText: foundations.brand.yellow, deadlineBg: 'rgba(255,224,102,0.2)', brand: foundations.brand.orange, chartAccent: foundations.brand.orange,
     page: '#1C1C1C', surface: '#24272F', subtle: '#181A20', overlay: '#24272F',
     text: '#F3F4F7', secondary: '#B0C4E3', disabled: '#6B717C', border: '#3A3F4B',

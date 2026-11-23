@@ -14,7 +14,7 @@ import documentsIcon from './assets/documents.svg';
 import settingsIcon from './assets/settings.svg';
 import lionFace from './assets/lion-face.png';
 import logoutIcon from './assets/logout.svg';
-import aiCharacter from './assets/ai-character.png';
+import { AiChatLauncher } from './AiChatLauncher.tsx';
 
 const sections = [
   { key: 'home', label: '홈', icon: homeIcon },
@@ -96,8 +96,12 @@ export function WorkspaceLayout({
       </div>
     </div>
     </div>
-    <button type="button" aria-label="AI 도우미 열기" aria-haspopup="dialog" aria-expanded={chatOpen} title="AI 도우미" onClick={() => { setChatOpen(true); }} className="workspace-ai fixed right-[100px] bottom-[60px] z-30 flex size-[70px] items-center justify-center rounded-full border-0 bg-(--ds-brand) shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--ds-focus) max-[800px]:right-4 max-[800px]:bottom-4"><span className="relative h-[46px] w-[50px] -scale-x-100 overflow-hidden rounded-full"><img src={aiCharacter} alt="" className="absolute top-[-32.78%] left-[-41.06%] h-[213.78%] w-[180.99%] max-w-none" /></span></button>
-    {chatOpen && <AiChatPanel key={`${businessId}:${roleId}`} onClose={() => setChatOpen(false)} />}
+    <AiChatLauncher
+      chatOpen={chatOpen}
+      onOpen={() => setChatOpen(true)}
+      onClose={() => setChatOpen(false)}
+      renderChat={floatingClose => <AiChatPanel key={`${businessId}:${roleId}`} onClose={() => setChatOpen(false)} floatingClose={floatingClose} />}
+    />
   </div>;
   return adminNavigation ? <ConfigProvider theme={{
     components: { Button: { colorPrimary: palette.brand, colorPrimaryHover: palette.brand, colorPrimaryActive: palette.brand, colorLink: palette.brand, colorLinkHover: palette.brand, colorLinkActive: palette.brand } },
