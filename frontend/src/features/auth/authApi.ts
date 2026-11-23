@@ -3,6 +3,10 @@ const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
 export const paths = { login: `${base}/login`, approval: `${base}/approval`, workspace: `${base}/workspace`, api: `${base}/api` };
 let csrfToken: string | undefined;
 
+export function shouldShowSessionExpired(hasContext: boolean, code: string | undefined, pathname: string) {
+  return hasContext || (code === 'SESSION_EXPIRED' && pathname.replace(/\/$/, '') !== paths.login);
+}
+
 export function createAuthPayload(values: LoginValues) {
   return { email: values.email.trim(), name: values.name.trim() };
 }
@@ -10,10 +14,12 @@ export function createAuthPayload(values: LoginValues) {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string | undefined;
-  constructor(status: number, code: string | undefined, message: string) {
+  readonly requestId: string | undefined;
+  constructor(status: number, code: string | undefined, message: string, requestId?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.requestId = requestId;
   }
 }
 
@@ -64,8 +70,9 @@ export async function request<T = unknown>(path: string, { method = 'GET', body,
       INVALID_APPLICATION_STATE: '가입 상태가 변경되었습니다. 상태를 다시 확인해 주세요.',
       VERSION_CONFLICT: '가입 정보가 변경되었습니다. 최신 상태를 확인해 주세요.',
     };
-    const code = (result as { error?: { code?: string } } | null)?.error?.code;
-    throw new ApiError(response.status, code, (code && messages[code]) || '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    const error = (result as { error?: { code?: string; requestId?: string } } | null)?.error;
+    const code = error?.code;
+    throw new ApiError(response.status, code, (code && messages[code]) || '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', error?.requestId);
   }
   return result as T;
 }

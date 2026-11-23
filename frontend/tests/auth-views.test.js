@@ -10,14 +10,54 @@ let ApprovalPage;
 let LoginPage;
 let ViewerWorkspacePage;
 let Provider;
+let App;
+let ErrorPage;
+let paths;
+let shouldShowSessionExpired;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ ApprovalPage } = await server.ssrLoadModule('/src/features/auth/ApprovalPage.tsx'));
   ({ LoginPage } = await server.ssrLoadModule('/src/features/auth/LoginPage.tsx'));
   ({ ViewerWorkspacePage } = await server.ssrLoadModule('/src/features/workspace/ViewerWorkspacePage.tsx'));
   ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
+  ({ default: App } = await server.ssrLoadModule('/src/App.tsx'));
+  ({ ErrorPage } = await server.ssrLoadModule('/src/features/errors/ErrorPage.tsx'));
+  ({ paths, shouldShowSessionExpired } = await server.ssrLoadModule('/src/features/auth/authApi.ts'));
 });
 after(async () => { await server?.close(); });
+
+function setLocation(t, pathname) {
+  const original = globalThis.location;
+  globalThis.location = new URL('http://localhost' + pathname);
+  t.after(() => {
+    if (original === undefined) delete globalThis.location;
+    else globalThis.location = original;
+  });
+}
+
+test('처음 방문한 사용자의 미인증 401은 로그인으로 이동한다', () => {
+  assert.equal(shouldShowSessionExpired(false, 'UNAUTHENTICATED', paths.workspace), false);
+  assert.equal(shouldShowSessionExpired(false, 'SESSION_EXPIRED', paths.login + '/'), false);
+});
+
+test('사용 중 발생한 401은 재로그인만 제공하는 만료 화면으로 이동한다', (t) => {
+  assert.equal(shouldShowSessionExpired(true, 'SESSION_EXPIRED', paths.workspace), true);
+  assert.equal(shouldShowSessionExpired(true, 'UNAUTHENTICATED', paths.workspace), true);
+  assert.equal(shouldShowSessionExpired(false, 'SESSION_EXPIRED', paths.workspace), true);
+  setLocation(t, paths.workspace);
+  const html = renderToStaticMarkup(createElement(Provider, null, createElement(ErrorPage, { status: 401, occurredAt: new Date() })));
+  assert.ok(html.includes('로그인이 만료되었어요'));
+  assert.ok(html.includes(`href="${paths.login}"`));
+  assert.ok(html.includes('다시 로그인'));
+  assert.ok(!html.includes('홈으로'));
+});
+
+test('등록되지 않은 페이지 경로는 404를 표시한다', (t) => {
+  setLocation(t, paths.workspace + '/missing');
+  const html = renderToStaticMarkup(createElement(Provider, null, createElement(App)));
+  assert.ok(html.includes('페이지를 찾을 수 없어요'));
+  assert.ok(html.includes(paths.workspace + '/missing'));
+});
 
 test('열람 전용 업무 화면은 관리자 메뉴와 변경 동작을 제공하지 않는다', () => {
   const originalLocation = globalThis.location;
