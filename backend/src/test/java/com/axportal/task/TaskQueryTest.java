@@ -173,6 +173,39 @@ class TaskQueryTest {
     }
 
     @Test
+    @DisplayName("기간(from, to)과 상태를 함께 주어도 조회되고 범위 밖은 제외된다")
+    void 기간과_상태를_함께_주어_조회한다() throws Exception {
+        LocalDate due = LocalDate.now().plusDays(1);
+        Long courseId = insertCourse("C-0001", "TORG1");
+        Long mine = insertTask(courseId, "내 일", due, "TAREA1");
+        assignTask(mine, "t-active@example.com");
+        MockHttpSession session = assignee();
+
+        mockMvc.perform(get("/api/tasks/my")
+                        .session(session)
+                        .param("businessId", String.valueOf(businessId()))
+                        .param("status", "TODO")
+                        .param("from", due.toString())
+                        .param("to", due.toString())
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        LocalDate later = due.plusDays(5);
+        mockMvc.perform(get("/api/tasks/my")
+                        .session(session)
+                        .param("businessId", String.valueOf(businessId()))
+                        .param("status", "TODO")
+                        .param("from", later.toString())
+                        .param("to", later.toString())
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
     @DisplayName("scope를 ALL_AREAS로 주면 다른 영역 열람이 켜진 영역의 담당자는 배정된 과정의 다른 영역도 본다")
     void 전체_영역으로_넓힌다() throws Exception {
         // 운영 측 11/6 답변: 보는 사람 영역의 설정을 따른다. 꺼진 경우는 ScopeByAreaTest

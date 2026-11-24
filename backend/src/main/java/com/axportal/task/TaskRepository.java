@@ -105,8 +105,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
                AND (:courseId IS NULL OR t.courseId = :courseId)
                AND (:status IS NULL OR t.status = :status)
                AND (:q IS NULL OR lower(t.title) LIKE :q)
-               AND (:from IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate >= :from))
-               AND (:to IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate <= :to))
+               AND (cast(:from as LocalDate) IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate >= :from))
+               AND (cast(:to as LocalDate) IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate <= :to))
                AND (:deadlineState IS NULL
                     OR (:deadlineState = 'NO_DUE' AND t.dueDate IS NULL)
                     OR (:deadlineState = 'OVERDUE'
