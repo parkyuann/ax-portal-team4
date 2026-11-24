@@ -150,4 +150,9 @@ public class Course {
     private void touch() {
         this.updatedAt = OffsetDateTime.now();
     }
+
+    /** 가져오기로 만들거나 고친 시각을 남긴다. */
+    public void markImported(OffsetDateTime at) {
+        this.lastImportedAt = at;
+    }
 }

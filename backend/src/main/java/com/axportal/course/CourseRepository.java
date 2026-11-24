@@ -3,6 +3,7 @@ package com.axportal.course;
 import com.axportal.course.domain.Course;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,9 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
     /** 가져오기가 같은 키를 다시 받았을 때 고칠 행을 찾는다. */
     Optional<Course> findByBusinessIdAndExternalKey(Long businessId, String externalKey);
+
+    /** 가져오기가 사업의 기존 과정을 한 번에 읽는다. 보관한 과정도 포함한다. */
+    List<Course> findByBusinessId(Long businessId);
 
     /**
      * CRS01 목록. 볼 수 있는 범위 안에서만 찾는다.

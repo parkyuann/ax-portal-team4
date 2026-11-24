@@ -34,6 +34,10 @@ public enum ErrorCode {
     INVALID_USER_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다."),
     // 같은 사업 안에서 외부 키는 하나뿐이다. 가져오기는 이 키로 기존 과정을 찾아 고친다
     EXTERNAL_KEY_EXISTS(HttpStatus.CONFLICT, "이미 등록된 외부 키입니다."),
+    // 가져오기 미리보기 뒤에 데이터나 설정이 바뀌어 그대로 적용할 수 없다. 미리보기를 다시 만든다
+    PREVIEW_STALE(HttpStatus.CONFLICT, "미리보기 이후 데이터가 바뀌었습니다. 다시 검증해 주세요."),
+    // 이미 적용·취소됐거나 만료된 가져오기 작업이다
+    INVALID_IMPORT_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없는 가져오기 작업입니다."),
     ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 완료된 할 일입니다."),
     ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 확인된 할 일입니다."),
     // 완료가 아닌 할 일을 취소하거나, 마감 없는 상시 업무를 완료하려는 경우다

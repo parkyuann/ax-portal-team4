@@ -387,7 +387,7 @@ public class CourseAdminService {
      *
      * 사람마다 읽지 않도록 쿼리 세 번으로 끝낸다. 배정 인원이 늘어도 늘지 않는다.
      */
-    private Set<Long> reachBusiness(List<User> users, Long businessId) {
+    public Set<Long> reachBusiness(List<User> users, Long businessId) {
         Set<Long> reachable = new HashSet<>();
 
         List<Long> orgUnitIds = users.stream()

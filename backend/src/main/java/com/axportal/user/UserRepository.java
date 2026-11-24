@@ -3,6 +3,7 @@ package com.axportal.user;
 import com.axportal.user.domain.AuthProviderType;
 import com.axportal.user.domain.User;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,6 +17,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByProviderAndProviderId(AuthProviderType provider, String providerId);
 
     Optional<User> findByEmail(String email);
+
+    /** 가져오기가 CSV의 이메일로 담당자를 찾는다. 대소문자를 구분하지 않는다. */
+    @Query("SELECT u FROM User u WHERE lower(u.email) IN :emails")
+    List<User> findByLowerEmailIn(@Param("emails") Collection<String> emails);
 
     /**
      * USR01 사용자 목록.
