@@ -1,0 +1,6 @@
+# Optional fake-vector/search-contract suite; no torch/model/PDF download needed.
+# Team dev's stdlib-only CI remains unchanged. Runtime HTTP checks additionally
+# use the existing requirements-index-api.txt environment.
+numpy==2.5.5
+pydantic==2.14.3
+psycopg[binary]==3.3.8
