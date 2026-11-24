@@ -31,10 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
  * 처리 기록은 지우지 않고 쌓는다(명세 F06). 완료를 취소해도 앞선 완료 기록은
  * 남고 취소 기록이 한 줄 더 붙는다.
  *
- * 멱등성은 아직 붙이지 않았다. 명세가 세 API 모두에 Idempotency-Key 헤더를
- * 요구하지만 17절이 "단건 요청의 결과 보존·재시도 보장 적용 여부는 배포 API에서
- * 확인"으로 미확정이다. 지금은 version으로 동시 처리를 막는다. 같은 키로 두 번
- * 보내면 두 번째는 409가 되며, 최초 응답을 돌려주지는 않는다.
+ * 멱등성은 이 서비스가 아니라 IdempotentTaskCommand가 맡는다. 이 서비스는 호출마다
+ * 자기 트랜잭션을 열고, 멱등 저장소는 트랜잭션 밖에서 문장마다 바로 커밋되어야 하기
+ * 때문이다. 명세 17절이 단건 요청의 재시도 보장을 미확정으로 두었지만 일괄 확인(HOM04)과
+ * 같은 방식으로 적용했다. 동시 처리는 version으로 막는다.
  */
 @Service
 @RequiredArgsConstructor

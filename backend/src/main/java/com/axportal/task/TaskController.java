@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,7 @@ public class TaskController {
 
     private final TaskQueryService taskQueryService;
     private final TaskCommandService taskCommandService;
+    private final IdempotentTaskCommand idempotentTaskCommand;
 
     /** TSK01. 웹과 앱이 함께 쓴다. */
     @GetMapping("/api/tasks/my")
@@ -77,35 +79,49 @@ public class TaskController {
     /**
      * TSK04 완료. 그 할 일의 담당자만 한다.
      *
-     * Idempotency-Key는 받기만 하고 아직 쓰지 않는다. 명세 17절이 단건 요청의
-     * 재시도 보장을 미확정으로 둬서 version으로만 동시 처리를 막는다.
+     * Idempotency-Key를 보내면 같은 키와 본문의 재시도에 처음 응답을 돌려준다. 키가 없으면
+     * 지금처럼 바로 처리한다. 동시 처리는 version으로 막는다.
      */
     @PostMapping("/api/tasks/{taskId}/complete")
-    public TaskResponse complete(@AuthenticationPrincipal UserPrincipal principal,
-                                 @PathVariable String taskId,
-                                 @RequestHeader(value = "Idempotency-Key", required = false)
-                                 String idempotencyKey,
-                                 @Valid @RequestBody TaskCompleteRequest request) {
-        return taskCommandService.complete(principal.userId(), taskId, request);
+    public ResponseEntity<?> complete(@AuthenticationPrincipal UserPrincipal principal,
+                                      @PathVariable String taskId,
+                                      @RequestHeader(value = "Idempotency-Key", required = false)
+                                      String idempotencyKey,
+                                      @Valid @RequestBody TaskCompleteRequest request) {
+        return idempotentTaskCommand.run(principal.userId(),
+                "/api/tasks/" + taskId.trim() + "/complete", idempotencyKey,
+                request.version() + ":" + memoOf(request.memo()),
+                () -> taskCommandService.complete(principal.userId(), taskId, request));
     }
 
     /** TSK05 완료 취소. 사유를 적어야 하고 리더 확인도 함께 풀린다. */
     @PostMapping("/api/tasks/{taskId}/cancel")
-    public TaskResponse cancel(@AuthenticationPrincipal UserPrincipal principal,
-                               @PathVariable String taskId,
-                               @RequestHeader(value = "Idempotency-Key", required = false)
-                               String idempotencyKey,
-                               @Valid @RequestBody TaskCancelRequest request) {
-        return taskCommandService.cancel(principal.userId(), taskId, request);
+    public ResponseEntity<?> cancel(@AuthenticationPrincipal UserPrincipal principal,
+                                    @PathVariable String taskId,
+                                    @RequestHeader(value = "Idempotency-Key", required = false)
+                                    String idempotencyKey,
+                                    @Valid @RequestBody TaskCancelRequest request) {
+        return idempotentTaskCommand.run(principal.userId(),
+                "/api/tasks/" + taskId.trim() + "/cancel", idempotencyKey,
+                request.version() + ":" + memoOf(request.memo()),
+                () -> taskCommandService.cancel(principal.userId(), taskId, request));
     }
 
     /** TSK06 리더 확인. 완료됐고 확인이 필요한 할 일만 받는다. */
     @PostMapping("/api/tasks/{taskId}/review")
-    public TaskResponse review(@AuthenticationPrincipal UserPrincipal principal,
-                               @PathVariable String taskId,
-                               @RequestHeader(value = "Idempotency-Key", required = false)
-                               String idempotencyKey,
-                               @Valid @RequestBody TaskReviewRequest request) {
-        return taskCommandService.review(principal.userId(), taskId, request);
+    public ResponseEntity<?> review(@AuthenticationPrincipal UserPrincipal principal,
+                                    @PathVariable String taskId,
+                                    @RequestHeader(value = "Idempotency-Key", required = false)
+                                    String idempotencyKey,
+                                    @Valid @RequestBody TaskReviewRequest request) {
+        return idempotentTaskCommand.run(principal.userId(),
+                "/api/tasks/" + taskId.trim() + "/review", idempotencyKey,
+                String.valueOf(request.version()),
+                () -> taskCommandService.review(principal.userId(), taskId, request));
+    }
+
+    /** 본문이 같은지 가를 때 앞뒤 공백 차이는 같은 메모로 본다. */
+    private static String memoOf(String memo) {
+        return memo == null ? "" : memo.trim();
     }
 }
