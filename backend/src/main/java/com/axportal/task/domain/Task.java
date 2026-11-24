@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,9 +20,9 @@ import org.hibernate.type.SqlTypes;
 /**
  * 과정에 찍힌 할 일.
  *
- * 템플릿을 고쳐도 이미 만든 할 일은 바뀌지 않는다(명세 TPL04). 그래서 title,
- * needs_review, document_id, offset_days를 생성 시점 값으로 복사해 둔다.
- * 화면이 보여 주는 이름은 이 title이고, 템플릿의 현재 이름과 다를 수 있다.
+ * title, needs_review, document_id, offset_days를 생성 시점 값으로 복사해 둔다.
+ * 템플릿을 고치면 미완료 할 일에는 TemplateTaskSync가 새 값을 맞추고(운영 Q&A 23),
+ * 완료된 할 일은 그대로 두므로 화면의 title이 템플릿의 현재 이름과 다를 수 있다.
  *
  * raw_date를 따로 둔다. due_date만 있으면 되돌릴 기준이 없다. 쉬는 날이 바뀌어
  * 마감을 다시 계산할 때 이 값에서 출발한다.
@@ -52,7 +53,7 @@ public class Task {
     @Column(name = "area_id", nullable = false)
     private Long areaId;
 
-    /** 생성 시점의 템플릿 이름. 템플릿 이름이 바뀌어도 그대로 둔다. */
+    /** 템플릿 이름. 미완료 할 일은 템플릿 이름이 바뀌면 따라가고, 완료된 할 일은 그대로 둔다. */
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -60,7 +61,7 @@ public class Task {
     private boolean needsReview;
 
     /**
-     * 생성 시점의 기준 종류. 템플릿이 바뀌어도 그대로 둔다.
+     * 기준 종류. 템플릿이 시작일과 종료일 사이에서 바뀌면 따라가고, 월 주기·상시 업무와 오가는 변경은 따라가지 않는다.
      * 과정 기간이 바뀔 때 새 기준일을 시작일에서 잡을지 종료일에서 잡을지 가른다.
      */
     @Enumerated(EnumType.STRING)
@@ -200,6 +201,36 @@ public class Task {
         this.dueDate = due.dueDate();
         this.shiftReasons = names(due.reasons());
         this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * 템플릿의 기준 종류가 시작일과 종료일 사이에서 바뀌어 기준일부터 다시 잡는다
+     * (운영 Q&A 23). 기준 종류도 새 값으로 바꾼다. 완료된 할 일은 부르는 쪽이 걸러서 넘긴다.
+     */
+    public void rebase(TemplateBase baseType, LocalDate baseDate, int offsetDays, Due due) {
+        this.baseType = baseType;
+        reschedule(baseDate, offsetDays, due);
+    }
+
+    /**
+     * 템플릿이 바뀌어 미완료 할 일의 값을 맞춘다(운영 Q&A 23). 마감은 여기서 건드리지
+     * 않는다. 완료된 할 일은 부르는 쪽이 걸러서 넘긴다.
+     *
+     * @return 바뀐 값이 있으면 true
+     */
+    public boolean applyTemplate(String title, Long areaId, boolean needsReview, Long documentId) {
+        if (this.title.equals(title)
+                && this.areaId.equals(areaId)
+                && this.needsReview == needsReview
+                && Objects.equals(this.documentId, documentId)) {
+            return false;
+        }
+        this.title = title;
+        this.areaId = areaId;
+        this.needsReview = needsReview;
+        this.documentId = documentId;
+        this.updatedAt = OffsetDateTime.now();
+        return true;
     }
 
     /** 완료. 처리자와 시각은 함께 채워진다(ck_tasks_completed_pair). */

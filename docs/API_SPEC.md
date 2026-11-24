@@ -501,7 +501,7 @@ START/END/CYCLE_END/ALWAYS 기준. 업무 이름/문구는 관리자가 입력.
 | 요청      | TemplatePatch + {version:int} |
 | 성공 응답 | 200 TaskTemplate              |
 
-변경은 이후 등록하는 과정부터 반영합니다. 기존 과정에 일괄 적용하는 API는 포함하지 않습니다.
+변경은 이후 등록하는 과정부터 반영하고, 이미 만든 할 일 중 미완료 건에도 이름, 영역(담당자 포함), 검토 필요, 문서, 마감 기준(offset)을 반영합니다(운영 Q&A 23). 완료된 할 일은 바꾸지 않습니다. 기준 종류(base)가 시작일 기준과 종료일 기준 사이에서 바뀌면 새 기준일부터 마감을 다시 계산하고, 월 주기 또는 상시 업무와 오가는 변경은 기존 할 일의 마감을 다시 계산하지 않습니다. 기존 과정에 일괄 적용하는 별도 API는 포함하지 않습니다.
 
 ## 7. 할 일 Tasks
 
@@ -1329,7 +1329,7 @@ updatedAt:RFC3339
 permissions:{canComplete:boolean,canCancel:boolean,canReview:boolean}
 ```
 
-title은 tasks.title의 생성 시점 제목이며 할 일 화면의 표시 기준입니다. templateName은 현재 템플릿 이름을 조인한 값으로, 템플릿 이름 변경 후 title과 다를 수 있습니다. needsReview/documentId/offset도 tasks에 복사한 값을 사용하며 최신 템플릿 값으로 덮어쓰지 않습니다. assigneeIds는 task_assignees에서 조회합니다. cycleNo는 월주기1부터, 그외0. shiftReasons=SATURDAY/SUNDAY/PUBLIC_HOLIDAY/COMPANY_HOLIDAY 배열. 완료 시 deadlineState는 NORMAL(마감없음 NO_DUE); 완료 이력은 원 마감 스냅샷 보존. deadlineState/permissions는 요청 시점에 계산하는 DTO 필드입니다.
+title은 tasks.title이며 할 일 화면의 표시 기준입니다. 미완료 할 일은 템플릿 이름이 바뀌면 따라가고(운영 Q&A 23), 완료된 할 일은 바꾸지 않으므로 현재 템플릿 이름을 조인한 값인 templateName과 title이 다를 수 있습니다. needsReview/documentId/offset도 tasks에 복사한 값을 사용하며, 템플릿 변경은 미완료 할 일에만 반영합니다. assigneeIds는 task_assignees에서 조회합니다. cycleNo는 월주기1부터, 그외0. shiftReasons=SATURDAY/SUNDAY/PUBLIC_HOLIDAY/COMPANY_HOLIDAY 배열. 완료 시 deadlineState는 NORMAL(마감없음 NO_DUE); 완료 이력은 원 마감 스냅샷 보존. deadlineState/permissions는 요청 시점에 계산하는 DTO 필드입니다.
 
 ### CompletionLog
 
