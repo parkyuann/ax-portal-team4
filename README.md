@@ -161,6 +161,10 @@ infra/backup/restore.sh backups/db/portal-<시각>.dump backups/uploads/<시각>
 - [API 명세서](docs/API_SPEC.md): 경로·요청·응답·권한 계약 초안
 - [API 사용 가이드](docs/API_USAGE.md): 프론트엔드 호출 예제
 
+## 의존성 라이선스
+
+실행에 들어가는 의존성(백엔드·프론트·NLP)과 실행 이미지·임베딩 모델의 라이선스는 [의존성 라이선스 목록](docs/LICENSES.md)에 있습니다. 의존성을 바꾸면 `infra/licenses/collect.sh`로 다시 모아 표를 고칩니다.
+
 ## 기여 규칙
 
 [CONTRIBUTING.md](CONTRIBUTING.md)를 따릅니다.
