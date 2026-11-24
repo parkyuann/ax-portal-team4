@@ -94,6 +94,15 @@ const otherMenus = {
   settings: [{ key: 'preferences', label: '환경 설정' }],
 };
 
+export function resolveChatScreen(role: keyof typeof homeMenus, path: string) {
+  const key = path.slice(1).replace(/\/$/, '');
+  if (key === 'documents') return role === 'admin' ? 'guidelines' : 'documents';
+  if (role === 'assignee' && key === 'my-tasks') return 'tasks';
+  if (role === 'leader' && key === 'tasks') return 'review';
+  if (role === 'leader' && key === 'organization') return 'members';
+  return homeMenus[role].find(item => item.key === key)?.key;
+}
+
 // 인증 경로는 서버 컨텍스트를 사용한다. 업무 데이터는 API 연동 전 예시 데이터다.
 export default function WorkspacePage({ session, busy, onContextChange, onLogout }: {
   session?: AuthContext; busy?: boolean;
@@ -201,6 +210,14 @@ export default function WorkspacePage({ session, busy, onContextChange, onLogout
   }
   function changeSection(next: keyof typeof sectionLabels) { if (roleId === 'leader' && ['home', 'tasks', 'organization'].includes(next)) { setSection(next); setMenu(next === 'tasks' ? 'review' : next === 'organization' ? 'members' : 'home'); return; } setSection(next); setMenu((next === 'home' ? homeMenus[roleId] : otherMenus[next])[0].key); }
   const authenticatedLayout = session ? {
+    chatUserId: session.user.id,
+    onOpenChatScreen: (path: string) => {
+      const target = resolveChatScreen(roleId, path);
+      if (!target) return false;
+      if (roleId === 'assignee' && target === 'documents') changeSection('documents');
+      else changeMenu(target);
+      return true;
+    },
     userName: session.user.name,
     businesses: (session.availableBusinesses ?? []).map(b => ({ value: b.id, label: b.name })),
     businessId: session.activeBusinessId ?? undefined,

@@ -1,8 +1,9 @@
 import { AccountControls } from './AccountControls.tsx';
 import type { AccountMenuData } from './accountTypes.ts';
 import { AssigneeHeader } from './AssigneeHeader.tsx';
-import { useState, useRef } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import { AiChatPanel } from '../ai-chat/AiChatPanel.tsx';
+import type { ChatTurn } from '../ai-chat/chatApi.ts';
 import { ConfigProvider, Select } from 'antd';
 import { getPalette } from '../design-system/tokens.ts';
 import { useDesignSystem } from '../design-system/index.ts';
@@ -44,8 +45,10 @@ export function WorkspaceLayout({
   activeSection = 'home', onSectionChange, navigationTitle, menuItems = [],
   activeMenu, onMenuChange, scopeLines = [], title, description, actions,
   breadcrumb, children, footer, className, accountData,
-  onGuide, onSupport, onLogout, assignee = false, leader = false, notificationItems, adminNavigation,
+  onGuide, onSupport, onLogout, assignee = false, leader = false, notificationItems, adminNavigation, chatUserId, onOpenChatScreen,
 }: {
+  chatUserId?: string;
+  onOpenChatScreen?: (path: string) => boolean;
   adminNavigation?: { active: string; navigate: (menu: string) => void };
   accountData?: AccountMenuData; assignee?: boolean; leader?: boolean; notificationItems?: { id: string; title: string }[];
   userName?: string; businesses?: { value: string; label: string }[]; businessId?: string;
@@ -64,6 +67,7 @@ export function WorkspaceLayout({
   const useDocumentLayout = assignee && activeSection === "documents";
   const sidebar = useRef<HTMLDetailsElement>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const chatHistory = useMemo(() => ({ current: [] as ChatTurn[] }), [chatUserId, businessId, roleId]);
   const { mode, resolvedMode, setMode } = useDesignSystem();
   const palette = getPalette(resolvedMode);
   const content = <div className={`workspace flex min-h-svh ${leader ? "[--ds-font-body:LeaderPretendard] [--ds-font-heading:LeaderSuite] font-(family-name:--ds-font-body)" : ""} ${portal ? "bg-(--ds-workspace)" : "bg-(--ds-page)"} [--workspace-header-height:75px] [--workspace-rail-width:97px] [--workspace-sidebar-width:184px] [&_button]:cursor-pointer [&_button:disabled]:cursor-default [&_button:disabled]:opacity-50 ${adminNavigation ? "[--ds-link:var(--ds-brand)]" : ""} ${className ?? ""}`}>
@@ -101,7 +105,14 @@ export function WorkspaceLayout({
       chatOpen={chatOpen}
       onOpen={() => setChatOpen(true)}
       onClose={() => setChatOpen(false)}
-      renderChat={floatingClose => <AiChatPanel key={`${businessId}:${roleId}`} onClose={() => setChatOpen(false)} floatingClose={floatingClose} />}
+      renderChat={floatingClose => <AiChatPanel key={JSON.stringify([chatUserId, businessId, roleId])}
+        businessId={chatUserId ? businessId : undefined} history={chatHistory}
+        onOpenScreen={path => {
+          if (!onOpenChatScreen?.(path)) return false;
+          setChatOpen(false);
+          return true;
+        }}
+        onClose={() => setChatOpen(false)} floatingClose={floatingClose} />}
     />
   </div>;
   return adminNavigation ? <ConfigProvider theme={{
