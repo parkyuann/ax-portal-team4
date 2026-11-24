@@ -116,7 +116,7 @@ public class SignupApplicationService {
         user.reapply();
 
         auditLogRepository.save(
-                AuditLog.of("USER_REAPPLY", "USER", String.valueOf(userId), userId));
+                AuditLog.of(null, "USER_REAPPLY", "USER", String.valueOf(userId), userId));
 
         return toResponse(created);
     }

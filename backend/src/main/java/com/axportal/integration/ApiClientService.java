@@ -90,7 +90,7 @@ public class ApiClientService {
                     id, businessId);
         }
         // 누가 어떤 이름·사업으로 발급했는지만 남긴다. 토큰과 해시는 넣지 않는다
-        auditLogRepository.save(AuditLog.of("API_CLIENT_CREATE", "API_CLIENT", String.valueOf(id), actorId,
+        auditLogRepository.save(AuditLog.of(null, "API_CLIENT_CREATE", "API_CLIENT", String.valueOf(id), actorId,
                 Map.of("name", request.name().trim(), "businessIds",
                         businessIds.stream().map(String::valueOf).collect(Collectors.joining(",")))));
         return new IssuedToken(find(id), token);
@@ -107,7 +107,7 @@ public class ApiClientService {
         }
         if (!revoked.get(0)) {
             jdbc.update("UPDATE api_clients SET revoked_at = now() WHERE id = ?", id);
-            auditLogRepository.save(AuditLog.of("API_CLIENT_REVOKE", "API_CLIENT", String.valueOf(id), actorId));
+            auditLogRepository.save(AuditLog.of(null, "API_CLIENT_REVOKE", "API_CLIENT", String.valueOf(id), actorId));
         }
     }
 

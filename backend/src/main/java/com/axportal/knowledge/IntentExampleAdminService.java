@@ -95,7 +95,7 @@ public class IntentExampleAdminService {
         }
 
         syncIndex(example, intent);
-        auditLogRepository.save(AuditLog.of("EXAMPLE_CREATE", "INTENT_EXAMPLE",
+        auditLogRepository.save(AuditLog.of(intent.getBusinessId(), "EXAMPLE_CREATE", "INTENT_EXAMPLE",
                 String.valueOf(example.getId()), actorId));
         return toResponse(example);
     }
@@ -144,7 +144,7 @@ public class IntentExampleAdminService {
         Intent intent = intentRepository.findById(example.getIntentId())
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         syncIndex(example, intent);
-        auditLogRepository.save(AuditLog.of("EXAMPLE_UPDATE", "INTENT_EXAMPLE",
+        auditLogRepository.save(AuditLog.of(intent.getBusinessId(), "EXAMPLE_UPDATE", "INTENT_EXAMPLE",
                 String.valueOf(example.getId()), actorId,
                 Map.of("fields", String.join(",", changed))));
         return toResponse(example);

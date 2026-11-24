@@ -243,7 +243,7 @@ public class UserService {
                 .toList());
 
         auditLogRepository.save(
-                AuditLog.of("USER_APPROVE", "USER", String.valueOf(target.getId()), actorId));
+                AuditLog.of(null, "USER_APPROVE", "USER", String.valueOf(target.getId()), actorId));
 
         return userContextAssembler.toUserResponse(target);
     }
@@ -289,7 +289,7 @@ public class UserService {
         applicationRepository.saveAndFlush(application);
 
         auditLogRepository.save(
-                AuditLog.of("USER_REJECT", "USER", String.valueOf(target.getId()), actorId));
+                AuditLog.of(null, "USER_REJECT", "USER", String.valueOf(target.getId()), actorId));
 
         return signupApplicationService.toResponse(application);
     }
@@ -341,7 +341,7 @@ public class UserService {
         }
 
         auditLogRepository.save(
-                AuditLog.of("USER_UPDATE", "USER", String.valueOf(target.getId()), actorId));
+                AuditLog.of(null, "USER_UPDATE", "USER", String.valueOf(target.getId()), actorId));
 
         return userContextAssembler.toUserResponse(target);
     }

@@ -166,7 +166,7 @@ public class AuthService {
             // 명세 AUTH11: 최초 진입에 신청과 감사 로그를 함께 남긴다.
             // 본인이 로그인해 만든 신청이라 행위자와 대상이 같다
             auditLogRepository.save(AuditLog.of(
-                    "USER_SIGNUP", "USER", String.valueOf(user.getId()), user.getId()));
+                    null, "USER_SIGNUP", "USER", String.valueOf(user.getId()), user.getId()));
         } catch (DataIntegrityViolationException e) {
             // 다른 요청이 먼저 만들었다. 로그인은 그대로 진행한다
         }

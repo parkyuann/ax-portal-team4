@@ -88,7 +88,7 @@ public class DocumentAdminService {
                 : fromLink(business, name, type, effective, file, url, actorId);
 
         documentRepository.saveAndFlush(document);
-        audit("DOCUMENT_CREATE", document.getId(), actorId);
+        audit("DOCUMENT_CREATE", document.getBusinessId(), document.getId(), actorId);
         return documentQueryService.describe(document);
     }
 
@@ -121,7 +121,7 @@ public class DocumentAdminService {
         }
 
         documentRepository.saveAndFlush(document);
-        audit("DOCUMENT_UPDATE", document.getId(), actorId);
+        audit("DOCUMENT_UPDATE", document.getBusinessId(), document.getId(), actorId);
         return documentQueryService.describe(document);
     }
 
@@ -213,7 +213,7 @@ public class DocumentAdminService {
         }
         changes.put("newFileHash", stored.hash());
         changes.put("newFileSize", String.valueOf(stored.size()));
-        auditLogRepository.save(AuditLog.of("DOCUMENT_FILE_REPLACE", "DOCUMENT",
+        auditLogRepository.save(AuditLog.of(document.getBusinessId(), "DOCUMENT_FILE_REPLACE", "DOCUMENT",
                 String.valueOf(id), actorId, changes));
 
         if (previousPending != null) {
@@ -250,7 +250,7 @@ public class DocumentAdminService {
         documentRepository.delete(document);
         documentRepository.flush();
 
-        audit("DOCUMENT_DELETE", id, actorId, parsed);
+        audit("DOCUMENT_DELETE", document.getBusinessId(), id, actorId, parsed);
 
         if (path != null) {
             documentFileCleanup.afterCommit(path);
@@ -292,7 +292,7 @@ public class DocumentAdminService {
         documentReferenceRepository.deleteChunks(id);
         documentReferenceRepository.deleteIndexVersions(id);
 
-        audit("DOCUMENT_FILE_PURGE", id, actorId, parsed);
+        audit("DOCUMENT_FILE_PURGE", document.getBusinessId(), id, actorId, parsed);
         documentFileCleanup.afterCommit(path);
         // 아직 전환되지 않은 새 파일과 그 색인도 함께 제거한다(명세 DOC08)
         if (pendingPath != null) {
@@ -560,9 +560,9 @@ public class DocumentAdminService {
         }
     }
 
-    private void audit(String action, Long targetId, Long actorId) {
+    private void audit(String action, Long businessId, Long targetId, Long actorId) {
         auditLogRepository.save(
-                AuditLog.of(action, "DOCUMENT", String.valueOf(targetId), actorId));
+                AuditLog.of(businessId, action, "DOCUMENT", String.valueOf(targetId), actorId));
     }
 
     /**
@@ -571,8 +571,9 @@ public class DocumentAdminService {
      * 문서 번호와 사유만 넣는다. 제목이나 파일명을 넣으면 지우려던 내용이 감사 표에
      * 그대로 남아 삭제가 완결되지 않는다.
      */
-    private void audit(String action, Long targetId, Long actorId, DeleteReason reason) {
-        auditLogRepository.save(AuditLog.of(action, "DOCUMENT", String.valueOf(targetId),
+    private void audit(String action, Long businessId, Long targetId, Long actorId,
+                       DeleteReason reason) {
+        auditLogRepository.save(AuditLog.of(businessId, action, "DOCUMENT", String.valueOf(targetId),
                 actorId, Map.of("reason", reason.name())));
     }
 

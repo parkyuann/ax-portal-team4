@@ -106,7 +106,7 @@ public class TemplateAdminService {
             throw documentNotFound();
         }
 
-        audit("TEMPLATE_CREATE", template.getId(), actorId);
+        audit("TEMPLATE_CREATE", template.getBusinessId(), template.getId(), actorId);
         return toResponse(template);
     }
 
@@ -164,7 +164,7 @@ public class TemplateAdminService {
             throw documentNotFound();
         }
 
-        audit("TEMPLATE_UPDATE", template.getId(), actorId);
+        audit("TEMPLATE_UPDATE", template.getBusinessId(), template.getId(), actorId);
         return toResponse(template);
     }
 
@@ -276,9 +276,9 @@ public class TemplateAdminService {
                         "문서를 찾을 수 없습니다.")));
     }
 
-    private void audit(String action, Long targetId, Long actorId) {
+    private void audit(String action, Long businessId, Long targetId, Long actorId) {
         auditLogRepository.save(
-                AuditLog.of(action, "TASK_TEMPLATE", String.valueOf(targetId), actorId));
+                AuditLog.of(businessId, action, "TASK_TEMPLATE", String.valueOf(targetId), actorId));
     }
 
     /**

@@ -88,7 +88,7 @@ public class Document {
 
     @Version
     @Column(nullable = false)
-    private int version;
+    private int version = 1;
 
     @Column(name = "created_by", nullable = false)
     private Long createdBy;

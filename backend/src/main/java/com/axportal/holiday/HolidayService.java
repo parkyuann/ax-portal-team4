@@ -240,7 +240,7 @@ public class HolidayService {
     }
 
     private void audit(String action, String targetId, Long actorId, Map<String, String> changes) {
-        auditLogRepository.save(AuditLog.of(action, "HOLIDAY", targetId, actorId, changes));
+        auditLogRepository.save(AuditLog.of(null, action, "HOLIDAY", targetId, actorId, changes));
     }
 
     private static String key(Holiday holiday) {

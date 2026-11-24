@@ -82,7 +82,7 @@ public class LookupAdminService {
                 request.order() == null ? 0 : request.order());
 
         Business saved = saveOrDuplicate(() -> businessRepository.saveAndFlush(business));
-        audit("BUSINESS_CREATE", "BUSINESS", saved.getId(), actorId);
+        audit("BUSINESS_CREATE", "BUSINESS", saved.getId(), saved.getId(), actorId);
         return toResponse(saved);
     }
 
@@ -97,7 +97,7 @@ public class LookupAdminService {
 
         business.update(request.name(), request.active(), request.order());
         businessRepository.saveAndFlush(business);
-        audit("BUSINESS_UPDATE", "BUSINESS", business.getId(), actorId);
+        audit("BUSINESS_UPDATE", "BUSINESS", business.getId(), business.getId(), actorId);
         return toResponse(business);
     }
 
@@ -123,20 +123,20 @@ public class LookupAdminService {
                 OrgUnit o = OrgUnit.create(businessId, request.code(), request.name(), active, order,
                         request.isPublic() != null && request.isPublic());
                 OrgUnit saved = saveOrDuplicate(() -> orgUnitRepository.saveAndFlush(o));
-                audit("LOOKUP_CREATE", "ORG_UNIT", saved.getId(), actorId);
+                audit("LOOKUP_CREATE", "ORG_UNIT", saved.getBusinessId(), saved.getId(), actorId);
                 yield toResponse(saved);
             }
             case "areas" -> {
                 Area a = Area.create(businessId, request.code(), request.name(), active, order,
                         request.allowCrossAreaRead() != null && request.allowCrossAreaRead());
                 Area saved = saveOrDuplicate(() -> areaRepository.saveAndFlush(a));
-                audit("LOOKUP_CREATE", "AREA", saved.getId(), actorId);
+                audit("LOOKUP_CREATE", "AREA", saved.getBusinessId(), saved.getId(), actorId);
                 yield toResponse(saved);
             }
             case "document-types" -> {
                 DocumentType d = DocumentType.create(businessId, request.code(), request.name(), active, order);
                 DocumentType saved = saveOrDuplicate(() -> documentTypeRepository.saveAndFlush(d));
-                audit("LOOKUP_CREATE", "DOCUMENT_TYPE", saved.getId(), actorId);
+                audit("LOOKUP_CREATE", "DOCUMENT_TYPE", saved.getBusinessId(), saved.getId(), actorId);
                 yield toResponse(saved);
             }
             default -> throw new ApiException(ErrorCode.INVALID_QUERY);
@@ -158,7 +158,7 @@ public class LookupAdminService {
                 requireVersion(o.getVersion(), request.version());
                 o.update(request.name(), request.active(), request.order(), request.isPublic());
                 orgUnitRepository.saveAndFlush(o);
-                audit("LOOKUP_UPDATE", "ORG_UNIT", o.getId(), actorId);
+                audit("LOOKUP_UPDATE", "ORG_UNIT", o.getBusinessId(), o.getId(), actorId);
                 yield toResponse(o);
             }
             case "areas" -> {
@@ -167,7 +167,7 @@ public class LookupAdminService {
                 requireVersion(a.getVersion(), request.version());
                 a.update(request.name(), request.active(), request.order(), request.allowCrossAreaRead());
                 areaRepository.saveAndFlush(a);
-                audit("LOOKUP_UPDATE", "AREA", a.getId(), actorId);
+                audit("LOOKUP_UPDATE", "AREA", a.getBusinessId(), a.getId(), actorId);
                 yield toResponse(a);
             }
             case "document-types" -> {
@@ -176,7 +176,7 @@ public class LookupAdminService {
                 requireVersion(d.getVersion(), request.version());
                 d.update(request.name(), request.active(), request.order());
                 documentTypeRepository.saveAndFlush(d);
-                audit("LOOKUP_UPDATE", "DOCUMENT_TYPE", d.getId(), actorId);
+                audit("LOOKUP_UPDATE", "DOCUMENT_TYPE", d.getBusinessId(), d.getId(), actorId);
                 yield toResponse(d);
             }
             default -> throw new ApiException(ErrorCode.INVALID_QUERY);
@@ -185,8 +185,9 @@ public class LookupAdminService {
 
     // ---------------------------------------------------------
 
-    private void audit(String action, String targetType, Long targetId, Long actorId) {
-        auditLogRepository.save(AuditLog.of(action, targetType, String.valueOf(targetId), actorId));
+    private void audit(String action, String targetType, Long businessId, Long targetId,
+                       Long actorId) {
+        auditLogRepository.save(AuditLog.of(businessId, action, targetType, String.valueOf(targetId), actorId));
     }
 
     private void requireVersion(int current, int requested) {

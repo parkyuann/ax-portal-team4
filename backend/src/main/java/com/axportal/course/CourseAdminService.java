@@ -103,7 +103,7 @@ public class CourseAdminService {
         saveAssignees(course.getId(), assignees);
         int generatedTaskCount = generateTasks(course, assignees);
 
-        audit("COURSE_CREATE", course.getId(), actorId);
+        audit("COURSE_CREATE", course.getBusinessId(), course.getId(), actorId);
         return new CourseCreateResponse(toResponse(course, assignees), generatedTaskCount);
     }
 
@@ -163,7 +163,7 @@ public class CourseAdminService {
         if (scheduleChanged) {
             // 명세 CRS04가 일정 변경에 변경 이력을 요구한다. 나중에 "이 할 일 마감이
             // 왜 바뀌었냐"는 물음에 답하려면 이전 값과 재계산 건수가 있어야 한다
-            audit("COURSE_UPDATE", course.getId(), actorId, Map.of(
+            audit("COURSE_UPDATE", course.getBusinessId(), course.getId(), actorId, Map.of(
                     "startDateBefore", previousStart.toString(),
                     "startDateAfter", startDate.toString(),
                     "endDateBefore", previousEnd.toString(),
@@ -171,7 +171,7 @@ public class CourseAdminService {
                     "recalculated", String.valueOf(result.recalculated()),
                     "preservedCompleted", String.valueOf(result.preservedCompleted())));
         } else {
-            audit("COURSE_UPDATE", course.getId(), actorId);
+            audit("COURSE_UPDATE", course.getBusinessId(), course.getId(), actorId);
         }
         return new CourseUpdateResponse(toResponse(course, assignees),
                 result.recalculated(), result.preservedCompleted());
@@ -483,15 +483,16 @@ public class CourseAdminService {
                 course.getLastImportedAt());
     }
 
-    private void audit(String action, Long targetId, Long actorId) {
+    private void audit(String action, Long businessId, Long targetId, Long actorId) {
         auditLogRepository.save(
-                AuditLog.of(action, "COURSE", String.valueOf(targetId), actorId));
+                AuditLog.of(businessId, action, "COURSE", String.valueOf(targetId), actorId));
     }
 
     /** 일정 변경처럼 무엇이 어떻게 바뀌었는지 남겨야 하는 경우에 쓴다. */
-    private void audit(String action, Long targetId, Long actorId, Map<String, String> changes) {
+    private void audit(String action, Long businessId, Long targetId, Long actorId,
+                       Map<String, String> changes) {
         auditLogRepository.save(
-                AuditLog.of(action, "COURSE", String.valueOf(targetId), actorId, changes));
+                AuditLog.of(businessId, action, "COURSE", String.valueOf(targetId), actorId, changes));
     }
 
     /** 경로 변수는 400이다(명세 1.3). */

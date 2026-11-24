@@ -106,7 +106,7 @@ public class QaAdminService {
         }
 
         syncIndex(item);
-        auditLogRepository.save(AuditLog.of("QA_CREATE", "QA_ITEM",
+        auditLogRepository.save(AuditLog.of(item.getBusinessId(), "QA_CREATE", "QA_ITEM",
                 String.valueOf(item.getId()), actorId));
         return toResponse(item);
     }
@@ -152,7 +152,7 @@ public class QaAdminService {
         }
 
         syncIndex(item);
-        auditLogRepository.save(AuditLog.of("QA_UPDATE", "QA_ITEM",
+        auditLogRepository.save(AuditLog.of(item.getBusinessId(), "QA_UPDATE", "QA_ITEM",
                 String.valueOf(item.getId()), actorId,
                 Map.of("fields", String.join(",", changed))));
         return toResponse(item);

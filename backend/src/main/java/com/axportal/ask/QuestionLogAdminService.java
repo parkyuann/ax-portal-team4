@@ -117,7 +117,7 @@ public class QuestionLogAdminService {
         }
 
         questionLogRepository.saveAndFlush(log);
-        auditLogRepository.save(AuditLog.of("QUESTION_LOG_UPDATE", "QUESTION_LOG",
+        auditLogRepository.save(AuditLog.of(log.getBusinessId(), "QUESTION_LOG_UPDATE", "QUESTION_LOG",
                 String.valueOf(log.getId()), actorId,
                 Map.of("fields", String.join(",", changed))));
         return toResponse(log);

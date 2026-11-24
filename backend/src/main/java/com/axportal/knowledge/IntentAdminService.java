@@ -142,7 +142,7 @@ public class IntentAdminService {
 
         String targetKey = targetKeyOf(intent);
         syncIndex(intent, targetKey);
-        auditLogRepository.save(AuditLog.of("INTENT_CREATE", "INTENT",
+        auditLogRepository.save(AuditLog.of(intent.getBusinessId(), "INTENT_CREATE", "INTENT",
                 String.valueOf(intent.getId()), actorId));
         return toResponse(intent, targetKey);
     }
@@ -188,7 +188,7 @@ public class IntentAdminService {
         if (changed.contains("active")) {
             examplePreparer.prepare(intent.getBusinessId());
         }
-        auditLogRepository.save(AuditLog.of("INTENT_UPDATE", "INTENT",
+        auditLogRepository.save(AuditLog.of(intent.getBusinessId(), "INTENT_UPDATE", "INTENT",
                 String.valueOf(intent.getId()), actorId,
                 Map.of("fields", String.join(",", changed))));
         return toResponse(intent, targetKey);
