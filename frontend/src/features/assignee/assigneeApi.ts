@@ -1,0 +1,63 @@
+import { request } from '../auth/authApi.ts';
+import { leaderApi, queryString, toTaskView } from '../leader/leaderApi.ts';
+import type { Page, TaskDetail, TaskDto } from '../leader/leaderApi.ts';
+import { presentTask } from '../tasks/taskOverview.ts';
+
+export interface AssigneeCourse { id: string; name: string; startDate: string; endDate: string }
+export interface AssigneeHomeSummary {
+  counts: { overdue: number; dueSoon: number; dueWithin7Days: number; noDue: number };
+  courses: { id: string; name: string; total: number; done: number; overdue: number }[];
+}
+export interface AssigneeTaskQuery {
+  page: number; size: number; status?: TaskDto['status']; deadlineState?: TaskDto['deadlineState'];
+  courseId?: string; q?: string; from?: string; to?: string;
+}
+
+function taskPage(businessId: string, query: AssigneeTaskQuery, signal: AbortSignal) {
+  return request<Page<TaskDto>>('/tasks/my?' + queryString({ businessId, ...query }), { signal });
+}
+
+async function allPages<T>(path: string, query: Record<string, string>, signal: AbortSignal) {
+  const items: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await request<Page<T>>(path + '?' + queryString({ ...query, page, size: 100 }), { signal });
+    items.push(...result.items);
+    if (page >= result.totalPages) return items;
+  }
+}
+
+export const assigneeApi = {
+  taskPage,
+  homeSummary: (businessId: string, signal: AbortSignal) =>
+    request<AssigneeHomeSummary>('/home/assignee?' + queryString({ businessId }), { signal }),
+  async taskCounts(businessId: string, today: string, signal: AbortSignal) {
+    const first = { page: 1, size: 1 };
+    const [all, done, late, due] = await Promise.all([
+      taskPage(businessId, first, signal),
+      taskPage(businessId, { ...first, status: 'DONE' }, signal),
+      taskPage(businessId, { ...first, status: 'TODO', deadlineState: 'OVERDUE' }, signal),
+      taskPage(businessId, { ...first, status: 'TODO', from: today, to: today }, signal),
+    ]);
+    return { total: all.totalElements, completed: done.totalElements, overdue: late.totalElements, dueToday: due.totalElements };
+  },
+  tasks: (businessId: string, signal: AbortSignal) => allPages<TaskDto>('/tasks/my', { businessId }, signal),
+  todayTasks: (businessId: string, today: string, signal: AbortSignal) =>
+    allPages<TaskDto>('/tasks/my', { businessId, status: 'TODO', from: today, to: today }, signal),
+  courses: (businessId: string, signal: AbortSignal) => allPages<AssigneeCourse>('/courses', { businessId }, signal),
+  course: (id: string, signal: AbortSignal) => request<AssigneeCourse>('/courses/' + encodeURIComponent(id), { signal }),
+  courseTasks: leaderApi.courseTasks,
+  detail: leaderApi.detail,
+  change: (task: TaskDto, action: 'complete' | 'cancel', memo: string) => request<TaskDto>(
+    '/tasks/' + encodeURIComponent(task.id) + '/' + action,
+    { method: 'POST', body: { version: task.version, memo: memo.trim() }, idempotencyKey: crypto.randomUUID() },
+  ),
+};
+
+export function assigneeTaskView(detail: TaskDetail, today: string, areas: ReadonlyMap<string, string>) {
+  const view = toTaskView(detail);
+  const confirmed = detail.task.status === 'DONE' && detail.task.reviewedAt;
+  return presentTask({ ...view, courseId: detail.task.courseId, area: areas.get(view.area) ?? view.area,
+    status: confirmed ? '완료 · 리더 확인' : view.status,
+    tone: detail.task.status === 'DONE' ? (confirmed || !detail.task.needsReview ? 'success' : 'warning') : undefined,
+  }, today);
+}

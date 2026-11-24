@@ -1,5 +1,5 @@
 import type { Task } from './types.ts';
-import { isCompleted } from './taskStatus.ts';
+import { isCompleted, isLeaderConfirmed } from './taskStatus.ts';
 import { compareTaskDueDates, formatTaskDate } from './taskDates.ts';
 
 export function koreaDate(now = new Date()) {
@@ -28,7 +28,7 @@ export function taskOverview(tasks: Task[], today: string) {
     overdue: active.filter(task => taskDeadlineState(task, today) === 'overdue').length,
     dueToday: active.filter(task => taskDeadlineState(task, today) === 'today').length,
     pendingReview: tasks.filter(task => task.status === '승인 대기').length,
-    reviewed: tasks.filter(task => task.status === '완료 · 승인').length,
+    reviewed: tasks.filter(isLeaderConfirmed).length,
     priority: [...active].filter(task => ['overdue', 'today'].includes(taskDeadlineState(task, today)))
       .sort((a, b) => compareTaskDueDates(a, b, true)),
     courses: [...new Set(tasks.map(task => task.course))].map(name => {

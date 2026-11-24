@@ -30,18 +30,18 @@ const guide = {
 export const palettes = {
   light: {
     ...guide,
-    workspace: '#F9F9F9', brandTint: '#FFF4E8', muted: '#828895', deadlineText: '#896D00', deadlineBg: '#FFFADB', brand: foundations.brand.orange, chartAccent: foundations.brand.orange,
+    workspace: '#F9F9F9', brandTint: '#FFF4E8', muted: '#828895', deadlineText: foundations.brand.orange, deadlineBg: '#FFFADB', brand: foundations.brand.orange, chartAccent: foundations.brand.orange,
     page: '#F9F9F9', surface: '#F9F9F9', subtle: '#F3F4F6', overlay: '#FFFFFF',
     text: '#24272E', secondary: '#657084', disabled: '#ADB2BC', border: '#E0E3E8',
     primaryBg: '#FFF4E8', primary: '#B84000', primaryHover: '#C44700', primaryActive: '#A63A00', primaryText: '#FFFFFF',
-    link: '#B84300', focus: '#2453B3', track: '#ECEEF2',
+    link: foundations.brand.orange, focus: '#2453B3', track: '#ECEEF2',
     info: '#2453B3', infoBg: '#EFF6FF', success: '#06785F', successBg: '#ECFDF5',
     warning: '#956A12', warningBg: '#FFFBEB', danger: '#BD3434', dangerBg: '#FFF0F0',
     shadow: '0 4px 12px rgba(24, 32, 45, 0.04)',
   },
   dark: {
     ...guide,
-    workspace: '#181A20', brandTint: 'rgba(255,96,0,0.2)', muted: '#828895', deadlineText: foundations.brand.yellow, deadlineBg: 'rgba(255,224,102,0.2)', brand: foundations.brand.orange, chartAccent: foundations.brand.orange,
+    workspace: '#181A20', brandTint: 'rgba(255,96,0,0.2)', muted: '#828895', deadlineText: foundations.brand.orange, deadlineBg: 'rgba(255,224,102,0.2)', brand: foundations.brand.orange, chartAccent: foundations.brand.orange,
     page: '#1C1C1C', surface: '#24272F', subtle: '#181A20', overlay: '#24272F',
     text: '#F3F4F7', secondary: '#B0C4E3', disabled: '#6B717C', border: '#3A3F4B',
     primaryBg: '#30251F', primary: '#B84000', primaryHover: '#C44700', primaryActive: '#A63A00', primaryText: '#FFFFFF',

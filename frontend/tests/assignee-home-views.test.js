@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-let server, AssigneeHome, WorkspaceLayout, DesignSystemProvider, seed;
+let server, AssigneeHome, AssigneeCourseTasks, WorkspaceLayout, DesignSystemProvider, seed;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ AssigneeHome } = await server.ssrLoadModule('/src/features/assignee/AssigneeHome.tsx'));
+  ({ AssigneeCourseTasks } = await server.ssrLoadModule('/src/features/assignee/AssigneeCourseTasks.tsx'));
   ({ WorkspaceLayout } = await server.ssrLoadModule('/src/shared/layout/WorkspaceLayout.tsx'));
   ({ DesignSystemProvider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
   ({ assigneeHomeSeed: seed } = await server.ssrLoadModule('/src/dev/assigneeHomeSeeds.ts'));
@@ -25,6 +26,28 @@ test('담당자 레일은 사용자 메뉴를 제외하고 다른 역할의 메�
   assert.ok(rail.indexOf('<span>문서</span>') < rail.indexOf('<span>설정</span>'));
   assert.ok(assignee.includes('My Portal'));
   assert.ok(render(WorkspaceLayout, props).includes('<span>사용자</span>'));
+});
+
+test('내 할 일 서버 화면은 지원되는 필터만 표시하고 구형 대리 탭 주소에서 전체 탭을 연다', () => {
+  const previousLocation = globalThis.location;
+  globalThis.location = new URL('http://localhost/workspace?tab=delegated&area=1&sort=desc');
+  try {
+    const html = render(AssigneeCourseTasks, { tasks: [], server: {
+      businessId: '1', today: '2026-11-23', revision: 0,
+      counts: { total: 1, completed: 0, overdue: 0, dueToday: 0 },
+      courses: [], areas: new Map(),
+    } });
+    assert.match(html, /placeholder="할 일 검색"/);
+    assert.match(html, /aria-label="과정 필터"/);
+    assert.doesNotMatch(html, /영역 필터|내림차순|오름차순|대리 업무|할 일 또는 과정명 검색/);
+    assert.match(html, /aria-selected="true"[^>]*>전체 1/);
+    const local = render(AssigneeCourseTasks, { tasks: [] });
+    assert.match(local, /할 일 또는 과정명 검색/);
+    assert.match(local, /영역 필터/);
+    assert.match(local, /대리 업무 0/);
+  } finally {
+    globalThis.location = previousLocation;
+  }
 });
 
 test('시안의 기간 공지·지난 날/남은 날·오늘 마감만 표시하며 완료 건은 제외한다', () => {

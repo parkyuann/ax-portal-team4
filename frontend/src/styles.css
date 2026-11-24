@@ -3,12 +3,12 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
-:root { font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: #1c1c1c; background: #f9f9f9; font-synthesis: none; --page: #f9f9f9; --surface: #fff; --text: #1c1c1c; --muted: #657084; --line: #e0e3e8; --soft: #f3f4f6; --orange-soft: #fff4e8; --orange-ink: #b84300; --danger-soft: #fff0f0; --danger: #d93d42; }
+:root { font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: #1c1c1c; background: #f9f9f9; font-synthesis: none; --page: #f9f9f9; --surface: #fff; --text: #1c1c1c; --muted: #657084; --line: #e0e3e8; --soft: #f3f4f6; --orange-soft: #fff4e8; --orange-ink: var(--ds-brand, #ff6000); --danger-soft: #fff0f0; --danger: #d93d42; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 button, input { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, a:focus-visible { outline: 3px solid #b84300; outline-offset: 4px; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--ds-brand, #ff6000); outline-offset: 4px; }
 h1, h2, p, dl, dd { margin: 0; }
 img { display: block; flex-shrink: 0; }
 

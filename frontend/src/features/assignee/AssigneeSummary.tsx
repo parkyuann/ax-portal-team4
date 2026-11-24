@@ -2,7 +2,7 @@ export function AssigneeSummary({ summary }: { summary: { total: number; overdue
   const metrics = [
     { label: '전체 할 일', value: summary.total, detail: '배정된 업무', color: 'text-(--ds-text)' },
     { label: '마감 지남', value: summary.overdue, detail: '확인 필요', color: 'text-(--ds-danger)' },
-    { label: '오늘 마감', value: summary.dueToday, detail: '오늘 포함', color: 'text-(--ds-link)' },
+    { label: '오늘 마감', value: summary.dueToday, detail: '오늘 포함', color: 'text-(--ds-deadlineText)' },
     { label: '완료', value: summary.completed, detail: '리더 확인 대기 포함', color: 'text-(--ds-text)' },
   ];
   return <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-4" aria-label="핵심 현황">

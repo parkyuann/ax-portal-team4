@@ -1,10 +1,10 @@
-import { isCompleted } from '../tasks/taskStatus.ts';
+import { isCompleted, isLeaderConfirmed } from '../tasks/taskStatus.ts';
 import type { Task } from '../tasks/types.ts';
 import { Button, Card } from 'antd';
 
 export function AssigneeSubmissions({ tasks, onViewCompleted }: { tasks: Task[]; onViewCompleted: () => void }) {
   const pending = tasks.filter(task => task.status === '승인 대기');
-  const reviewed = tasks.filter(task => task.status === '완료 · 승인');
+  const reviewed = tasks.filter(isLeaderConfirmed);
 
 
   return <Card className="assignee-submissions min-h-[266px]! border-0! rounded-(--ds-radius-card) bg-(--ds-overlay)! [&_.ant-card-body]:p-6! [&_section]:grid [&_section]:gap-4 [&_h2]:m-0 [&_h2]:text-lg [&_h2]:leading-[27px] [&_p]:m-0 [&_.ant-btn-link]:justify-self-end [&_.ant-btn-link]:px-0">

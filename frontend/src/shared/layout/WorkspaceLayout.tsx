@@ -61,6 +61,7 @@ export function WorkspaceLayout({
   onSupport?: () => void; onLogout?: () => void;
 }) {
   const portal = assignee || leader || Boolean(adminNavigation);
+  const useDocumentLayout = assignee && activeSection === "documents";
   const sidebar = useRef<HTMLDetailsElement>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const { mode, resolvedMode, setMode } = useDesignSystem();
@@ -78,7 +79,7 @@ export function WorkspaceLayout({
         <AccountControls key={`${businessId}:${roleId}`} userName={userName} organizationName={organizationName} roles={roles} roleId={roleId} onRoleChange={onRoleChange} menuItems={menuItems} onMenuChange={onMenuChange} onLogout={onLogout} notificationItems={notificationItems} data={accountData} />
       </div>
     </header>}
-    <div className={leader ? "relative flex min-w-0 flex-col" : portal ? "relative flex min-w-0 flex-col px-9 max-[800px]:px-4" : "flex min-w-0 flex-col px-9 pt-4 max-[800px]:px-4"}>
+    <div className={leader || useDocumentLayout ? "relative flex min-w-0 flex-col" : portal ? "relative flex min-w-0 flex-col px-9 max-[800px]:px-4" : "flex min-w-0 flex-col px-9 pt-4 max-[800px]:px-4"}>
 
       {!portal && <details ref={sidebar} onKeyDown={event => { if (event.key === "Escape" && sidebar.current) { sidebar.current.open = false; sidebar.current.querySelector("summary")?.focus(); } }} className="workspace-sidebar bg-(--ds-overlay) border-r border-(--ds-border) min-w-0 [&_h2]:mb-6 [&_h2]:text-xs [&_h2]:text-(--ds-secondary) w-full rounded-lg border border-solid border-(--ds-border) px-4 py-3">
         <summary className="cursor-pointer text-sm">{navigationTitle} · {menuItems.find(item => item.key === activeMenu)?.label || "현재 접근 범위"}</summary>
@@ -87,9 +88,9 @@ export function WorkspaceLayout({
         {(onGuide || onSupport) && <div className="workspace-support [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-left [&_button]:text-xs [&_button]:text-(--ds-secondary) mt-4 flex flex-col gap-3">{onGuide && <button onClick={onGuide}>이용 가이드 ↗</button>}{onSupport && <button onClick={onSupport}>시스템 문의</button>}</div>}
       </details>}
       <div className="flex min-w-0 flex-1 flex-col">
-        <main id="workspace-content" className={`workspace-content min-w-0 outline-none flex-1 ${leader ? "p-0" : `px-5 ${portal ? "pt-12 pb-8" : "py-8"} max-[800px]:px-0 max-[800px]:py-6`}`} tabIndex={-1}>
+        <main id="workspace-content" className={`workspace-content min-w-0 outline-none flex-1 ${leader || useDocumentLayout ? "p-0" : `px-5 ${portal ? "pt-12 pb-8" : "py-8"} max-[800px]:px-0 max-[800px]:py-6`}`} tabIndex={-1}>
           {!leader && breadcrumb && <p className="workspace-breadcrumb mb-4 text-xs text-(--ds-secondary) wrap-anywhere">{breadcrumb}</p>}
-          {!leader && (title || description || actions) && <div className="workspace-page-heading [&_h1]:text-[28px] [&_h1]:leading-10 [&_h1]:m-0 [&_p]:mt-1.5 [&_p]:text-sm [&_p]:text-(--ds-secondary) wrap-anywhere mb-7 flex items-center justify-between gap-6 max-[800px]:flex-wrap"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="flex flex-wrap gap-3">{actions}</div>}</div>}
+          {!leader && !useDocumentLayout && (title || description || actions) && <div className="workspace-page-heading [&_h1]:text-[28px] [&_h1]:leading-10 [&_h1]:m-0 [&_p]:mt-1.5 [&_p]:text-sm [&_p]:text-(--ds-secondary) wrap-anywhere mb-7 flex items-center justify-between gap-6 max-[800px]:flex-wrap"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="flex flex-wrap gap-3">{actions}</div>}</div>}
           <div className="workspace-body min-w-0 max-w-full overflow-x-auto">{children}</div>
         </main>
         {!portal && <footer className="workspace-footer text-xs text-(--ds-secondary) wrap-anywhere flex flex-wrap justify-between gap-3 px-8 pb-28 max-[800px]:px-4 max-[800px]:pb-6">{footer}<span>© IT Lab · 업무의 흐름을 하나로</span></footer>}

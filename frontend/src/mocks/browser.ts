@@ -9,7 +9,14 @@ import { templateHandlers } from './templateHandlers.ts';
 
 import { courseImportHandlers } from './courseImportHandlers.ts';
 
-const worker = setupWorker(auditLogHandler(), apiClientHandler, settingsExportHandler, ...templateHandlers, ...courseImportHandlers);
+import { assigneeHandlers } from './assigneeHandlers.ts';
+import { mockAssigneeBusinessId, mockAuditRequested } from './config.ts';
+import { paths } from '../features/auth/authApi.ts';
+
+const worker = setupWorker(
+  ...(mockAuditRequested ? [auditLogHandler(), apiClientHandler, settingsExportHandler, ...templateHandlers, ...courseImportHandlers] : []),
+  ...(mockAssigneeBusinessId ? assigneeHandlers(paths.api, mockAssigneeBusinessId) : []),
+);
 
 export function startMocks() {
   return worker.start({

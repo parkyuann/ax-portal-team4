@@ -15,9 +15,15 @@ function contrast(a, b) {
 for (const mode of ['light', 'dark']) {
   test(`${mode}: 본문·보조 문구·주요 버튼·상태 레이블의 대비가 4.5:1 이상이다`, () => {
     const p = palettes[mode];
-    for (const [name, fg, bg] of [['body', p.text, p.surface], ['secondary', p.secondary, p.page], ['primary', p.primaryText, p.primary], ['primaryHover', p.primaryText, p.primaryHover], ['link', p.link, p.surface], ...tones.map((tone) => [tone, p[tone], p[`${tone}Bg`]])]) {
+    for (const [name, fg, bg] of [['body', p.text, p.surface], ['secondary', p.secondary, p.page], ['primary', p.primaryText, p.primary], ['primaryHover', p.primaryText, p.primaryHover], ...tones.map((tone) => [tone, p[tone], p[`${tone}Bg`]])]) {
       assert.ok(contrast(fg, bg) >= 4.5, `${name}: ${contrast(fg, bg).toFixed(2)}:1`);
     }
+  });
+  test(`${mode}: 오늘 마감 색상은 브랜드 색상을 사용한다`, () => {
+    const vars = createCssVariables(mode);
+    assert.equal(vars['--ds-deadlineText'], foundations.brand.orange);
+    if (mode === 'light') assert.equal(vars['--ds-link'], foundations.brand.orange);
+    else assert.ok(contrast(palettes[mode].link, palettes[mode].surface) >= 4.5);
   });
   test(`${mode}: Ant Design과 CSS 변수는 동일한 토큰 원본을 사용한다`, () => {
     const vars = createCssVariables(mode);

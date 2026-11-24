@@ -10,6 +10,8 @@ import { leaderUi as ui } from './leaderUi.ts';
 import stickers from './assets/document-stickers.png';
 import stickersAlt from './assets/document-stickers-alt.png';
 import next from './assets/next.svg';
+import assigneeBack from './assets/assignee-document-back.svg';
+import assigneeDownload from './assets/assignee-document-download.svg';
 
 function DocumentIcon({ index = 0, small = false }: { index?: number; small?: boolean }) {
   const sizes = ['size-8', 'h-8 w-[30px]', 'h-[35px] w-[29px]', 'h-8 w-[30px]', 'h-[31px] w-[33px]'];
@@ -24,7 +26,9 @@ function DocumentIcon({ index = 0, small = false }: { index?: number; small?: bo
   return <span className={`flex shrink-0 items-center justify-center rounded-lg bg-(--ds-brandTint) ${small ? 'size-[45px]' : 'size-14'}`}><span className={`relative overflow-hidden ${sizes[slot]}`}><img alt="" src={slot === 0 || slot === 4 ? stickers : stickersAlt} className={`absolute max-w-none ${crops[slot]}`} /></span></span>;
 }
 
-export function LeaderDocuments({ source }: { source: LeaderDataSource }) {
+type DocumentSource = Pick<LeaderDataSource, 'documents' | 'document' | 'documentFile' | 'presentation'>;
+
+export function LeaderDocuments({ source, allowUpload = true, assignee = false }: { source: DocumentSource; allowUpload?: boolean; assignee?: boolean }) {
   const { getContainer } = useDesignSystem();
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -40,10 +44,10 @@ export function LeaderDocuments({ source }: { source: LeaderDataSource }) {
     if (id) url.searchParams.set('documentId', id); else url.searchParams.delete('documentId');
     history.replaceState(history.state, '', url);
   }
-  if (selectedId) return <DocumentReader key={selectedId} source={source} id={selectedId} onClose={() => open(undefined)} />;
+  if (selectedId) return <DocumentReader key={selectedId} source={source} assignee={assignee} id={selectedId} onClose={() => open(undefined)} />;
   return <div className="leader-document-list grid gap-9 px-[100px] py-9 max-[1400px]:px-10 max-[800px]:px-4">
     <header className="grid min-h-32 content-center gap-2.5 rounded-md bg-(--ds-brandTint) px-3.5 py-7"><h1 className="m-0 text-[28px] font-bold leading-[42px]">문서</h1><p className="text-[13px]">업무에 필요한 문서를 확인할 수 있어요.</p></header>
-    <div className="flex flex-wrap items-center justify-between gap-4"><label className={`${ui.control} flex w-[64%] min-w-[220px] max-w-full items-center gap-2`}><LeaderIcon name="search" /><input className="w-full min-w-0 border-0 bg-transparent p-0 text-sm text-(--ds-text) outline-none" aria-label="문서 검색" placeholder="문서명 검색" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} /></label><button className={ui.button} onClick={() => showUpload(true)}>문서 업로드<LeaderIcon name="download" /></button></div>
+    <div className="flex flex-wrap items-center justify-between gap-4"><label className={`${ui.control} flex w-[64%] min-w-[220px] max-w-full items-center gap-2`}><LeaderIcon name="search" /><input className="w-full min-w-0 border-0 bg-transparent p-0 text-sm text-(--ds-text) outline-none" aria-label="문서 검색" placeholder="문서명 검색" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} /></label>{allowUpload && <button className={ui.button} onClick={() => showUpload(true)}>문서 업로드<LeaderIcon name="download" /></button>}</div>
     <LeaderLoadState {...result} />
     {result.data && (activeDocuments.length ? <div className="grid grid-cols-3 gap-6 max-[1100px]:grid-cols-2 max-[650px]:grid-cols-1">{activeDocuments.map((doc, index) => {
       const presentation = source.presentation?.documents?.[doc.id];
@@ -56,7 +60,9 @@ export function LeaderDocuments({ source }: { source: LeaderDataSource }) {
   </div>;
 }
 
-export function DocumentReader({ source, id, onClose }: { source: LeaderDataSource; id: string; onClose: () => void }) {
+export function DocumentReader({ source, id, onClose, assignee = false }: { source: DocumentSource; id: string; assignee?: boolean; onClose: () => void }) {
+  const { resolvedMode } = useDesignSystem();
+  const useAssigneeAssets = assignee && resolvedMode !== 'dark';
   const [page, setPage] = useState(1);
   const [objectUrl, setObjectUrl] = useState<string>();
   const [downloadError, setDownloadError] = useState('');
@@ -83,17 +89,17 @@ export function DocumentReader({ source, id, onClose }: { source: LeaderDataSour
   }
   const external = doc?.sourceType === 'LINK' ? documentExternalUrl(doc.url) : null;
   return <div className="leader-document-reader grid gap-6 px-[240px] py-9 max-[1500px]:px-16 max-[900px]:px-4">
-    <div className="flex items-center justify-between gap-3"><button className="flex items-center gap-3 border-0 bg-transparent p-0 text-sm font-bold text-(--ds-text)" onClick={onClose}><LeaderIcon name="back" />전체 문서</button><button className={ui.button} disabled={!doc || doc.sourceType !== 'FILE' || !doc.active || Boolean(doc.fileRemovedAt)} onClick={download}>문서 다운로드<LeaderIcon name="download" /></button></div>
+    <div className="flex items-center justify-between gap-3"><button className={`flex items-center border-0 bg-transparent p-0 font-bold text-(--ds-text) ${assignee ? "gap-[11px] text-[15px]" : "gap-3 text-sm"}`} onClick={onClose}>{useAssigneeAssets ? <img src={assigneeBack} alt="" /> : <LeaderIcon name="back" />}전체 문서</button><button className={assignee ? "inline-flex h-[38px] items-center gap-1 rounded-md border border-solid border-(--ds-border) bg-(--ds-overlay) px-3 text-[13px] font-semibold text-(--ds-text) hover:bg-(--ds-subtle) disabled:opacity-50" : ui.button} disabled={!doc || doc.sourceType !== 'FILE' || !doc.active || Boolean(doc.fileRemovedAt)} onClick={download}>문서 다운로드{useAssigneeAssets ? <img src={assigneeDownload} alt="" /> : <LeaderIcon name="download" />}</button></div>
     <LeaderLoadState {...detail} />
     {downloadError && <Alert type="error" title={downloadError} closable onClose={() => setDownloadError('')} />}
     {doc && !doc.active && <FeedbackState state="error" title="열람할 수 없는 문서입니다." />}
     {doc?.active && <>
-      <header className={`${ui.card} flex min-h-[93px] flex-wrap items-center justify-between gap-4`}><div className="flex items-center gap-3"><DocumentIcon small index={preview?.icon} /><h1 className="m-0 text-2xl font-bold">{doc.title}</h1></div><span className="self-end text-xs text-(--ds-muted)">시행일 {doc.effectiveDate} · {doc.pageCount ? `총 ${doc.pageCount}쪽` : '쪽수 정보 없음'}</span></header>
+      <header className={assignee ? "flex min-h-[93px] min-w-0 flex-wrap items-end justify-between gap-3 rounded-lg bg-(--ds-overlay) p-6 shadow-(--ds-shadow)" : `${ui.card} flex min-h-[93px] flex-wrap items-center justify-between gap-4`}><div className="flex items-center gap-3"><DocumentIcon small index={assignee ? 0 : preview?.icon} /><h1 className="m-0 text-2xl font-bold">{doc.title}</h1></div><span className="self-end text-xs text-(--ds-muted)">시행일 {doc.effectiveDate} · {doc.pageCount ? `총 ${doc.pageCount}쪽` : '쪽수 정보 없음'}</span></header>
       {doc.sourceType === 'LINK' ? external ? <a className={ui.button} href={external} target="_blank" rel="noopener noreferrer">외부 문서 열기</a> : <FeedbackState state="error" title="안전한 문서 링크를 확인할 수 없습니다." /> : doc.fileRemovedAt ? <FeedbackState state="error" title="문서 파일이 제거되었습니다." /> : <>
         <LeaderLoadState {...file} />
-        {(preview || objectUrl) && <div className="grid h-[704px] grid-cols-[152px_minmax(0,1fr)] items-start gap-5 max-[800px]:grid-cols-[88px_minmax(0,1fr)]">
-          <aside className="h-full overflow-y-auto rounded-lg border border-solid border-(--ds-border) bg-(--ds-overlay) p-4 max-[800px]:p-2"><h2 className="mb-4! text-[13px] font-bold">페이지 이동</h2><div className="grid gap-5">{pages.map(value => <button key={value} className="grid justify-items-center gap-2 border-0 bg-transparent p-0 text-xs text-(--ds-secondary)" aria-label={`${value}쪽으로 이동`} aria-current={page === value ? 'page' : undefined} onClick={() => setPage(value)}><span className={`relative h-[112px] w-[90px] overflow-hidden rounded border border-solid bg-(--ds-subtle) max-[800px]:w-[60px] ${page === value ? 'border-(--ds-brand)' : 'border-(--ds-border)'}`}>{preview ? <PreviewPage page={preview.pages[value - 1]} number={value} count={pageCount} title={doc.title} mini /> : <iframe src={`${objectUrl}#page=${value}&toolbar=0&navpanes=0&view=FitH`} title={`${value}쪽 미리보기`} tabIndex={-1} className="pointer-events-none h-full w-full border-0" />}</span><span className={page === value ? 'text-(--ds-brand)' : ''}>{value}</span></button>)}</div></aside>
-          <div className="h-full min-w-0 rounded-lg border border-solid border-(--ds-border) bg-(--ds-overlay) p-6 shadow-(--ds-shadow) max-[800px]:p-2"><div className="h-full overflow-auto bg-white text-neutral-900">{preview ? <PreviewPage page={preview.pages[page - 1]} title={doc.title} number={page} count={pageCount} /> : <iframe className="h-full w-full border-0" title={`${doc.title} ${page}쪽`} src={`${objectUrl}#page=${page}&toolbar=0&navpanes=0&view=FitH`} />}</div></div>
+        {(preview || objectUrl) && <div className={`grid min-w-0 grid-cols-[152px_minmax(0,1fr)] items-start gap-5 max-[800px]:grid-cols-[88px_minmax(0,1fr)] ${assignee ? "max-[800px]:gap-2" : "h-[704px]"}`}>
+          <aside className="h-[704px] overflow-y-auto rounded-lg border border-solid border-(--ds-border) bg-(--ds-overlay) p-4 max-[800px]:p-2"><h2 className="mb-4! text-[13px] font-bold">페이지 이동</h2><div className={assignee ? "grid justify-items-center gap-4" : "grid gap-5"}>{pages.map(value => <button key={value} className="grid justify-items-center gap-2 border-0 bg-transparent p-0 text-xs text-(--ds-secondary)" aria-label={`${value}쪽으로 이동`} aria-current={page === value ? 'page' : undefined} onClick={() => setPage(value)}><span className={`relative h-[112px] w-[90px] overflow-hidden rounded border border-solid bg-(--ds-subtle) max-[800px]:w-[60px] ${page === value ? 'border-(--ds-brand)' : 'border-(--ds-border)'}`}>{preview ? <PreviewPage page={preview.pages[value - 1]} number={value} count={pageCount} title={doc.title} mini /> : <iframe src={`${objectUrl}#page=${value}&toolbar=0&navpanes=0&view=FitH`} title={`${value}쪽 미리보기`} tabIndex={-1} className="pointer-events-none h-full w-full border-0" />}</span><span className={page === value ? 'text-(--ds-brand)' : ''}>{value}</span></button>)}</div></aside>
+          <div className={assignee ? "min-w-0 rounded-lg bg-(--ds-border) p-6 shadow-(--ds-shadow) max-[800px]:p-2" : "h-[704px] min-w-0 rounded-lg border border-solid border-(--ds-border) bg-(--ds-overlay) p-6 shadow-(--ds-shadow) max-[800px]:p-2"}><div className={assignee ? "h-[620px] overflow-auto border border-solid border-(--ds-border) bg-white text-neutral-900" : "h-full overflow-auto bg-white text-neutral-900"}>{preview ? <PreviewPage page={preview.pages[page - 1]} title={doc.title} number={page} count={pageCount} /> : <iframe className="h-full w-full border-0" title={`${doc.title} ${page}쪽`} src={`${objectUrl}#page=${page}&toolbar=0&navpanes=0&view=FitH`} />}</div></div>
         </div>}
       </>}
     </>}
