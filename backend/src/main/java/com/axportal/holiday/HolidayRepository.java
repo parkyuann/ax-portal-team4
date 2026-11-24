@@ -13,4 +13,7 @@ public interface HolidayRepository extends JpaRepository<Holiday, Long> {
 
     /** OPS01 관리자 목록. 날짜순으로 보여 준다. */
     List<Holiday> findByDateBetweenOrderByDateAscIdAsc(LocalDate from, LocalDate to);
+
+    /** 내보내기용. 출처별로 날짜순이다. */
+    List<Holiday> findBySourceOrderByDateAscIdAsc(Holiday.Source source);
 }

@@ -4,6 +4,8 @@ import com.axportal.knowledge.domain.IntentExample;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.Collection;
+import java.util.List;
 
 public interface IntentExampleRepository extends JpaRepository<IntentExample, Long> {
 
@@ -18,4 +20,7 @@ public interface IntentExampleRepository extends JpaRepository<IntentExample, Lo
 
     /** 수정 전 중복 확인. 자기 자신은 제외한다. */
     boolean existsByIntentIdAndQuestionAndIdNot(Long intentId, String question, Long id);
+
+    /** 내보내기용. 비활성 예시도 포함한다. */
+    List<IntentExample> findByIntentIdInOrderByIdAsc(Collection<Long> intentIds);
 }

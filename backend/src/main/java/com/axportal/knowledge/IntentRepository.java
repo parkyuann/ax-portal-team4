@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.List;
 
 public interface IntentRepository extends JpaRepository<Intent, Long> {
 
@@ -29,4 +30,7 @@ public interface IntentRepository extends JpaRepository<Intent, Long> {
 
     /** 등록 전 키 중복 확인. 유일 제약과 같은 범위다. */
     boolean existsByBusinessIdAndIntentKey(Long businessId, String intentKey);
+
+    /** 내보내기용. 비활성 의도도 포함한다. */
+    List<Intent> findByBusinessIdOrderByIdAsc(Long businessId);
 }

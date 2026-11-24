@@ -49,4 +49,7 @@ public interface TaskTemplateRepository extends JpaRepository<TaskTemplate, Long
      * 정렬을 목록과 같게 둬서 할 일이 만들어지는 순서가 화면 순서와 맞는다.
      */
     List<TaskTemplate> findByBusinessIdAndActiveTrueOrderByStageAscIdAsc(Long businessId);
+
+    /** 내보내기용. 비활성 템플릿도 포함한다. */
+    List<TaskTemplate> findByBusinessIdOrderByStageAscIdAsc(Long businessId);
 }
