@@ -1124,7 +1124,7 @@ API 및 수동 출처 표시.
 | 요청      | {name:string,scope:READ,businessIds:ID[]} |
 | 성공 응답 | 201 {client:ApiClient,token:string}       |
 
-원문 이때만 표시, DB에는 해시만. Cache-Control no-store; 쓰기 scope 발급은 이번 필수 범위 제외.
+원문 이때만 표시, DB에는 해시만. Cache-Control no-store; 쓰기 scope 발급은 이번 필수 범위 제외. 토큰은 `axp_` + 256비트 난수(base64url), DB에는 SHA-256 해시. name 1~200자, businessIds 1개 이상(없는 사업은422). 감사 로그 API_CLIENT_CREATE에는 이름과 사업만 남기고 토큰·해시는 넣지 않음.
 
 ### DELETE /api/admin/api-clients/{id}
 
@@ -1137,7 +1137,7 @@ API 및 수동 출처 표시.
 | 요청      | path id:ID  |
 | 성공 응답 | 204         |
 
-폐기 처리, 기존 토큰 즉시401. 반복 폐기204.
+폐기 처리, 기존 토큰 즉시401. 반복 폐기204. 행은 지우지 않고 revokedAt만 채움(호출 기록 보존). 감사 로그 API_CLIENT_REVOKE는 처음 폐기 때 한 번. 없는 id는404.
 
 ## 14. 외부 연동 Integration
 
@@ -1152,7 +1152,7 @@ API 및 수동 출처 표시.
 | 요청      | query businessId:ID (필수) |
 | 성공 응답 | 200 IntegrationSummary     |
 
-외부 키는 URL encode, 사업 내 유일하므로 businessId 필수. 사람 세션은401; 토큰 허용 사업 확인. 이름/메모 제외.
+외부 키는 URL encode, 사업 내 유일하므로 businessId 필수. 사람 세션은401 WRONG_AUTH_TYPE, 토큰 없음·틀림은401 UNAUTHENTICATED, 폐기한 토큰은401 TOKEN_REVOKED. 토큰 허용 사업이 아니면 과정 존재 여부와 관계없이403, 허용 사업에 없는 과정은404. 이름/메모 제외. 호출마다 api_call_logs에 경로(쿼리 제외)와 응답 코드를 남기고 lastUsedAt을 갱신합니다(폐기한 토큰의401 포함, 없는 토큰은 대상이 없어 남기지 않음).
 
 ### GET /api/integration/courses/summary
 
@@ -1542,7 +1542,7 @@ nextDue:{title:string,dueDate:date,rawDate:date,shiftReason:string}|null
 lastActivityAt:RFC3339
 ```
 
-사람 이름·메모 제외. nextDue는 미완료이며 마감 있는 가장 빠른 항목,없으면null. nextDue.title은 tasks.title을 사용합니다. lastActivityAt은 DB 저장 컬럼이 아니므로 과정·할 일 변경 및 완료/취소/확인 이력의 최신 시각으로 계산합니다. 집계·커서가 관련 변경을 일관되게 반영해야 합니다.
+사람 이름·메모 제외. total·done·overdue·dueSoon·awaitingReview는 마감 없는 상시 업무를 뺀 건수(HOM01 과정별 진행과 같은 기준), overdue·dueSoon 경계는 TSK01 deadlineState와 같습니다. awaitingReview는 완료됐고 리더 확인이 필요하지만 아직 확인되지 않은 건수입니다. nextDue는 미완료이며 마감 있는 가장 빠른 항목(이미 지난 것 포함),없으면null. nextDue.shiftReason은 shiftReasons 코드(SATURDAY 등)를 쉼표로 이은 값이고 당기지 않았으면 빈 문자열입니다. 보관한 과정은 404입니다. nextDue.title은 tasks.title을 사용합니다. lastActivityAt은 DB 저장 컬럼이 아니므로 과정·할 일 변경 및 완료/취소/확인 이력의 최신 시각으로 계산합니다. 집계·커서가 관련 변경을 일관되게 반영해야 합니다.
 
 ### ErrorDetail
 

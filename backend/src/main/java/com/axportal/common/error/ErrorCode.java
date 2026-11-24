@@ -12,6 +12,10 @@ public enum ErrorCode {
     SESSION_EXPIRED(HttpStatus.UNAUTHORIZED, "세션이 만료되었습니다. 다시 로그인해 주세요."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 이름을 확인해 주세요."),
     EMPLOYEE_NOT_FOUND(HttpStatus.UNAUTHORIZED, "등록된 직원 정보를 찾을 수 없습니다."),
+    // 폐기한 서비스 토큰(명세 OPS08, 공통 테스트 P04). 토큰을 새로 발급받아야 한다
+    TOKEN_REVOKED(HttpStatus.UNAUTHORIZED, "폐기된 서비스 토큰입니다."),
+    // 연동 API에 사람 세션, 일반 API에 서비스 토큰을 쓴 경우(명세 1.2, 공통 테스트 P05)
+    WRONG_AUTH_TYPE(HttpStatus.UNAUTHORIZED, "이 경로에서 쓸 수 없는 인증 방식입니다."),
 
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     APPROVAL_REQUIRED(HttpStatus.FORBIDDEN, "승인 대기 중인 계정입니다."),
