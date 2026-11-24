@@ -1,4 +1,13 @@
 # 컨테이너가 시작할 때 envsubst가 BASE_PATH만 채운다. 값이 비어 있으면 루트 경로로 동작한다
+
+# HSTS는 HTTPS로 들어온 요청에만 붙인다. HTTPS는 앞단 프록시(cloudflared)가 끝내므로 그 프록시가 넘긴
+# X-Forwarded-Proto로 판단한다. http로 직접 붙는 로컬 개발에서는 값이 비어 헤더를 보내지 않는다.
+# 값은 /api/ 응답에 Spring Security가 붙이는 기본값과 같게 둔다(운영 측 답변 2026-11-23: 애플리케이션 수준)
+map $http_x_forwarded_proto $hsts {
+    https   "max-age=31536000 ; includeSubDomains";
+    default "";
+}
+
 server {
     listen 8080;
     root /srv/portal;
@@ -32,6 +41,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;   # 브라우저가 파일 형식을 추측해 스크립트로 실행하지 않게
         add_header X-Frame-Options "DENY" always;             # 다른 사이트가 포털을 iframe에 넣어 클릭을 가로채지 못하게
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;  # 외부로 나가는 링크에 내부 경로를 넘기지 않게
+        add_header Strict-Transport-Security $hsts always;   # 브라우저가 이 주소를 http로 열지 않게. 값이 비면 nginx가 헤더를 보내지 않는다
         # 화면 경로를 새로고침해도 React 앱이 열리도록 없는 파일은 index.html로 보낸다
         try_files $uri ${BASE_PATH}/index.html;
     }
