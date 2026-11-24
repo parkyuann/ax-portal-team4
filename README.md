@@ -87,7 +87,7 @@ infra/test/run-all.sh backend         # 고른 것만 (backend, frontend, nlp)
 
 - 끝에 대상별 통과·실패와 걸린 시간이 나오고, 하나라도 실패하면 종료 코드가 1입니다.
 - 개발 스택(`docker compose`)과 따로 일회용 네트워크·DB를 만들고 끝나면 지웁니다. 소스 폴더에는 빌드 산출물을 남기지 않고, 의존성 캐시만 Docker 볼륨(`portal-test-*`)에 남깁니다.
-- 첫 실행은 이미지와 의존성을 받느라 오래 걸립니다. 같은 검사가 push마다 CI(`.github/workflows`)에서도 돕니다.
+- 첫 실행은 이미지와 의존성을 받느라 오래 걸립니다. CI(`.github/workflows`)는 push마다 프론트 검사만 돌리고, 백엔드·이미지 검사는 `main`으로 올리는 PR에서 돌립니다(공용 러너 부하, [기여 규칙](CONTRIBUTING.md)). 그래서 백엔드를 바꾼 PR은 이 스크립트 결과를 PR에 적습니다.
 
 ## 환경변수
 

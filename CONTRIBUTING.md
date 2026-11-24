@@ -10,7 +10,15 @@
 
 AI 공통 지침은 [AGENTS.md](AGENTS.md)에 있으며, Claude는 [CLAUDE.md](CLAUDE.md)에서 이를 참조합니다.
 AI는 커밋을 만들지 않습니다. 커밋 메시지는 제안할 수 있습니다.
-CI는 [ci.yml](.github/workflows/ci.yml)에 있고 push마다 실행됩니다. 문서만 바뀐 push는 실행하지 않으며, CI로 검증할 수 없는 항목은 PR에 이유를 적습니다.
+CI는 [ci.yml](.github/workflows/ci.yml)에 있습니다. 공용 러너를 7개 조가 나눠 쓰므로 운영 측 공지(2026-11-24)에 따라 검사를 두 단계로 나눕니다. 문서만 바뀐 push는 실행하지 않으며, CI로 검증할 수 없는 항목은 PR에 이유를 적습니다.
+
+| 언제 | 도는 검사 |
+| --- | --- |
+| 작업 브랜치·`dev`에 push | 가벼운 검사만: 프론트 테스트·빌드·`npm audit` |
+| `main`으로 올리는 PR | 무거운 검사까지: 백엔드 전체 테스트(DB), 이미지 3개 빌드와 Trivy |
+| Actions 화면에서 직접 실행(`workflow_dispatch`) | 무거운 검사까지. 위험한 백엔드 변경을 `main` 전에 확인해야 할 때만 씁니다 |
+
+push를 여러 번 나눠 하지 말고 모아서 합니다. 같은 브랜치에 연달아 push하면 이전 실행은 자동으로 취소됩니다.
 
 ## 브랜치와 병합
 
@@ -19,6 +27,8 @@ CI는 [ci.yml](.github/workflows/ci.yml)에 있고 push마다 실행됩니다. �
 - 작업 브랜치의 PR은 `dev`로 올립니다. GitHub 기본 브랜치는 `main`이므로 PR을 만들 때 base를 `dev`로 직접 선택합니다.
 - `main`에는 `dev` → `main` PR로만 반영합니다. 반영 시점은 매주 금요일, 중간 점검 전, 최종 발표 전입니다.
 - 병합 조건: 리뷰 승인 1명 이상 + CI 통과.
+  - 작업 브랜치 → `dev`: push 때 도는 가벼운 검사가 통과해야 합니다. 백엔드·이미지(Dockerfile, 의존성)를 바꾼 PR은 무거운 검사가 돌지 않으므로, 작성자가 `infra/test/run-all.sh`(한 명령 전체 테스트)를 `dev`와 합친 상태에서 돌려 결과(통과 개수)를 PR에 적습니다.
+  - `dev` → `main`: 무거운 검사까지 통과해야 합니다. 여기서 실패하면 원인 PR을 고쳐 `dev`에 다시 넣은 뒤 반영합니다.
 - 병합 방식: 작업 브랜치 → `dev`는 Squash merge (PR 하나가 커밋 하나로 남습니다). `dev` → `main`은 Merge commit (Squash하면 두 브랜치 이력이 갈라져 다음 반영 때 충돌합니다).
 - 브랜치 이름: `feat/<내용>`, `fix/<내용>`, `infra/<내용>`, `docs/<내용>`.
 
