@@ -47,7 +47,7 @@ export function CsvImportPreview({ businessId, onBack }: { businessId: string; o
     setFile(next); setRows(undefined); setFailure(''); setValidation(''); setApproved(false); setApplied(0); setFinished(false); setTab('전체'); setCheckedAt('');
     if (!/\.csv$/i.test(next.name)) setValidation('CSV 파일을 선택해 주세요.');
     else if (!next.size) setValidation('빈 파일입니다. CSV 양식을 확인해 주세요.');
-    else if (next.size > 5 * 1024 * 1024) setValidation('5 MB 이하의 파일을 선택해 주세요.');
+    else if (next.size > 10 * 1024 * 1024) setValidation('10 MB 이하의 파일을 선택해 주세요.');
   }
   async function dryRun() {
     if (!file || validation || operation.current) return;
@@ -93,7 +93,7 @@ export function CsvImportPreview({ businessId, onBack }: { businessId: string; o
         <div className="csv-import-drop">
           <img src={upload} alt="" width={23} height={23} />
           <strong>{file?.name ?? '가져올 CSV 파일을 선택해 주세요.'}</strong>
-          <span className="ds-muted">{file ? (file.size / 1024).toFixed(1) + ' KB · ' : ''}UTF-8 · 최대 5 MB</span>
+          <span className="ds-muted">{file ? (file.size / 1024).toFixed(1) + ' KB · ' : ''}UTF-8 · 최대 10 MB</span>
           <input ref={input} aria-label="CSV 파일" type="file" accept=".csv,text/csv" hidden disabled={busy} onChange={event => { selectFile(event.target.files?.[0]); event.target.value = ''; }} />
           <Button disabled={busy} onClick={() => input.current?.click()}>파일 선택</Button>
         </div>

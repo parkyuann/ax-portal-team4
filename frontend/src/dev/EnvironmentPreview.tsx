@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { AuthContext } from '../features/auth/types.ts';
 import settingsStickers from './admin-home-assets/settings-stickers.png';
 import { AdminSettingsExport } from './AdminSettingsExport.tsx';
 import { AdminTokenList } from './AdminTokenList.tsx';
@@ -10,7 +11,7 @@ import { SettingsTransferPreview } from './SettingsTransferPreview.tsx';
 
 const settings = [
   { key: 'holidays', crop: 'h-[174.95%] w-[343.8%] -left-[14.15%] -top-[34.52%]', label: '공휴일·휴무일', description: '공휴일과 수동 휴무일로 영업일 마감 규칙을 관리합니다.' },
-  { key: 'tokens', crop: 'h-[174.95%] w-[343.8%] -left-[124.31%] -top-[32.38%]', label: 'API 서비스 토큰 목록', description: '조직·영역 범위가 제한된 읽기 전용 토큰을 관리합니다.' },
+  { key: 'tokens', crop: 'h-[174.95%] w-[343.8%] -left-[124.31%] -top-[32.38%]', label: 'API 서비스 토큰 목록', description: '허용 사업별 읽기 전용 토큰을 관리합니다.' },
   { key: 'backup', crop: 'h-[174.95%] w-[343.8%] -left-[240.07%] -top-[34.16%]', label: '백업·복원', description: '설정을 내보내고 가져올 파일의 변경 내용을 확인합니다.' },
 ];
 
@@ -22,8 +23,9 @@ function SettingIcon({ crop, compact = false }: { crop: string; compact?: boolea
   </span>;
 }
 
-export function EnvironmentPreview({ businessId, live = false, mockBusinessId }: { mockBusinessId?: string; businessId: string; live?: boolean }) {
+export function EnvironmentPreview({ businessId, session, mockBusinessId }: { mockBusinessId?: string; businessId: string; session?: AuthContext | null }) {
   const [tab, setTab] = useState<string>();
+  const live = Boolean(session);
   if (!tab) return <div className="mx-auto grid max-w-[1664px] gap-9">
     <section className="flex min-h-32 flex-col justify-center gap-2 rounded-md bg-(--ds-primaryBg) px-4 py-6">
       <h1 className="m-0 text-[28px] font-bold">설정</h1>
@@ -49,7 +51,7 @@ export function EnvironmentPreview({ businessId, live = false, mockBusinessId }:
         <h1 className="m-0 text-[28px] font-bold">{settings.find(item => item.key === tab)?.label}</h1>
         <p className="mt-2 text-sm text-(--ds-secondary)">{settings.find(item => item.key === tab)?.description}</p>
       </header>
-      {tab === 'tokens' && mockBusinessId ? <AdminTokenList businessId={mockBusinessId} />
+      {tab === 'tokens' && session ? <AdminTokenList businessId={session.activeBusinessId ?? ''} businesses={session.availableBusinesses ?? []} />
         : tab === 'backup' && mockBusinessId ? <AdminSettingsExport businessId={mockBusinessId} />
         : live && tab !== 'holidays' ? <FeedbackState state="empty" title="표시할 설정 내역이 없습니다." />
         : tab === 'tokens' ? <ServiceTokenPreview businessId={businessId} />
