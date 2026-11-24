@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 
 /**
  * 이미 만든 할 일의 마감을 다시 잡는다.
@@ -74,9 +75,10 @@ public final class TaskRescheduler {
     /**
      * 과정 기간이 바뀌었다. 기준일부터 다시 잡는다.
      *
-     * offset은 다시 고르지 않는다. 길이 구분(LONG·SHORT)을 바꿔도 마찬가지다.
-     * 명세 16절의 일정 변경은 시작일과 종료일이 바뀐 경우를 말하고, offset은 생성
-     * 시점 값을 쓰며 최신 템플릿 값으로 덮어쓰지 않는다(명세 15절 Task).
+     * offset은 기본적으로 다시 고르지 않는다. 명세 16절의 일정 변경은 시작일과
+     * 종료일이 바뀐 경우를 말하고, offset은 생성 시점 값을 쓰며 최신 템플릿 값으로
+     * 덮어쓰지 않는다(명세 15절 Task). 다만 기간이 바뀌어 길이 구분(LONG·SHORT)이
+     * 달라지면 부르는 쪽이 offsetOf로 새 구분의 offset을 넘긴다(운영 측 질의응답 42번).
      *
      * 주기가 늘거나 줄면 할 일을 만들거나 지우지 않는다. 기간이 줄어 사라진 주기의
      * 할 일은 그대로 두고, 늘어난 주기의 할 일은 만들지 않는다. 명세 17절이 "과정
@@ -85,6 +87,12 @@ public final class TaskRescheduler {
      */
     public static Result forSchedule(Collection<Task> tasks, CourseSchedule schedule,
                                      Holidays holidays) {
+        return forSchedule(tasks, schedule, holidays, Task::getOffsetDays);
+    }
+
+    /** offsetOf가 할 일마다 쓸 offset을 정한다. */
+    public static Result forSchedule(Collection<Task> tasks, CourseSchedule schedule,
+                                     Holidays holidays, ToIntFunction<Task> offsetOf) {
         Map<Integer, Cycle> cycles = cyclesByNo(schedule);
 
         int recalculated = 0;
@@ -105,12 +113,14 @@ public final class TaskRescheduler {
             }
             recalculated++;
 
-            Due due = DueDateCalculator.compute(baseDate, task.getOffsetDays(), holidays);
+            int offset = offsetOf.applyAsInt(task);
+            Due due = DueDateCalculator.compute(baseDate, offset, holidays);
             if (due.dueDate().equals(task.getDueDate())
-                    && baseDate.equals(task.getBaseDate())) {
+                    && baseDate.equals(task.getBaseDate())
+                    && offset == task.getOffsetDays()) {
                 continue;
             }
-            task.reschedule(baseDate, task.getOffsetDays(), due);
+            task.reschedule(baseDate, offset, due);
             changed++;
         }
         return new Result(recalculated, changed, preserved);
@@ -124,6 +134,12 @@ public final class TaskRescheduler {
      * 답하므로, 모자라면 예외가 아니라 조용히 틀린 마감이 나온다.
      */
     public static DateRange holidayWindow(Collection<Task> tasks, CourseSchedule schedule) {
+        return holidayWindow(tasks, schedule, Task::getOffsetDays);
+    }
+
+    /** forSchedule에 같은 offsetOf를 넘기는 경우에 쓴다. */
+    public static DateRange holidayWindow(Collection<Task> tasks, CourseSchedule schedule,
+                                          ToIntFunction<Task> offsetOf) {
         Map<Integer, Cycle> cycles = cyclesByNo(schedule);
 
         LocalDate from = schedule.startDate();
@@ -136,7 +152,7 @@ public final class TaskRescheduler {
             if (baseDate == null) {
                 continue;
             }
-            LocalDate rawDate = baseDate.plusDays(task.getOffsetDays());
+            LocalDate rawDate = baseDate.plusDays(offsetOf.applyAsInt(task));
             if (rawDate.isBefore(from)) {
                 from = rawDate;
             }

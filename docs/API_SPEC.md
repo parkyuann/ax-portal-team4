@@ -1255,7 +1255,7 @@ updatedAt:RFC3339
 lastImportedAt:RFC3339|null
 ```
 
-CourseWrite=businessId,externalKey,name,startDate,endDate,capacity,lengthType,orgUnitId,assignees. AssigneeGroup={areaId:ID,userIds:ID[]}. capacity≥0,startDate≤endDate. 담당 누락은빈배열, 공동 담당 허용; 입력 user는 활성·허용 범위 검사.
+CourseWrite=businessId,externalKey,name,startDate,endDate,capacity,lengthType?,orgUnitId,assignees. AssigneeGroup={areaId:ID,userIds:ID[]}. capacity≥0,startDate≤endDate. 담당 누락은빈배열, 공동 담당 허용; 입력 user는 활성·허용 범위 검사. lengthType은 생략할 수 있고 보내도 무시한다(CoursePatch도 같다). 서버가 시작일과 종료일을 포함한 달력 일수가 180일 이상이면 LONG, 미만이면 SHORT로 정해 응답한다(운영 측 질의응답 42번). 기간 변경으로 구분이 바뀌면 미완료 할 일은 새 구분의 offset으로 마감을 다시 계산하고 완료 건은 유지한다.
 
 ### CoursePatch
 

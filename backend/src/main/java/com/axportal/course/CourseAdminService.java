@@ -7,6 +7,7 @@ import com.axportal.common.error.ErrorCode;
 import com.axportal.common.security.AdminGuard;
 import com.axportal.course.domain.Course;
 import com.axportal.course.domain.CourseAssignee;
+import com.axportal.course.domain.CourseLength;
 import com.axportal.course.dto.CourseCreateResponse;
 import com.axportal.course.dto.CoursePatchRequest;
 import com.axportal.course.dto.CourseResponse;
@@ -44,6 +45,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -91,8 +94,7 @@ public class CourseAdminService {
         Map<Long, List<Long>> assignees = resolveAssignees(request.assignees(), businessId);
 
         Course course = Course.create(businessId, externalKey, request.name().trim(),
-                request.startDate(), request.endDate(), request.capacity(),
-                request.lengthType(), orgUnitId);
+                request.startDate(), request.endDate(), request.capacity(), orgUnitId);
         try {
             courseRepository.saveAndFlush(course);
         } catch (DataIntegrityViolationException e) {
@@ -111,7 +113,8 @@ public class CourseAdminService {
      * CRS04 수정. 보내지 않은 필드는 그대로 둔다.
      *
      * 시작일이나 종료일이 바뀌면 미완료 할 일의 마감만 다시 계산하고 완료 건은
-     * 원 마감을 지킨다(명세 16절 일정 변경).
+     * 원 마감을 지킨다(명세 16절 일정 변경). 길이 구분(장기·단기)은 요청값이 아니라
+ * 기간으로 서버가 정하고, 구분이 바뀌면 미완료 할 일은 새 구분의 offset으로 잡는다.
      */
     public CourseUpdateResponse update(Long actorId, String courseId, CoursePatchRequest request) {
         adminGuard.require(actorId);
@@ -127,15 +130,13 @@ public class CourseAdminService {
                 || !endDate.equals(course.getEndDate());
         LocalDate previousStart = course.getStartDate();
         LocalDate previousEnd = course.getEndDate();
+        CourseLength previousLength = course.getLengthType();
 
         if (request.name() != null) {
             course.rename(request.name().trim());
         }
         if (request.capacity() != null) {
             course.changeCapacity(request.capacity());
-        }
-        if (request.lengthType() != null) {
-            course.changeLength(request.lengthType());
         }
         if (request.orgUnitId() != null) {
             course.changeOrgUnit(requireOrgUnitOfBusiness(request.orgUnitId(), course.getBusinessId()));
@@ -153,7 +154,7 @@ public class CourseAdminService {
         }
 
         TaskRescheduler.Result result = scheduleChanged
-                ? recalculate(course)
+                ? recalculate(course, course.getLengthType() != previousLength)
                 : new TaskRescheduler.Result(0, 0, 0);
 
         // 담당만 바뀌어도 courses 행을 건드려 낙관적 잠금이 걸리게 한다
@@ -168,6 +169,8 @@ public class CourseAdminService {
                     "startDateAfter", startDate.toString(),
                     "endDateBefore", previousEnd.toString(),
                     "endDateAfter", endDate.toString(),
+                    "lengthBefore", previousLength.name(),
+                    "lengthAfter", course.getLengthType().name(),
                     "recalculated", String.valueOf(result.recalculated()),
                     "preservedCompleted", String.valueOf(result.preservedCompleted())));
         } else {
@@ -177,8 +180,11 @@ public class CourseAdminService {
                 result.recalculated(), result.preservedCompleted());
     }
 
-    /** 기간이 바뀐 과정의 미완료 할 일 마감을 다시 잡는다. */
-    private TaskRescheduler.Result recalculate(Course course) {
+    /**
+     * 기간이 바뀐 과정의 미완료 할 일 마감을 다시 잡는다.
+     * 길이 구분이 바뀌었으면 offset도 새 구분 것으로 다시 고른다.
+     */
+    private TaskRescheduler.Result recalculate(Course course, boolean lengthChanged) {
         List<Task> tasks = taskRepository.findByCourseId(course.getId());
         if (tasks.isEmpty()) {
             return new TaskRescheduler.Result(0, 0, 0);
@@ -187,13 +193,32 @@ public class CourseAdminService {
         CourseSchedule schedule = new CourseSchedule(course.getBusinessId(), course.getId(),
                 course.getStartDate(), course.getEndDate(), course.isLongCourse());
 
-        DateRange window = TaskRescheduler.holidayWindow(tasks, schedule);
+        ToIntFunction<Task> offsetOf = lengthChanged
+                ? offsetsOfNewLength(tasks, course) : Task::getOffsetDays;
+
+        DateRange window = TaskRescheduler.holidayWindow(tasks, schedule, offsetOf);
         Holidays holidays = Holidays.from(
                 holidayRepository.findByDateBetween(window.from(), window.to()));
 
-        TaskRescheduler.Result result = TaskRescheduler.forSchedule(tasks, schedule, holidays);
+        TaskRescheduler.Result result = TaskRescheduler.forSchedule(tasks, schedule, holidays, offsetOf);
         taskRepository.saveAll(tasks);
         return result;
+    }
+
+    /** 할 일의 템플릿에서 새 길이 구분의 offset을 꺼낸다. 템플릿을 못 찾으면 기존 값을 쓴다. */
+    private ToIntFunction<Task> offsetsOfNewLength(List<Task> tasks, Course course) {
+        Set<Long> templateIds = tasks.stream()
+                .map(Task::getTemplateId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, TaskTemplate> templates = new HashMap<>();
+        templateRepository.findAllById(templateIds)
+                .forEach(template -> templates.put(template.getId(), template));
+        return task -> {
+            TaskTemplate template = templates.get(task.getTemplateId());
+            return template == null
+                    ? task.getOffsetDays() : template.offsetFor(course.isLongCourse());
+        };
     }
 
     /**

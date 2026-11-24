@@ -14,6 +14,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -128,6 +129,7 @@ class CourseAdminTest {
                 idOf("areas", areaCode), base, offsetDays);
     }
 
+    /** lengthType은 일부러 기간과 다를 수 있는 LONG을 보낸다. 서버가 요청값을 무시하는지 보기 위해서다. */
     private String courseBody(String externalKey, String startDate, String endDate,
                               String assigneesJson) {
         return """
@@ -178,7 +180,8 @@ class CourseAdminTest {
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.course.externalKey").value("C-0001"))
-                .andExpect(jsonPath("$.course.lengthType").value("LONG"))
+                // 요청은 LONG을 보냈지만 기간이 121일이라 서버가 SHORT로 정한다
+                .andExpect(jsonPath("$.course.lengthType").value("SHORT"))
                 .andExpect(jsonPath("$.course.capacity").value(30))
                 .andExpect(jsonPath("$.course.startDate").value(START))
                 // 템플릿이 없으면 할 일도 없다
@@ -619,6 +622,170 @@ class CourseAdminTest {
                         .with(csrf()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    // =====================================================
+    // 길이 구분(장기·단기)은 기간으로 서버가 정한다
+    // =====================================================
+
+    /**
+     * sentType은 요청에 실어 보낼 lengthType이다. null이면 필드를 뺀다.
+     * 서버가 요청값을 무시하는지 보려고, 기대하는 결과와 다른 값을 일부러 보낸다.
+     */
+    private ResultActions createCourse(MockHttpSession session, String externalKey,
+                                       String startDate, String endDate,
+                                       String sentType) throws Exception {
+        String body = courseBody(externalKey, startDate, endDate, "[]");
+        String sent = sentType == null ? "" : "\"lengthType\":\"" + sentType + "\",";
+        return mockMvc.perform(post("/api/admin/courses")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("\"lengthType\":\"LONG\",", sent))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+    }
+
+    private Created createWithPeriod(MockHttpSession session, String externalKey,
+                                     String startDate, String endDate) throws Exception {
+        MvcResult result = createCourse(session, externalKey, startDate, endDate, "LONG")
+                .andReturn();
+        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return new Created(JsonPath.read(body, "$.course.id"),
+                JsonPath.read(body, "$.course.version"),
+                JsonPath.read(body, "$.generatedTaskCount"));
+    }
+
+    private ResultActions patchCourse(MockHttpSession session, Created created,
+                                      String fieldsJson) throws Exception {
+        return mockMvc.perform(patch("/api/admin/courses/" + created.id())
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{" + fieldsJson + ",\"version\":" + created.version() + "}")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+    }
+
+    /** END 템플릿 하나를 넣고 장기·단기 offset을 따로 둔다. */
+    private void insertLengthTemplate(String key, int offsetDays, int offsetLong, int offsetShort) {
+        insertTemplate(key, "END", offsetDays, "TAREA1");
+        jdbc.update("""
+                UPDATE task_templates SET offset_days_long = ?, offset_days_short = ?
+                 WHERE template_key = ?
+                """, offsetLong, offsetShort, key);
+    }
+
+    private int offsetOf(String courseId, String templateKey) {
+        return jdbc.queryForObject("""
+                SELECT t.offset_days FROM tasks t
+                  JOIN task_templates tt ON tt.id = t.template_id
+                 WHERE t.course_id = ? AND tt.template_key = ?
+                """, Integer.class, Long.valueOf(courseId), templateKey);
+    }
+
+    private void completeAll(String courseId) {
+        jdbc.update("""
+                UPDATE tasks SET status = 'DONE', completed_by = ?, completed_at = now()
+                 WHERE course_id = ?
+                """, userId("t-active@example.com"), Long.valueOf(courseId));
+        reload();
+    }
+
+    @Test
+    @DisplayName("시작일과 종료일을 포함해 180일이면 장기, 179일이면 단기다")
+    void 경계는_180일이다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+
+        // 03-02 ~ 08-28은 시작일과 종료일을 포함해 180일이다. 반대 값을 보내도 장기다
+        createCourse(session, "C-0001", "2026-03-02", "2026-08-28", "SHORT")
+                .andExpect(jsonPath("$.course.lengthType").value("LONG"));
+        // 03-02 ~ 08-27은 179일이다. 반대 값을 보내도 단기다
+        createCourse(session, "C-0002", "2026-03-02", "2026-08-27", "LONG")
+                .andExpect(jsonPath("$.course.lengthType").value("SHORT"));
+    }
+
+    @Test
+    @DisplayName("운영 측 질의응답 예시 기간은 장기다")
+    void 질의응답_예시는_장기다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+
+        // 2027-01-31 ~ 2027-07-31은 182일이다
+        createCourse(session, "C-0001", "2027-01-31", "2027-07-31", "SHORT")
+                .andExpect(jsonPath("$.course.lengthType").value("LONG"));
+    }
+
+    @Test
+    @DisplayName("요청에 과정 유형이 없어도 등록된다")
+    void 유형_없이도_등록된다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+
+        createCourse(session, "C-0001", START, END, null)
+                .andExpect(jsonPath("$.course.lengthType").value("SHORT"));
+    }
+
+    @Test
+    @DisplayName("수정 요청의 과정 유형은 무시한다")
+    void 수정_요청의_유형은_무시한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        Created created = create(session, "C-0001", "[]");
+
+        patchCourse(session, created, "\"name\":\"새 이름\",\"lengthType\":\"LONG\"")
+                .andExpect(jsonPath("$.course.lengthType").value("SHORT"));
+    }
+
+    @Test
+    @DisplayName("단기에서 장기가 되면 미완료 마감을 장기 offset으로 다시 계산한다")
+    void 단기에서_장기가_되면_장기_offset으로_재계산한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        insertLengthTemplate("TPL-E", 10, 20, 5);
+        // 03-02 ~ 08-27은 179일이라 단기다. 08-27 목 + 5일 = 09-01 화
+        Created created = createWithPeriod(session, "C-0001", "2026-03-02", "2026-08-27");
+        assertDue(created.id(), "TPL-E", "2026-09-01");
+        assertThat(offsetOf(created.id(), "TPL-E")).isEqualTo(5);
+
+        // 종료일을 하루 늦추면 180일이라 장기가 된다. 08-28 금 + 20일 = 09-17 목
+        patchCourse(session, created, "\"endDate\":\"2026-08-28\"")
+                .andExpect(jsonPath("$.course.lengthType").value("LONG"))
+                .andExpect(jsonPath("$.recalculatedCount").value(1));
+
+        assertDue(created.id(), "TPL-E", "2026-09-17");
+        assertThat(offsetOf(created.id(), "TPL-E")).isEqualTo(20);
+        assertThat(changeOf(created.id(), "lengthBefore")).isEqualTo("SHORT");
+        assertThat(changeOf(created.id(), "lengthAfter")).isEqualTo("LONG");
+    }
+
+    @Test
+    @DisplayName("구분이 바뀌어도 완료한 할 일은 원 마감과 offset을 지킨다")
+    void 구분이_바뀌어도_완료_건은_유지한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        insertLengthTemplate("TPL-E", 10, 20, 5);
+        Created created = createWithPeriod(session, "C-0001", "2026-03-02", "2026-08-27");
+        completeAll(created.id());
+
+        patchCourse(session, created, "\"endDate\":\"2026-08-28\"")
+                .andExpect(jsonPath("$.course.lengthType").value("LONG"))
+                .andExpect(jsonPath("$.recalculatedCount").value(0))
+                .andExpect(jsonPath("$.preservedCompletedCount").value(1));
+
+        assertDue(created.id(), "TPL-E", "2026-09-01");
+        assertThat(offsetOf(created.id(), "TPL-E")).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("구분이 그대로면 offset을 다시 고르지 않는다")
+    void 구분이_그대로면_offset을_유지한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        insertLengthTemplate("TPL-E", 10, 20, 5);
+        Created created = createWithPeriod(session, "C-0001", "2026-03-02", "2026-08-27");
+        // 생성 뒤에 템플릿 offset이 바뀌어도, 구분이 그대로인 일정 변경은 생성 시점 값을 쓴다
+        jdbc.update("UPDATE task_templates SET offset_days_short = 7 WHERE template_key = 'TPL-E'");
+        reload();
+
+        // 08-26 수 + 5일 = 08-31 월. 기간은 178일이라 여전히 단기다
+        patchCourse(session, created, "\"endDate\":\"2026-08-26\"")
+                .andExpect(jsonPath("$.course.lengthType").value("SHORT"));
+
+        assertDue(created.id(), "TPL-E", "2026-08-31");
+        assertThat(offsetOf(created.id(), "TPL-E")).isEqualTo(5);
     }
 
     private void assertGenerated(Created created, int expected) {

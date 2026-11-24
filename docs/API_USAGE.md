@@ -222,7 +222,6 @@ const created = await api('/admin/courses', {
     startDate: '2026-11-30',
     endDate: '2027-05-28',
     capacity: 30,
-    lengthType: 'LONG',
     orgUnitId: 'O-1',
     assignees: [{ areaId: 'A-1', userIds: ['U-1', 'U-2'] }],
   },

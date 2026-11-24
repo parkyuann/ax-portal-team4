@@ -3,6 +3,7 @@ package com.axportal.course.domain;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -44,6 +45,7 @@ public class Course {
     @Column(nullable = false)
     private int capacity;
 
+    /** 기간으로 서버가 정한다(lengthOf). 요청으로 직접 고르지 않는다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "length_type", nullable = false, length = 10)
     private CourseLength lengthType;
@@ -73,7 +75,7 @@ public class Course {
 
     public static Course create(Long businessId, String externalKey, String name,
                                 LocalDate startDate, LocalDate endDate, int capacity,
-                                CourseLength lengthType, Long orgUnitId) {
+                                Long orgUnitId) {
         Course course = new Course();
         course.businessId = businessId;
         course.externalKey = externalKey;
@@ -81,12 +83,24 @@ public class Course {
         course.startDate = startDate;
         course.endDate = endDate;
         course.capacity = capacity;
-        course.lengthType = lengthType;
+        course.lengthType = lengthOf(startDate, endDate);
         course.orgUnitId = orgUnitId;
         OffsetDateTime now = OffsetDateTime.now();
         course.createdAt = now;
         course.updatedAt = now;
         return course;
+    }
+
+    /** 이 일수 이상이면 장기다(운영 측 질의응답 42번). */
+    public static final int LONG_COURSE_DAYS = 180;
+
+    /**
+     * 기간으로 길이 구분을 정한다. 시작일과 종료일을 포함한 달력 일수가 180일 이상이면
+     * 장기, 미만이면 단기다. 등록·수정·가져오기가 모두 이 함수를 쓴다.
+     */
+    public static CourseLength lengthOf(LocalDate startDate, LocalDate endDate) {
+        long days = ChronoUnit.DAYS.between(startDate, endDate) + 1;
+        return days >= LONG_COURSE_DAYS ? CourseLength.LONG : CourseLength.SHORT;
     }
 
     /** 길이 구분이 LONG이면 템플릿의 offsetLong을 쓴다. */
@@ -103,20 +117,16 @@ public class Course {
         touch();
     }
 
-    /** 기간 변경. 미완료 할 일의 마감 재계산은 부르는 쪽이 이어서 한다. */
+    /** 기간 변경. 길이 구분도 새 기간으로 다시 정한다. 미완료 할 일의 마감 재계산은 부르는 쪽이 이어서 한다. */
     public void changeSchedule(LocalDate startDate, LocalDate endDate) {
         this.startDate = startDate;
         this.endDate = endDate;
+        this.lengthType = lengthOf(startDate, endDate);
         touch();
     }
 
     public void changeCapacity(int capacity) {
         this.capacity = capacity;
-        touch();
-    }
-
-    public void changeLength(CourseLength lengthType) {
-        this.lengthType = lengthType;
         touch();
     }
 
