@@ -17,23 +17,27 @@ Every task, right on time.
 
 ```text
 ax-portal-team4/
-├── .github/                   # 이슈·PR 템플릿
-├── backend/                   # API 서버
-├── frontend/                  # React 웹 프론트엔드
-│   ├── src/
-│   │   ├── App.jsx            # 메인 화면
-│   │   ├── main.tsx           # 앱 진입점
-│   │   └── styles.css         # 공통 스타일
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js         # Vite 설정
-├── nlp/                       # 물어보기 분류·검색 모듈
-├── infra/                     # 배포·인프라 구성
+├── .github/                   # 이슈·PR 템플릿, CI(workflows)
+├── backend/                   # API 서버 (Spring Boot)
+├── frontend/                  # React 웹 프론트엔드 (실행·구성은 frontend/README.md)
+├── nlp/                       # 물어보기 분류·검색 모듈 (문서 색인·임베딩)
+├── infra/                     # 백업·복원, 운영 관찰, 테스트, 라이선스 수집 스크립트
+│   ├── backup/                # 매일 백업·복원
+│   ├── ops/                   # 운영 관찰 (로그 보관, 디스크 경고)
+│   ├── test/                  # 한 명령 전체 테스트 (run-all.sh)
+│   └── licenses/              # 의존성 라이선스 목록 수집 (collect.sh)
+├── seed/                      # 예시 데이터(시연·개발용)와 넣는 스크립트
 ├── docs/
+│   ├── DEPLOY.md              # 배포 가이드 (설치·재시작·백업·복구)
+│   ├── SECURITY.md            # 보안 점검 결과
+│   ├── LICENSES.md            # 의존성 라이선스 목록
 │   ├── API_SPEC.md            # API 명세서
 │   ├── API_USAGE.md           # API 사용 가이드
 │   ├── project-scope.md       # 팀 구현 범위
 │   └── daily/                 # 일일 개발 기록 안내·양식
+├── compose.yaml               # 전체 실행 (db, backend, frontend, nlp)
+├── compose.proxy.yaml         # 접속 프록시 (cloudflared)
+├── compose.override.yaml      # 로컬 개발용 포트 (운영에서는 쓰지 않음)
 ├── .env.example               # 환경변수 예시
 ├── CONTRIBUTING.md            # 기여 규칙
 └── README.md
@@ -49,7 +53,7 @@ ax-portal-team4/
 ```bash
 cp .env.example .env        # POSTGRES_PASSWORD, AUTH_MODE를 반드시 채운다
 docker compose up -d --build
-docker compose ps           # db, backend, frontend가 healthy인지 확인
+docker compose ps           # db, backend, frontend, nlp가 healthy인지 확인
 curl http://localhost:8080/actuator/health   # {"status":"UP"}
 ```
 
@@ -59,11 +63,12 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 - 운영 장비에서는 포트를 열지 않도록 override 없이 실행합니다: `docker compose -f compose.yaml up -d --build`
 - DB 파일은 `./data/postgres`, 업로드 파일은 `./data/uploads`에 저장됩니다. 컨테이너를 지워도 남습니다.
 - Linux에서는 첫 실행 전에 업로드 폴더 권한을 맞춥니다. 백엔드는 UID 10001로 실행됩니다: `mkdir -p data/uploads && sudo chown 10001:10001 data/uploads`
+- 예시 데이터(시연·개발용)는 자동으로 들어가지 않습니다. 백엔드가 healthy가 된 뒤 `seed/load.sh`로 넣고, 지우는 방법은 [배포 가이드 6절](docs/DEPLOY.md#6-예시-데이터-시연개발용)을 봅니다. 운영 장비에서는 넣지 않습니다.
 
 - `BASE_PATH`는 `/portal`처럼 `/`로 시작하고 끝에 `/`를 붙이지 않습니다. 프론트 번들에 고정되므로 값을 바꾸면 `docker compose up -d --build`로 다시 빌드합니다.
 - `AUTH_MODE=demo`는 이메일과 이름만 확인하므로 계정 소유를 증명하지 않습니다. 해커톤 기간에는 주소를 외부에 공개하지 않고 `demo`만 쓰며, 실제 운영 전에 `demo`를 끄고 Google 로그인으로 바꿉니다([배포 가이드 2.2절](docs/DEPLOY.md#22-저장소와-환경-변수)).
 
-현재 Compose에는 `db`, `backend`, `frontend`가 있고, 사내 도메인 + HTTPS 접속 프록시(`cloudflared`)는 `compose.proxy.yaml`에 따로 있습니다: `docker compose -f compose.yaml -f compose.proxy.yaml up -d --build` ([배포 가이드 2.5절](docs/DEPLOY.md#25-접속-프록시-cloudflare-tunnel)). NLP는 이후 추가합니다.
+Compose에는 `db`, `backend`, `frontend`, `nlp`(문서 색인·임베딩, 포트 없음)가 있고, 사내 도메인 + HTTPS 접속 프록시(`cloudflared`)는 `compose.proxy.yaml`에 따로 있습니다: `docker compose -f compose.yaml -f compose.proxy.yaml up -d --build` ([배포 가이드 2.5절](docs/DEPLOY.md#25-접속-프록시-cloudflare-tunnel)).
 
 ## 테스트
 
