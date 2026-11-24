@@ -42,6 +42,7 @@ public class ImportService {
     private final ImportJobRepository jobRepository;
     private final ImportRowStore rowStore;
     private final CourseImportPlanner planner;
+    private final SettingsImportPlanner settingsPlanner;
     private final Clock clock;
 
     /** IMP01. */
@@ -80,6 +81,58 @@ public class ImportService {
         all.addAll(plan.missing());
         rowStore.saveAll(job.getId(), all);
         return ImportDtos.JobResponse.of(job, now);
+    }
+
+    /** IMP06. 설정 JSON 미리보기. kind는 templates|lists|settings|intents|qa다. */
+    @Transactional
+    public ImportDtos.JobResponse previewSettings(Long actorId, String kind, String dryRun,
+                                                  MultipartFile file) {
+        adminGuard.require(actorId);
+        if (!"true".equals(dryRun)) {
+            throw new ApiException(ErrorCode.INVALID_QUERY);
+        }
+        ImportKind importKind = parseSettingsKind(kind);
+        if (file == null || file.isEmpty()) {
+            throw fileError("REQUIRED", "JSON 파일을 선택해 주세요.");
+        }
+        String fileName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
+        if (!fileName.toLowerCase(Locale.ROOT).endsWith(".json")) {
+            throw fileError("UNSUPPORTED", "JSON 파일만 올릴 수 있습니다. CSV 규격은 협의 중입니다.");
+        }
+        if (file.getSize() > MAX_BYTES) {
+            throw fileError("TOO_LARGE", "파일은 10MB 이하여야 합니다.");
+        }
+
+        String text = decode(file);
+        SettingsImportPlan plan;
+        try {
+            plan = settingsPlanner.plan(actorId, importKind, text);
+        } catch (SettingsFormatException e) {
+            throw fileError("INVALID", e.getMessage());
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        ImportJob job = jobRepository.save(ImportJob.preview(importKind,
+                fileName.length() > MAX_FILE_NAME ? fileName.substring(0, MAX_FILE_NAME) : fileName,
+                text, actorId, now, TTL, plan.revision(), plan.added(), plan.changed(),
+                plan.unchanged(), plan.error(), plan.warning(), 0));
+        rowStore.saveResponses(job.getId(), plan.responses());
+        return ImportDtos.JobResponse.of(job, now);
+    }
+
+    /** 쿼리 kind는 소문자 그대로 받고, 과정이나 아직 지원하지 않는 값은 400이다. */
+    private ImportKind parseSettingsKind(String raw) {
+        if (raw != null && raw.equals(raw.toLowerCase(Locale.ROOT))) {
+            try {
+                ImportKind kind = ImportKind.valueOf(raw.toUpperCase(Locale.ROOT));
+                if (kind != ImportKind.COURSES && settingsPlanner.supports(kind)) {
+                    return kind;
+                }
+            } catch (IllegalArgumentException e) {
+                // 아래에서 400으로 답한다
+            }
+        }
+        throw new ApiException(ErrorCode.INVALID_QUERY);
     }
 
     /** IMP02. */
@@ -153,7 +206,7 @@ public class ImportService {
                     .decode(ByteBuffer.wrap(file.getBytes()))
                     .toString();
         } catch (CharacterCodingException e) {
-            throw fileError("ENCODING", "UTF-8 CSV 파일을 선택해 주세요.");
+            throw fileError("ENCODING", "UTF-8 파일을 선택해 주세요.");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

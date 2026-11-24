@@ -29,6 +29,8 @@ public class ImportApplyService {
 
     private final AdminGuard adminGuard;
     private final CourseImportApplier applier;
+    private final SettingsImportApplier settingsApplier;
+    private final ImportJobRepository jobRepository;
     private final IdempotencyStore idempotencyStore;
     private final ObjectMapper objectMapper;
 
@@ -39,6 +41,16 @@ public class ImportApplyService {
         Long id = ImportService.parseId(jobId);
         String path = "/api/admin/imports/" + id + "/apply";
 
+        ImportKind kind = jobRepository.findById(id)
+                .filter(job -> job.getCreatedBy().equals(actorId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND))
+                .getKind();
+        if (kind == ImportKind.COURSES && !request.keepKeys().isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, List.of(
+                    new ApiException.FieldError("keepKeys", "NOT_APPLICABLE",
+                            "과정 가져오기는 keepKeys를 지원하지 않습니다.")));
+        }
+
         IdempotencyStore.Begin begin = idempotencyStore.begin(
                 actorId, path, key, requestHash(id, request));
         if (begin.replay()) {
@@ -46,8 +58,10 @@ public class ImportApplyService {
         }
 
         try {
-            String body = objectMapper.writeValueAsString(
-                    applier.apply(actorId, id, request.skipErrorRows(), request.previewRevision()));
+            ImportDtos.JobResponse result = kind == ImportKind.COURSES
+                    ? applier.apply(actorId, id, request.skipErrorRows(), request.previewRevision())
+                    : settingsApplier.apply(actorId, id, request);
+            String body = objectMapper.writeValueAsString(result);
             idempotencyStore.complete(actorId, path, key, 200, body);
             return json(200, body);
         } catch (RuntimeException e) {
@@ -73,8 +87,8 @@ public class ImportApplyService {
     }
 
     private static String requestHash(Long jobId, ImportApplyRequest request) {
-        return CourseImportPlanner.sha256(
-                jobId + "|" + request.skipErrorRows() + "|" + request.previewRevision());
+        return CourseImportPlanner.sha256(jobId + "|" + request.skipErrorRows() + "|"
+                + request.previewRevision() + "|" + request.keepKeys().stream().sorted().toList());
     }
 
     private static ResponseEntity<String> json(int status, String body) {

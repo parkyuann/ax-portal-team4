@@ -53,6 +53,31 @@ public class ImportRowStore {
         });
     }
 
+    /** 설정 가져오기(IMP06)처럼 응답 모양 그대로 행을 저장한다. */
+    public void saveResponses(Long jobId, List<ImportDtos.RowResponse> rows) {
+        jdbc.batchUpdate("""
+                INSERT INTO import_rows
+                    (import_job_id, line_no, row_status, row_key, changes, errors, warnings)
+                VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb)
+                """, rows, BATCH_SIZE, (ps, row) -> {
+            ps.setLong(1, jobId);
+            if (row.rowNumber() == null) {
+                ps.setNull(2, Types.INTEGER);
+            } else {
+                ps.setInt(2, row.rowNumber());
+            }
+            ps.setString(3, row.status().name());
+            if (row.key() == null) {
+                ps.setNull(4, Types.VARCHAR);
+            } else {
+                ps.setString(4, row.key());
+            }
+            ps.setString(5, objectMapper.writeValueAsString(row.changes()));
+            ps.setString(6, objectMapper.writeValueAsString(row.errors()));
+            ps.setString(7, objectMapper.writeValueAsString(row.warnings()));
+        });
+    }
+
     /** 행 번호 순으로 준다. 번호가 없는 누락 행은 맨 뒤에 들어온 순서대로 둔다. */
     public RowPage page(Long jobId, ImportRowStatus status, int page, int size) {
         List<Object> args = new ArrayList<>();

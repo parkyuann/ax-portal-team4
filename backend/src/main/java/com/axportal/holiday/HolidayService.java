@@ -147,6 +147,22 @@ public class HolidayService {
         return saved;
     }
 
+    /**
+     * 직접 입력한 휴무일의 이름만 바꾼다(IMP06 설정 가져오기). 날짜가 그대로라 마감은 다시 잡지 않는다.
+     */
+    @Transactional
+    public Holiday renameManual(Long actorId, Long id, String name) {
+        requireAdmin(actorId);
+        Holiday holiday = repository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (holiday.getSource() != Holiday.Source.MANUAL) {
+            throw new ApiException(ErrorCode.HOLIDAY_NOT_MANUAL);
+        }
+        holiday.rename(name.strip());
+        repository.saveAndFlush(holiday);
+        audit("HOLIDAY_UPDATE", holiday.getDate().toString(), actorId);
+        return holiday;
+    }
+
     /** OPS03. 회사 휴무일만 지운다. API로 받은 공휴일은 지워도 다음 갱신 때 다시 들어오므로 거절한다. */
     @Transactional
     public void deleteManual(Long actorId, Long id) {

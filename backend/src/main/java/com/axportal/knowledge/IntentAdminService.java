@@ -276,6 +276,11 @@ public class IntentAdminService {
         }
     }
 
+    /** 설정 가져오기(IMP06) 미리보기가 같은 규칙으로 화면 경로를 검사한다. */
+    public void checkScreenPath(String path) {
+        requireScreenPath(path);
+    }
+
     private Set<String> allowedScreenPaths() {
         if (screenPathsConfig == null || screenPathsConfig.isBlank()) {
             return Set.of();

@@ -38,6 +38,17 @@ public class ImportController {
         return importService.previewCourses(principal.userId(), dryRun, file);
     }
 
+    /** IMP06. 설정 JSON 미리보기. */
+    @PostMapping(value = "/api/admin/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ImportDtos.JobResponse previewSettings(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) String kind,
+            @RequestParam(required = false) String dryRun,
+            @RequestParam(required = false) MultipartFile file) {
+        return importService.previewSettings(principal.userId(), kind, dryRun, file);
+    }
+
     /** IMP02. */
     @GetMapping("/api/admin/imports/{jobId}")
     public ImportDtos.DetailResponse detail(
