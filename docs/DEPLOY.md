@@ -454,7 +454,15 @@ docker compose up -d                                 # 빈 DB로 뜨고 backend�
 
 ## 7. (개발자용) 테스트 실행
 
-운영 담당은 건너뛰어도 됩니다. 전체 백엔드 테스트는 PostgreSQL(pgvector)이 필요합니다.
+운영 담당은 건너뛰어도 됩니다.
+
+**전체 테스트(백엔드·프론트·NLP, 운영 측 공통 테스트 세트 포함)는 한 명령입니다.** Docker만 있으면 되고 개발 스택·DB를 건드리지 않습니다([README 테스트 절](../README.md#테스트)).
+
+```bash
+infra/test/run-all.sh
+```
+
+아래는 백엔드만 로컬 JDK로 돌릴 때입니다. 전체 백엔드 테스트는 PostgreSQL(pgvector)이 필요합니다.
 
 ```bash
 docker compose up -d db                  # 로컬 override로 127.0.0.1:5432가 열린다
@@ -464,22 +472,9 @@ set -a; . ./.env; set +a                 # POSTGRES_PASSWORD 등을 셸에 내�
 cd backend && ./gradlew test
 ```
 
-로컬에 JDK 21이 없으면 컨테이너로 돌립니다. 테스트 전용 DB를 따로 띄우므로 로컬 DB를 건드리지 않습니다.
+로컬에 JDK 21이 없으면 `infra/test/run-all.sh backend`로 컨테이너에서 돌립니다(일회용 테스트 DB를 따로 띄움). Windows Git Bash에서도 그대로 됩니다.
 
-```bash
-# 테스트 DB (비밀번호 없이 접속. 끝나면 지운다)
-docker run -d --name portal-testdb -e POSTGRES_DB=portal_test -e POSTGRES_USER=portal \
-  -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg17
-# 같은 네트워크에서 JDK 21로 테스트. Gradle 캐시는 볼륨에 남겨 다음 실행을 빠르게 한다
-docker run --rm --network container:portal-testdb -e TZ=Asia/Seoul \
-  -v "$PWD/backend:/src" -v portal-gradle-cache:/root/.gradle -w /src \
-  eclipse-temurin:21-jdk sh gradlew test --no-daemon
-docker rm -f portal-testdb
-```
-
-Windows Git Bash에서는 경로 변환 때문에 명령 앞에 `MSYS_NO_PATHCONV=1`을 붙이고, `$PWD` 대신 `$(pwd -W)`를 씁니다.
-
-프론트: `cd frontend && npm test && npm run build` (CI와 같은 명령)
+프론트만: `cd frontend && npm test && npm run build` (CI와 같은 명령) 또는 `infra/test/run-all.sh frontend`
 
 ## 8. 문제 해결
 

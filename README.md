@@ -65,6 +65,25 @@ curl http://localhost:8080/actuator/health   # {"status":"UP"}
 
 현재 Compose에는 `db`, `backend`, `frontend`가 있고, 사내 도메인 + HTTPS 접속 프록시(`cloudflared`)는 `compose.proxy.yaml`에 따로 있습니다: `docker compose -f compose.yaml -f compose.proxy.yaml up -d --build` ([배포 가이드 2.5절](docs/DEPLOY.md#25-접속-프록시-cloudflare-tunnel)). NLP는 이후 추가합니다.
 
+## 테스트
+
+한 명령으로 백엔드·프론트·NLP 테스트를 모두 돌립니다. 필요한 것은 Docker뿐입니다(JDK·Node·Python은 CI와 같은 버전의 컨테이너에서 돌림).
+
+```bash
+infra/test/run-all.sh                 # 전부
+infra/test/run-all.sh backend         # 고른 것만 (backend, frontend, nlp)
+```
+
+| 대상 | 실행하는 것 | 포함 |
+| --- | --- | --- |
+| backend | `./gradlew test` (일회용 pgvector DB) | 업무 규칙 테스트, **운영 측 공통 테스트 세트**(`CommonRuleSetTest`: 마감 계산 R01~R11, 월 주기 M01~M05), 권한 테스트 |
+| frontend | `npm ci && npm test && npm run build` | 화면 단위 테스트, 타입 검사, 빌드 |
+| nlp | `python -m unittest discover -s tests` | 표준 라이브러리·합성 자료만 쓰는 단위 테스트(모델·PDF를 받지 않음) |
+
+- 끝에 대상별 통과·실패와 걸린 시간이 나오고, 하나라도 실패하면 종료 코드가 1입니다.
+- 개발 스택(`docker compose`)과 따로 일회용 네트워크·DB를 만들고 끝나면 지웁니다. 소스 폴더에는 빌드 산출물을 남기지 않고, 의존성 캐시만 Docker 볼륨(`portal-test-*`)에 남깁니다.
+- 첫 실행은 이미지와 의존성을 받느라 오래 걸립니다. 같은 검사가 push마다 CI(`.github/workflows`)에서도 돕니다.
+
 ## 환경변수
 
 `.env.example`을 `.env`로 복사해서 사용합니다.
