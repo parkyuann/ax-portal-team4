@@ -193,7 +193,8 @@ class TaskIdempotencyTest {
     void 취소는_같은_키로_다시_보내면_처음_응답이다() throws Exception {
         Long task = openTask(false);
         markDone(task);
-        MockHttpSession session = assignee();
+        // 담당자는 본인 완료를 취소할 수 없어 리더가 취소한다
+        MockHttpSession session = leader1();
         String body = "{\"memo\":\"잘못 눌렀습니다\",\"version\":%d}".formatted(versionOf(task));
 
         String first = bodyOf(send(session, task, "cancel", "key-1", body)
@@ -307,8 +308,8 @@ class TaskIdempotencyTest {
         String first = bodyOf(send(session, task, "complete", "key-1", body)
                 .andExpect(status().isOk()));
         reload();
-        // 키 없이 취소해 상태를 TODO로 되돌린다
-        send(session, task, "cancel", null,
+        // 키 없이 리더가 취소해 상태를 TODO로 되돌린다
+        send(leader1(), task, "cancel", null,
                 "{\"memo\":\"취소\",\"version\":%d}".formatted(versionOf(task)))
                 .andExpect(status().isOk());
         reload();

@@ -153,26 +153,22 @@ public class TaskCommandService {
     }
 
     /**
-     * 취소는 처리한 사람 본인이나 그보다 한 단계 위 역할이 한다
-     * (운영 측 답변 2026-10-30 2번). 위계는 ASSIGNEE < LEADER < ADMIN이다.
+     * 담당자가 처리한 완료는 리더와 관리자가, 리더가 처리한 완료는 관리자가, 관리자가
+     * 처리한 완료는 관리자가 취소한다. 처리한 사람 본인이라는 이유만으로는 취소하지
+     * 못한다(질의응답 22번 표). 판정은 RoleRanker.canCancelCompletion이다.
      *
-     * 명세 TSK05의 권한 칸은 "해당 담당자"로만 적혀 있어 운영 측 답변이 더 넓다.
-     * 담당자가 잘못 눌렀는데 자리에 없으면 아무도 못 푸는 상황을 막으려는 것으로 본다.
+     * 명세 TSK05의 권한 칸은 "해당 담당자"로만 적혀 있어 질의응답이 더 구체적이다.
      *
-     * 남의 완료를 푸는 경우에는 그 할 일이 처리 범위 안이어야 한다. 등급만 보면 다른
+     * 취소하는 사람은 그 할 일이 처리 범위 안이어야 한다. 등급만 보면 다른
      * 조직 리더도 통과해 버린다. 명세 TSK05가 "본인 담당 범위 내 취소"라고 둔 것이다.
      */
     private void requireCancelPermission(Long actorId, Task task) {
-        if (actorId.equals(task.getCompletedBy())) {
-            return;
-        }
-        requireActable(actorId, task);
-
         int actor = roleRanker.rankOf(actorId, task.getBusinessId());
         int completer = roleRanker.rankOf(task.getCompletedBy(), task.getBusinessId());
-        if (actor <= completer) {
+        if (!RoleRanker.canCancelCompletion(actor, completer)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
+        requireActable(actorId, task);
     }
 
     /**

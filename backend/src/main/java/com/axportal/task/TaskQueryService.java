@@ -261,7 +261,7 @@ public class TaskQueryService {
                 idOrNull(task.getDocumentId()),
                 task.getVersion(),
                 task.getUpdatedAt(),
-                permissions(task, course, assignedToMe, scope, actorId,
+                permissions(task, course, assignedToMe, scope,
                         actorRank, completerRank, closedOrgUnit));
     }
 
@@ -295,7 +295,7 @@ public class TaskQueryService {
      * 둘이 어긋나면 버튼을 눌렀는데 403이 나므로 판정을 똑같이 맞춘다.
      */
     private TaskResponse.Permissions permissions(Task task, Course course, boolean assignedToMe,
-                                                 CourseScope scope, Long actorId,
+                                                 CourseScope scope,
                                                  int actorRank, int completerRank,
                                                  boolean closedOrgUnit) {
         // 상시 업무는 완료 처리가 없다(운영 측 답변 2026-10-30 4번).
@@ -308,11 +308,10 @@ public class TaskQueryService {
         boolean actable = course != null
                 && scope.canActOn(course.getOrgUnitId(), task.getAreaId(), closedOrgUnit);
 
-        // 처리한 사람 본인이거나, 처리 범위 안의 한 단계 위 역할이어야 한다
-        // (운영 측 답변 2026-10-30 2번)
-        boolean canCancel = task.isDone()
-                && (actorId.equals(task.getCompletedBy())
-                || (actable && actorRank > completerRank));
+        // 처리 범위 안에서, 처리한 사람보다 높은 등급이거나 관리자여야 한다
+        // (질의응답 22번 표). TaskCommandService.requireCancelPermission과 같다
+        boolean canCancel = task.isDone() && actable
+                && RoleRanker.canCancelCompletion(actorRank, completerRank);
 
         boolean canReview = task.isDone() && task.isNeedsReview() && !task.isReviewed()
                 && actable;
