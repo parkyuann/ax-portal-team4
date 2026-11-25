@@ -54,7 +54,6 @@ services:
       BASE_PATH: ${BASE_PATH:-}
       UPLOAD_DIR: /app/data/uploads
       NLP_BASE_URL: ${NLP_BASE_URL:-http://nlp:8000}
-      NLP_MANUAL_TRIGGER: ${NLP_MANUAL_TRIGGER:-false}
       # 물어보기 NLP 연동. 기본값 true. NLP가 응답하지 않으면 503으로 드러난다(false면 모든 질문이 답 없음)
       ASK_NLP_ENABLED: ${ASK_NLP_ENABLED:-true}
       ASK_DIRECT_ANSWERS_ENABLED: ${ASK_DIRECT_ANSWERS_ENABLED:-false}

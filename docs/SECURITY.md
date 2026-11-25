@@ -25,7 +25,7 @@
 | | 화면 출력(XSS) | React 기본 이스케이프. `dangerouslySetInnerHTML`·`innerHTML`·`eval` 사용 없음 | 코드 검색 |
 | 설계 (A04) | 동시 완료·재전송 | 조건부 업데이트·버전 필드로 한 건만 성공(`TaskConcurrencyTest`) | 테스트 |
 | 설정 (A05) | 운영 구성의 열린 포트 | `compose.yaml`(+`compose.proxy.yaml`)에 `ports` 없음. 로컬 개발용 `compose.override.yaml`만 `127.0.0.1`에 연결 | 확인 |
-| | 관리 엔드포인트 | actuator는 `health`만 공개, `/actuator/env`는 401. 프록시 경로에는 노출 안 됨. 연동 확인용 임시 색인 엔드포인트(`/api/admin/nlp`)는 `NLP_MANUAL_TRIGGER=false`(기본)면 등록되지 않고, 켜도 관리자만 호출할 수 있음(`AdminGuard`) | 확인(actuator), 코드 확인(`/api/admin/nlp`) |
+| | 관리 엔드포인트 | actuator는 `health`만 공개, `/actuator/env`는 401. 프록시 경로에는 노출 안 됨. | 확인(actuator) |
 | | 오류 응답 | 공통 형식(`code`, `message`, `requestId`)만 내려가고 예외·스택은 숨김 | 확인 |
 | | 서버 정보 노출 | API 응답은 Spring Security가 `X-Content-Type-Options`·`X-Frame-Options`를 붙임. 화면 응답의 보안 헤더와 nginx 버전 숨김은 #136에서 추가(2026-11-20 병합, 그 PR에서 확인) | 확인 |
 | | 컨테이너 실행 사용자 | backend·frontend·nlp 모두 non-root | Dockerfile 확인 |

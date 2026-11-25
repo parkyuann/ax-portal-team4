@@ -107,7 +107,6 @@ infra/test/run-all.sh backend         # 고른 것만 (backend, frontend, nlp)
 | `TASK_DUE_SOON_DAYS`  | 아니요 | 마감 임박 기준 영업일 N (화면·알림 공통)    | `3`                 |
 | `HOLIDAY_API_KEY`     | 아니요 | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
 | `NLP_BASE_URL`        | 아니요 | 백엔드가 부르는 NLP 서버 주소 (compose 서비스명과 포트) | `http://nlp:8000`   |
-| `NLP_MANUAL_TRIGGER`  | 아니요 | 연동 확인용 임시 색인 엔드포인트(`/api/admin/nlp`)를 켤지. 켜도 관리자만 호출 가능. 운영에서는 `false` | `false`             |
 | `NLP_UPLOAD_ROOT`     | NLP를 compose 밖에서 직접 실행할 때 | 공유 PDF 폴더 (compose는 읽지 않음) | (각자 설정) |
 | `NLP_MODEL_CACHE`     | NLP를 compose 밖에서 직접 실행할 때 | 고정 E5 모델 캐시 폴더 (compose는 이미지 안 모델 사용) | (각자 설정) |
 | `NLP_INDEX_DATABASE_URL` | NLP를 compose 밖에서 직접 실행할 때 | 색인용 V3 PostgreSQL 접속 정보 (compose는 `POSTGRES_*` 사용) | (비밀값, 각자 설정) |
