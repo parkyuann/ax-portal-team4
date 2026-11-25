@@ -53,8 +53,9 @@ export const assigneeApi = {
   ),
 };
 
-export function assigneeTaskView(detail: TaskDetail, today: string, areas: ReadonlyMap<string, string>) {
-  const view = toTaskView(detail);
+export function assigneeTaskView(detail: TaskDetail, today: string, areas: ReadonlyMap<string, string>, user?: { id: string; name: string }) {
+  // 담당자는 USR02를 쓸 수 없어, 배정 목록 중 로그인 사용자 본인만 이름으로 표시한다.
+  const view = toTaskView(detail, user && new Map([[user.id, user.name]]));
   const confirmed = detail.task.status === 'DONE' && detail.task.reviewedAt;
   return presentTask({ ...view, courseId: detail.task.courseId, area: areas.get(view.area) ?? view.area,
     status: confirmed ? '완료 · 리더 확인' : view.status,

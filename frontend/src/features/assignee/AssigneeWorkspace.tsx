@@ -22,8 +22,8 @@ interface WorkspaceData {
   homeSummary?: AssigneeHomeSummary;
 }
 
-export function AssigneeWorkspace({ businessId, menu, today, userName, onNavigate }: {
-  businessId: string; menu: string; today: string; userName: string; onNavigate: (menu: string) => void;
+export function AssigneeWorkspace({ businessId, menu, today, userId, userName, onNavigate }: {
+  businessId: string; menu: string; today: string; userId: string; userName: string; onNavigate: (menu: string) => void;
 }) {
   const [data, setData] = useState<WorkspaceData>();
   const [error, setError] = useState<string>();
@@ -66,7 +66,7 @@ export function AssigneeWorkspace({ businessId, menu, today, userName, onNavigat
           homeSummary={data.homeSummary} renderCourse={courseId => <AssigneeCourseDetail key={courseId} courseId={courseId} today={today} revision={revision} areas={areas} onOpenTask={openTask} />} />
       : <AssigneeCourseTasks key={menu} tasks={tasks} completedOnly={menu === 'completed'} onOpenTask={openTask}
           server={{ businessId, today, revision, counts: data.counts!, courses: data.courses, areas }} />}
-    {taskId && <AssigneeTaskDialog key={taskId} taskId={taskId} today={today} areas={areas}
+    {taskId && <AssigneeTaskDialog key={taskId} taskId={taskId} today={today} areas={areas} user={{ id: userId, name: userName }}
       onClose={() => setSelection(undefined)} onChanged={task => {
         setData(current => current && { ...current, tasks: current.tasks.map(row => row.id === task.id ? task : row) });
         reload();
@@ -74,8 +74,8 @@ export function AssigneeWorkspace({ businessId, menu, today, userName, onNavigat
   </>;
 }
 
-function AssigneeTaskDialog({ taskId, today, areas, onClose, onChanged, onConflict }: {
-  taskId: string; today: string; areas: ReadonlyMap<string, string>; onClose: () => void;
+function AssigneeTaskDialog({ taskId, today, areas, user, onClose, onChanged, onConflict }: {
+  taskId: string; today: string; areas: ReadonlyMap<string, string>; user: { id: string; name: string }; onClose: () => void;
   onChanged: (task: TaskDto) => void; onConflict: () => void;
 }) {
   const { getContainer } = useDesignSystem();
@@ -115,6 +115,6 @@ function AssigneeTaskDialog({ taskId, today, areas, onClose, onChanged, onConfli
     }
   }
 
-  return <TaskDetailDialog assignee task={assigneeTaskView(detail, today, areas)} onClose={onClose}
+  return <TaskDetailDialog assignee task={assigneeTaskView(detail, today, areas, user)} onClose={onClose}
     onComplete={(_, memo) => change('complete', memo)} onCancelComplete={(_, memo) => change('cancel', memo)} />;
 }

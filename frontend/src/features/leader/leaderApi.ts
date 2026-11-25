@@ -39,8 +39,17 @@ export const leaderApi = {
   approve: (userId: string, body: ApprovalInput) => request<UserDto>(`/users/${id(userId)}/approve`, { method: 'POST', body }),
   reject: (userId: string, reason: string, version: number) => request<RejectionResult>(`/users/${id(userId)}/reject`, { method: 'POST', body: { reason: reason.trim(), version } }),
 };
-export function toTaskView({ task, logs }: TaskDetail): Task {
+/** 서버 Task에는 담당자 이름이 없고 assigneeIds만 있어, 화면이 알고 있는 이름으로 담당자 칸 문구를 만든다. */
+export function assigneeLabel(ids: readonly string[] | undefined, names: ReadonlyMap<string, string>) {
+  if (!ids?.length) return '미배정';
+  const known = ids.flatMap(id => names.get(id) || []);
+  if (!known.length) return undefined;
+  const unknown = ids.length - known.length;
+  return known.join(' · ') + (unknown ? ` 외 ${unknown}명` : '');
+}
+export function toTaskView({ task, logs }: TaskDetail, names?: ReadonlyMap<string, string>): Task {
   return { id: task.id, title: task.title, course: task.courseName, area: task.areaId, dueDate: task.dueDate,
+    ...(names && { assigneeName: assigneeLabel(task.assigneeIds, names) }),
     baseDate: task.baseDate, rawDate: task.rawDate, offset: task.offset, shiftReason: task.shiftReasons.join(' · '),
     status: task.status === 'DONE' ? task.needsReview && !task.reviewedAt ? '승인 대기' : '완료' : task.deadlineState === 'OVERDUE' ? '마감 지남' : '미완료',
     needsReview: task.needsReview, reviewedAt: task.reviewedAt, permissions: task.permissions, logs,
