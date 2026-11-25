@@ -51,6 +51,31 @@ test('서버 내부 오류 원문을 사용자에게 노출하지 않는다', as
   await assert.rejects(authApi.me(), (err) => !err.message.includes('private-stack-example'));
 });
 
+test('가입 외 요청의 입력 오류·버전 충돌은 서버 문구와 필드 오류를 전달한다', async () => {
+  const fields = [{ field: 'name', code: 'REQUIRED', message: '과정명을 입력해 주세요.' }];
+  globalThis.fetch = async () => json({ error: { code: 'VALIDATION_ERROR', message: '입력값을 확인해 주세요.', fields, requestId: 'req-1' } }, 422);
+  await assert.rejects(request('/courses/1'), (err) => err.message === '입력값을 확인해 주세요.' && !/조직/.test(err.message) && err.requestId === 'req-1' && err.fields[0].field === 'name');
+  globalThis.fetch = async () => json({ error: { code: 'VERSION_CONFLICT', message: '다른 사용자가 먼저 변경했습니다. 최신 내용을 확인해 주세요.' } }, 409);
+  await assert.rejects(request('/templates/1'), (err) => err.message === '다른 사용자가 먼저 변경했습니다. 최신 내용을 확인해 주세요.' && err.fields.length === 0);
+});
+
+test('가입 요청의 입력 오류·버전 충돌은 기존 가입 문구를 유지한다', async () => {
+  globalThis.fetch = async (url) => url.endsWith('/config') ? json({ mode: 'DEMO', csrfToken: 'test-csrf' }) : json({ error: { code: 'VERSION_CONFLICT', message: '서버 문구' } }, 409);
+  await authApi.config();
+  await assert.rejects(authApi.reapply({ version: 1 }), (err) => err.message === '가입 정보가 변경되었습니다. 최신 상태를 확인해 주세요.');
+  globalThis.fetch = async (url) => url.endsWith('/config') ? json({ mode: 'DEMO', csrfToken: 'test-csrf' }) : json({ error: { code: 'VALIDATION_ERROR', message: '서버 문구' } }, 422);
+  await assert.rejects(authApi.login({ email: 'user@example.com', name: '사용자' }), (err) => /선택한 조직으로/.test(err.message));
+});
+
+test('표에 없는 4xx 코드는 서버 문구를, 문구가 없거나 5xx면 기본 문구를 쓴다', async () => {
+  globalThis.fetch = async () => json({ error: { code: 'TEMPLATE_IN_USE', message: '사용 중인 템플릿은 삭제할 수 없습니다.' } }, 409);
+  await assert.rejects(request('/templates/1'), (err) => err.message === '사용 중인 템플릿은 삭제할 수 없습니다.');
+  globalThis.fetch = async () => json({ error: { code: 'TEMPLATE_IN_USE' } }, 409);
+  await assert.rejects(request('/templates/1'), (err) => /요청을 처리하지 못했습니다/.test(err.message));
+  globalThis.fetch = async () => json({ error: { code: 'UNKNOWN_5XX', message: 'private-detail' } }, 503);
+  await assert.rejects(request('/templates/1'), (err) => /요청을 처리하지 못했습니다/.test(err.message));
+});
+
 test('HTML 응답·잘못된 인증 설정·네트워크 단절을 처리한다', async () => {
   globalThis.fetch = async () => new Response('<html>not API</html>');
   await assert.rejects(authApi.me(), (err) => err.code === 'INVALID_RESPONSE');
