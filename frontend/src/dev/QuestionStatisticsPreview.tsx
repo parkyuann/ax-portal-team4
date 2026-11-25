@@ -1,11 +1,42 @@
 import dayjs from 'dayjs';
 import infoIcon from './csv-import-assets/info.svg';
-import { useState } from 'react';
-import { Button, Card, Drawer, Progress, Select, Table } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Card, Drawer, Progress, Select, Table } from 'antd';
 import { CalendarRangePicker, FeedbackState } from '../shared/design-system/index.ts';
 import { usePreviewLoadState } from './usePreviewLoadState.ts';
 import { emptyQuestionFilter, filterQuestions, intentStatistics, noAnswerTypes, questionCounts, questionExamples, questionRatio, weeklyStatistics } from './questionStatistics.ts';
+import type { QuestionStat } from './questionStatistics.ts';
 import { reportCard, reportTable } from './ReportLayout.tsx';
+import { allPages, knowledgeApi } from '../features/knowledge/knowledgeApi.ts';
+import type { QuestionLog } from '../features/knowledge/knowledgeApi.ts';
+import { frequentNoAnswerQuestions, toQuestionStat } from '../features/knowledge/questionLogStats.ts';
+import { formatKst } from '../features/knowledge/knowledgeUi.ts';
+
+/** 통계용 최대 조회 페이지(100건 단위). 최신순이라 넘치면 오래된 질문부터 빠진다. */
+const liveMaxPages = 20;
+
+type LiveState = { state: 'loading' | 'error' } | { state: 'ready'; logs: QuestionLog[]; rows: QuestionStat[]; truncated: boolean; total: number };
+
+/** NLP10 질문 로그와 NLP01 의도 이름으로 실제 통계 행을 만든다. 집계 API가 없어 화면에서 계산한다. */
+function useLiveQuestionStats(businessId: string | undefined) {
+  const [data, setData] = useState<LiveState>({ state: 'loading' });
+  const [revision, reload] = useState(0);
+  useEffect(() => {
+    if (!businessId) return;
+    const controller = new AbortController();
+    setData({ state: 'loading' });
+    Promise.all([
+      allPages((page, size) => knowledgeApi.questionLogs({ businessId, page, size }, controller.signal), liveMaxPages),
+      allPages((page, size) => knowledgeApi.intents({ businessId, page, size }, controller.signal)),
+    ]).then(([logs, intents]) => {
+      if (controller.signal.aborted) return;
+      const names = new Map(intents.items.map(item => [item.id, item.name]));
+      setData({ state: 'ready', logs: logs.items, rows: logs.items.map(log => toQuestionStat(log, names)), truncated: logs.truncated, total: logs.total });
+    }).catch(() => { if (!controller.signal.aborted) setData({ state: 'error' }); });
+    return () => controller.abort();
+  }, [businessId, revision]);
+  return { data, retry: () => reload(value => value + 1) };
+}
 const statisticsCard = 'grid min-w-0 grid-cols-1 gap-5 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) p-6 max-sm:p-4';
 const statisticsTitle = 'm-0 text-xl leading-7.5 font-extrabold';
 const statisticsCaption = 'm-0 text-xs leading-4.5 text-(--ds-secondary)';
@@ -16,17 +47,23 @@ function Ratio({ numerator, denominator }: { numerator: number; denominator: num
   return <span title={breakdown}>{denominator ? breakdown.split(' ')[0] : breakdown}</span>;
 }
 
-export function QuestionStatisticsPreview({ businessId }: { businessId: string }) {
-  const { scenario, retry } = usePreviewLoadState('statisticsState');
+export function QuestionStatisticsPreview({ businessId, live }: { businessId: string; live?: boolean }) {
+  const preview = usePreviewLoadState('statisticsState');
+  const liveStats = useLiveQuestionStats(live ? businessId : undefined);
+  const scenario = live ? liveStats.data.state === 'ready' ? 'ready' : liveStats.data.state : preview.scenario;
+  const retry = live ? liveStats.retry : preview.retry;
   const [draft, setDraft] = useState(emptyQuestionFilter), [filter, setFilter] = useState(emptyQuestionFilter);
   const [selected, setSelected] = useState<string>();
-  const all = scenario === 'empty' ? [] : questionExamples(businessId);
+  const all = live ? liveStats.data.state === 'ready' ? liveStats.data.rows : [] : scenario === 'empty' ? [] : questionExamples(businessId);
   const rows = filterQuestions(all, businessId, filter), counts = questionCounts(rows);
+  const frequent = useMemo(() => live && liveStats.data.state === 'ready' ? frequentNoAnswerQuestions(liveStats.data.logs, filter) : [], [live, liveStats.data, filter]);
+  const filterKeys = live ? (['intent'] as const) : (['org', 'area', 'intent'] as const);
   const intents = intentStatistics(rows), weeks = weeklyStatistics(rows), detail = intents.find(r => r.intent === selected);
   const peakNoAnswer = Math.max(1, ...weeks.map(week => week.noAnswer));
   const invalid = !!draft.from && !!draft.to && draft.from > draft.to;
   return <div className="grid min-w-0 gap-5">
-    <header><h1 className="m-0 text-[28px] leading-10 font-bold">챗봇 질문 통계 <span className="ml-2 rounded bg-(--ds-brandTintOnSurface) px-2 py-1 align-middle text-sm text-(--ds-text)">예시</span></h1><p className="mt-1 text-[13px] text-(--ds-secondary)">화면 확인용 예시 데이터입니다.</p></header>
+    {live ? <header><h1 className="m-0 text-[28px] leading-10 font-bold">챗봇 질문 통계</h1><p className="mt-1 text-[13px] text-(--ds-secondary)">현재 사업의 물어보기 질문 기록을 KST 기준으로 집계합니다.</p></header>
+      : <header><h1 className="m-0 text-[28px] leading-10 font-bold">챗봇 질문 통계 <span className="ml-2 rounded bg-(--ds-brandTintOnSurface) px-2 py-1 align-middle text-sm text-(--ds-text)">예시</span></h1><p className="mt-1 text-[13px] text-(--ds-secondary)">화면 확인용 예시 데이터입니다.</p></header>}
     <div className="flex flex-wrap items-center gap-4 [&_.ant-btn]:h-10.5! [&_.ant-picker]:h-10.5! [&_.ant-select]:h-10.5!">
       <CalendarRangePicker aria-label="통계 기간 (KST)" placeholder={['통계 시작일', '통계 종료일']}
         className={`w-56 max-w-full ${themedControl} [&_input]:text-(--ds-text)!`} allowEmpty={[true, true]}
@@ -34,11 +71,14 @@ export function QuestionStatisticsPreview({ businessId }: { businessId: string }
         onChange={dates => setDraft(previous => ({
           ...previous, from: dates?.[0]?.format('YYYY-MM-DD') ?? '', to: dates?.[1]?.format('YYYY-MM-DD') ?? '',
         }))} />
-      {(['org', 'area', 'intent'] as const).map((key, i) => <Select key={key} aria-label={['통계 조직', '통계 영역', '통계 분류'][i]} className={`min-w-27 ${themedControl} [&_.ant-select-selector]:bg-(--ds-workspaceSurface)! [&_.ant-select-content]:text-(--ds-text)! [&_.ant-select-selection-item]:text-(--ds-text)!`} value={draft[key]} onChange={value => setDraft({ ...draft, [key]: value })} options={[{ value: '', label: ['조직 전체', '영역 전체', '분류 전체'][i] }, ...[...new Set(all.map(r => key === 'intent' ? r.intent ?? '미분류' : r[key]))].sort().map(value => ({ value, label: value }))]} />)}
+      {filterKeys.map(key => ({ key, i: ['org', 'area', 'intent'].indexOf(key) })).map(({ key, i }) => <Select key={key} aria-label={['통계 조직', '통계 영역', '통계 분류'][i]} className={`min-w-27 ${themedControl} [&_.ant-select-selector]:bg-(--ds-workspaceSurface)! [&_.ant-select-content]:text-(--ds-text)! [&_.ant-select-selection-item]:text-(--ds-text)!`} value={draft[key]} onChange={value => setDraft({ ...draft, [key]: value })} options={[{ value: '', label: ['조직 전체', '영역 전체', '분류 전체'][i] }, ...[...new Set(all.map(r => key === 'intent' ? r.intent ?? '미분류' : r[key]))].sort().map(value => ({ value, label: value }))]} />)}
       <Button type="primary" className={`${themedControl} border-(--ds-border)!`} disabled={invalid} onClick={() => { setFilter({ ...draft }); setSelected(undefined); }}>조회하기</Button>
       {(Object.values(draft).some(Boolean) || Object.values(filter).some(Boolean)) && <Button className={themedControl} onClick={() => { setDraft(emptyQuestionFilter); setFilter(emptyQuestionFilter); setSelected(undefined); }}>초기화</Button>}
     </div>{invalid && <p role="alert">종료일은 시작일 이후여야 합니다.</p>}
-    <p className="m-0 flex items-center gap-2.5 rounded-md bg-(--ds-brandTintOnPage) p-3.5 text-xs"><img src={infoIcon} alt="" className="shrink-0" />개인정보·질문 원문·사용자별 로그는 노출하지 않습니다. 아래 의도명은 통계용 분류이며 실제 질문 내용이 아닙니다.</p>
+    <p className="m-0 flex items-center gap-2.5 rounded-md bg-(--ds-brandTintOnPage) p-3.5 text-xs"><img src={infoIcon} alt="" className="shrink-0" />{live
+      ? '사용자별 기록은 표시하지 않습니다. 개인정보가 감지된 질문은 가린 문장만 저장됩니다. 질문 기록에 조직·영역 정보가 없어 조직·영역별 집계는 제공하지 않습니다.'
+      : '개인정보·질문 원문·사용자별 로그는 노출하지 않습니다. 아래 의도명은 통계용 분류이며 실제 질문 내용이 아닙니다.'}</p>
+    {live && liveStats.data.state === 'ready' && liveStats.data.truncated && <Alert type="warning" showIcon title={`질문 기록 ${liveStats.data.total}건 중 최신 ${liveStats.data.logs.length}건만 집계했습니다. 이전 기간은 집계에서 빠질 수 있습니다.`} />}
     {scenario === 'loading' || scenario === 'error' ? <FeedbackState state={scenario} onRetry={retry} /> : <>
       <section className="grid grid-cols-4 gap-4 max-sm:gap-2 max-sm:[&_.ant-card-body]:p-2!" aria-label="질문 집계">
         {[
@@ -94,6 +134,21 @@ export function QuestionStatisticsPreview({ businessId }: { businessId: string }
             </section>
           </div>
         </div>
+        {live && <section aria-labelledby="frequent-no-answer" className={statisticsCard}>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h2 id="frequent-no-answer" className={statisticsTitle}>답 없음 많은 질문</h2>
+            <span className={statisticsCaption}>후보 선택률 {questionRatio(counts.selected, counts.presented)} · 선택 기간 기준</span>
+          </div>
+          {!frequent.length ? <FeedbackState state="empty" title="선택 기간에 답 없음 질문이 없습니다." />
+            : <Table className={reportTable + ' [&_.ant-table-tbody_td]:text-(--ds-text)!'} size="small" rowKey="question" dataSource={frequent} pagination={false} scroll={{ x: 560 }} columns={[
+              { title: '순위', width: 48, align: 'center', render: (_, _row, index) => <strong>{index + 1}</strong> },
+              { title: '질문 (공백 정리 후 같은 문장끼리 묶음)', render: (_, row) => <span className="[overflow-wrap:anywhere]">{row.question}</span> },
+              { title: '답 없음', dataIndex: 'count', width: 72 },
+              { title: '미처리', dataIndex: 'open', width: 72 },
+              { title: '최근 질문', width: 140, render: (_, row) => <span className="tabular-nums">{formatKst(row.latest)}</span> },
+            ]} />}
+          <p className={statisticsCaption}>답 없음 질문은 답 없음 질문 처리 화면에서 의도·예시·Q&A로 보완합니다. 분류 필터는 이 표에 적용되지 않습니다.</p>
+        </section>}
       </>}
     </>}
     <Drawer title="선택 분류 집계" open={!!selected} onClose={() => setSelected(undefined)}>{detail && <><h3>{detail.intent}</h3><p>질문 {detail.total}건 · 응답 있음 {detail.answered}건 · 답 없음 {detail.noAnswer}건</p><p>비중 {questionRatio(detail.total, counts.total)}</p><p>답 없음률 {questionRatio(detail.noAnswer, detail.total)}</p><p>후보 선택률 {questionRatio(detail.selected, detail.presented)}</p><p>현재 적용한 기간·조직·영역·분류의 집계입니다.</p></>}</Drawer>
