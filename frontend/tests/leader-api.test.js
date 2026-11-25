@@ -70,7 +70,17 @@ test('DTO adapter retains permission denial, task snapshot dates, review state a
   assert.equal(task.status, '승인 대기');
   assert.equal(task.permissions.canReview, false);
   assert.equal(task.rawDate, '2026-11-17');
+  assert.equal(task.shiftReason, '공휴일');
   assert.equal(task.logs, logs);
+});
+
+test('F05 shift reason codes are shown in Korean, never as raw codes', () => {
+  const view = codes => toTaskView({ task: { id: 't', status: 'TODO', deadlineState: 'NORMAL', shiftReasons: codes, permissions: {} }, logs: [] }).shiftReason;
+  assert.equal(view(['PUBLIC_HOLIDAY']), '공휴일');
+  assert.equal(view(['SATURDAY', 'SUNDAY']), '토요일 · 일요일');
+  assert.equal(view(['COMPANY_HOLIDAY']), '회사 휴무일');
+  assert.equal(view(['UNKNOWN_CODE']), '휴무일');
+  assert.equal(view([]), '');
 });
 
 test('mock review/cancel/recomplete retains history and exposes only the latest pending submission', async () => {

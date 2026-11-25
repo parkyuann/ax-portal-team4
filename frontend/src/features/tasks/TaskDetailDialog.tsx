@@ -1,5 +1,5 @@
 import { taskUi } from './taskUi.ts';
-import { deadlineAdjustment } from './taskOverview.ts';
+import { deadlineAdjustment, deadlineNotice as taskDeadlineNotice } from './taskOverview.ts';
 import { formatTaskDate, formatTaskTimestamp } from './taskDates.ts';
 import { isCompleted, isProgressStatus, taskStatusLabel } from './taskStatus.ts';
 import type { Task, TaskMutation } from './types.ts';
@@ -51,11 +51,7 @@ export function TaskDetailDialog({ task, onClose, onComplete, onCancelComplete, 
   if (cancelling && task && onCancelComplete) return <TaskCancelDialog assignee={assignee} task={task} onConfirm={onCancelComplete} onClose={done => { setCancelling(false); if (done) close(); }} />;
   const title = focusCompletion ? '완료 제출' : '할 일 상세';
   const adjustment = task && deadlineAdjustment(task);
-  const pulledDays = adjustment && task?.rawDate && task.dueDate
-    ? (Date.parse(task.rawDate) - Date.parse(task.dueDate)) / 86_400_000 : 0;
-  const deadlineNotice = pulledDays > 0
-    ? `원래 기한 ${formatTaskDate(task?.rawDate).replace('.', '. ').replace('(', '.(')} · 직전 영업일로 ${pulledDays}일 당김`
-    : adjustment;
+  const deadlineNotice = task && taskDeadlineNotice(task);
   const latest = task?.logs?.at(-1);
   const showSubmitted = assignee && Boolean(task && isCompleted(task));
   const showCompletion = Boolean(canComplete || (assignee && task));

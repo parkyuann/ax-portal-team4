@@ -1,6 +1,7 @@
 import { request } from '../auth/authApi.ts';
 import type { RoleAssignment, UserStatus } from '../auth/types.ts';
 import type { Task, TaskLog } from '../tasks/types.ts';
+import { shiftReasonLabel } from '../tasks/shiftReasons.ts';
 
 export interface Page<T> { items: T[]; page: number; size: number; totalElements: number; totalPages: number }
 export interface LeaderCounts { total: number; done: number; overdue: number; dueSoon: number; awaitingReview: number }
@@ -50,7 +51,7 @@ export function assigneeLabel(ids: readonly string[] | undefined, names: Readonl
 export function toTaskView({ task, logs }: TaskDetail, names?: ReadonlyMap<string, string>): Task {
   return { id: task.id, title: task.title, course: task.courseName, area: task.areaId, dueDate: task.dueDate,
     ...(names && { assigneeName: assigneeLabel(task.assigneeIds, names) }),
-    baseDate: task.baseDate, rawDate: task.rawDate, offset: task.offset, shiftReason: task.shiftReasons.join(' · '),
+    baseDate: task.baseDate, rawDate: task.rawDate, offset: task.offset, shiftReason: shiftReasonLabel(task.shiftReasons),
     status: task.status === 'DONE' ? task.needsReview && !task.reviewedAt ? '승인 대기' : '완료' : task.deadlineState === 'OVERDUE' ? '마감 지남' : '미완료',
     needsReview: task.needsReview, reviewedAt: task.reviewedAt, permissions: task.permissions, logs,
     documentId: task.documentId, overdue: task.deadlineState === 'OVERDUE' };
