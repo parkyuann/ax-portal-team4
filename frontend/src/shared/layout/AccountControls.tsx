@@ -3,6 +3,7 @@ import type { Ref } from 'react';
 import { Alert, Button, Modal, Select } from 'antd';
 import { CalendarDateField, useDesignSystem } from '../design-system/index.ts';
 import { validateDelegation } from './accountTypes.ts';
+import { listNotifications, readNotifications } from './notificationApi.ts';
 import type { AccountMenuData, AccountNotification, DelegationDraft } from './accountTypes.ts';
 import bell from './assets/notification-bell.svg';
 import face from './assets/lion-face.png';
@@ -25,19 +26,23 @@ interface Option { value: string; label: string }
 export interface AccountControlsProps {
   userName?: string; userEmail?: string; organizationName?: string; businessName?: string; roles: Option[]; roleId?: string;
   onRoleChange?: (id: string) => void; onLogout?: () => void;
-  notificationItems?: AccountNotification[]; data?: AccountMenuData;
+  notificationUserId?: string; notificationItems?: AccountNotification[]; data?: AccountMenuData;
   openAccountInfo?: Ref<(trigger: HTMLButtonElement) => void>;
   onReadNotifications?: (ids: string[]) => Promise<void>;
   onSaveDelegation?: (draft: DelegationDraft) => Promise<void>;
 }
 
-export function AccountControls({ userName = '사용자', userEmail, organizationName, businessName, roles, roleId, onRoleChange, onLogout, notificationItems = [], data, onReadNotifications, onSaveDelegation, openAccountInfo }: AccountControlsProps) {
+export function AccountControls({ userName = '사용자', userEmail, organizationName, businessName, roles, roleId, onRoleChange, onLogout, notificationUserId, notificationItems = [], data, onReadNotifications, onSaveDelegation, openAccountInfo }: AccountControlsProps) {
   const { resolvedMode, getContainer } = useDesignSystem();
   const [open, setOpen] = useState<'profile' | 'notifications' | 'info' | 'delegation' | null>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const [marking, setMarking] = useState(false);
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [inbox, setInbox] = useState<Awaited<ReturnType<typeof listNotifications>>>();
+  const [inboxStatus, setInboxStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const lock = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
@@ -48,10 +53,30 @@ export function AccountControls({ userName = '사용자', userEmail, organizatio
   }, []);
   const notificationButton = useRef<HTMLButtonElement>(null);
   const notificationDialog = useRef<HTMLElement>(null);
-  const items = data?.notifications ?? notificationItems;
+  const live = Boolean(notificationUserId);
+  const notificationsOpen = open === 'notifications';
+  useEffect(() => {
+    if (!live || marking) return;
+    const controller = new AbortController();
+    setInboxStatus('loading');
+    listNotifications(page, unreadOnly, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      setInbox(result);
+      setInboxStatus('ready');
+    }).catch(() => {
+      if (!controller.signal.aborted) setInboxStatus('error');
+    });
+    return () => controller.abort();
+  }, [live, notificationsOpen, page, unreadOnly, refresh, marking]);
+  const items = live ? inbox?.items ?? [] : data?.notifications ?? notificationItems;
   const notificationsEmpty = items.length === 0;
   const unread = items.filter(item => !item.read && !readIds.includes(item.id));
+  const unreadCount = live ? inbox?.unreadCount ?? 0 : unread.length;
   const visible = unreadOnly ? unread : items;
+  function showUnread(onlyUnread: boolean) {
+    setPage(1);
+    setUnreadOnly(onlyUnread);
+  }
   const activeRole = roles.find(role => role.value === roleId);
   useLayoutEffect(() => {
     if (open !== 'notifications') return;
@@ -88,10 +113,16 @@ export function AccountControls({ userName = '사용자', userEmail, organizatio
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [open]);
-  async function markRead(ids: string[]) {
-    if (lock.current || !ids.length) return;
+  async function markRead(ids?: string[]) {
+    if (lock.current || (live ? inboxStatus !== 'ready' : !ids?.length)) return;
     lock.current = true; setMarking(true); setNotice('');
     try {
+      if (live) {
+        await readNotifications(ids);
+        setPage(1);
+        return;
+      }
+      if (!ids) return;
       if (onReadNotifications) await onReadNotifications(ids);
       setReadIds(previous => [...new Set([...previous, ...ids])]);
       if (!onReadNotifications) setNotice('읽음 상태는 이 화면에서만 유지됩니다.');
@@ -104,7 +135,7 @@ export function AccountControls({ userName = '사용자', userEmail, organizatio
       ref={notificationButton}
       type="button"
       aria-label="알림함"
-      aria-description={`읽지 않은 알림 ${unread.length}개`}
+      aria-description={`읽지 않은 알림 ${unreadCount}개`}
       aria-haspopup="dialog"
       aria-expanded={open === 'notifications'}
       onClick={() => setOpen(value => value === 'notifications' ? null : 'notifications')}
@@ -112,7 +143,7 @@ export function AccountControls({ userName = '사용자', userEmail, organizatio
     >
       <img src={bell} alt="" className="block shrink-0" />
       <span aria-hidden="true" className="shrink-0 rounded-sm bg-(--ds-brandTintOnSurface) px-2 py-[3px] font-['Noto_Sans_KR',sans-serif] text-[11px] leading-[1.5] font-bold whitespace-nowrap text-(--ds-link)">
-        {unread.length}
+        {unreadCount}
       </span>
     </button>
     <span className="h-6 w-px bg-(--ds-border)" />
@@ -120,24 +151,40 @@ export function AccountControls({ userName = '사용자', userEmail, organizatio
     {open === 'profile' && <div role="menu" aria-label="프로필 메뉴" className="absolute top-full right-0 z-50 mt-4 grid w-[148px] max-w-[calc(100vw-96px)] gap-1 bg-(--ds-overlay) p-3 shadow-(--ds-overlayShadow)">
       <button role="menuitem" className="border-0 bg-transparent p-0 text-left text-base! font-semibold! leading-[22px]! text-(--ds-text) hover:text-(--ds-link)" onClick={() => { infoTrigger.current = profileButton.current; setOpen('info'); }}>내 정보</button><span className="h-px bg-(--ds-border)" /><button role="menuitem" className="border-0 bg-transparent p-0 text-left text-base! font-semibold! leading-[22px]! text-(--ds-text) hover:text-(--ds-link)" onClick={() => setOpen('delegation')}>부재 대리 지정</button>
     </div>}
-    {open === 'notifications' && <section ref={notificationDialog} role="dialog" aria-label="알림함" className={`absolute z-50 max-sm:fixed! max-sm:inset-0! max-sm:h-dvh max-sm:max-h-none! max-sm:w-full! max-sm:max-w-none! max-sm:rounded-none! flex max-h-[min(540px,calc(100svh-110px))] w-96 max-w-[calc(100vw-24px)] flex-col rounded-xl bg-(--ds-overlay) py-5 ${notificationsEmpty ? 'text-(--ds-overlayText)' : 'text-(--ds-text)'} shadow-(--ds-overlayShadow)`}>
+    {open === 'notifications' && <section ref={notificationDialog} role="dialog" aria-label="알림함" className={`absolute z-50 max-sm:fixed! max-sm:inset-0! max-sm:h-dvh max-sm:max-h-none! max-sm:w-full! max-sm:max-w-none! max-sm:rounded-none! flex max-h-[min(540px,calc(100svh-110px))] w-96 max-w-[calc(100vw-24px)] flex-col rounded-xl bg-(--ds-overlay) pt-5 ${notificationsEmpty ? 'text-(--ds-overlayText)' : 'text-(--ds-text)'} shadow-(--ds-overlayShadow)`}>
       <span aria-hidden="true" className="pointer-events-none absolute -top-2 max-sm:hidden left-(--notification-pointer-left) h-[9px] w-4 -translate-x-1/2 bg-(--ds-overlay) [clip-path:polygon(50%_0,100%_100%,0_100%)]" />
-      <div className="mb-3 grid shrink-0 gap-3 px-4 sm:px-6"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><h2 className="m-0 text-xl leading-[30px] font-extrabold">알림함</h2>{!notificationsEmpty && <span className="rounded bg-(--ds-brandTintOnSurface) px-2 py-[3px] text-xs font-bold text-(--ds-link)">새 알림 {unread.length}</span>}</div><button className="border-0 bg-transparent p-0" aria-label="알림함 닫기" onClick={closeNotifications}><img src={closeIcon} alt="" /></button></div>
-        <div className="flex items-center justify-between"><div className="flex gap-3"><button className={`border-0 bg-transparent p-0 text-[13px]! ${unreadOnly ? 'text-(--ds-muted)' : 'font-bold! text-(--ds-text)'}`} aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>전체</button><button className={`border-0 bg-transparent p-0 text-[13px]! ${unreadOnly ? 'font-bold! text-(--ds-text)' : 'text-(--ds-muted)'}`} aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>읽지 않음 {unread.length}</button></div><button className="border-0 bg-transparent p-0 text-xs! text-(--ds-muted)" disabled={marking || !unread.length} onClick={() => void markRead(unread.map(item => item.id))}>모두 읽음</button></div>
+      <div className="mb-3 grid shrink-0 gap-3 px-4 sm:px-6"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><h2 className="m-0 text-xl leading-[30px] font-extrabold">알림함</h2>{!notificationsEmpty && <span className="rounded bg-(--ds-brandTintOnSurface) px-2 py-[3px] text-xs font-bold text-(--ds-link)">새 알림 {unreadCount}</span>}</div><button className="border-0 bg-transparent p-0" aria-label="알림함 닫기" onClick={closeNotifications}><img src={closeIcon} alt="" /></button></div>
+        <div className="flex items-center justify-between"><div className="flex gap-3"><button className={`border-0 bg-transparent p-0 text-[13px]! ${unreadOnly ? 'text-(--ds-muted)' : 'font-bold! text-(--ds-text)'}`} aria-pressed={!unreadOnly} onClick={() => showUnread(false)}>전체</button><button className={`border-0 bg-transparent p-0 text-[13px]! ${unreadOnly ? 'font-bold! text-(--ds-text)' : 'text-(--ds-muted)'}`} aria-pressed={unreadOnly} onClick={() => showUnread(true)}>읽지 않음 {unreadCount}</button></div><button className="border-0 bg-transparent p-0 text-xs! text-(--ds-muted)" disabled={marking || !unreadCount || (live && inboxStatus !== 'ready')} onClick={() => void markRead(live ? undefined : unread.map(item => item.id))}>모두 읽음</button></div>
       </div>
-      <div className="min-h-0 overflow-y-auto max-sm:flex max-sm:flex-1 max-sm:flex-col max-sm:[&>*]:shrink-0">
+      <div className="min-h-0 overflow-y-auto border-0 border-t border-solid border-(--ds-border) [scrollbar-width:thin] max-sm:flex max-sm:flex-1 max-sm:flex-col max-sm:[&>*]:shrink-0">
         {notice && <p role="status" className="m-0 px-8 pb-3 text-xs text-(--ds-secondary)">{notice}</p>}
-        {visible.length ? visible.map(item => {
+        {live && inboxStatus === 'loading' ? (
+          <p role="status" className="px-8 py-4 text-sm">알림을 불러오는 중입니다.</p>
+        ) : live && inboxStatus === 'error' ? (
+          <div role="status" className="px-8 py-4 text-sm">
+            알림을 불러오지 못했습니다. <Button size="small" onClick={() => setRefresh(value => value + 1)}>다시 시도</Button>
+          </div>
+        ) : visible.length ? visible.map(item => {
           const kind = kinds[item.kind ?? 'assigned']; const isUnread = !item.read && !readIds.includes(item.id);
-          return <button key={item.id} type="button" onClick={() => void markRead([item.id])} className={`flex w-full items-start gap-4 border-0 border-b border-solid border-(--ds-border) px-8 py-4 text-left text-(--ds-text) ${isUnread ? 'bg-(--ds-brandTintOnSurface)' : 'bg-(--ds-overlay)'}`}><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ds-brandTintOnSurface)"><img src={kind.icon} alt="" /></span><span className="grid min-w-0 flex-1 gap-1.5"><strong className="text-[11px] text-(--ds-link)">{kind.title} · 포털 알림</strong><strong className="text-sm">{item.title}</strong>{item.description && <span className="text-xs leading-[18px] text-(--ds-muted)">{item.description}</span>}</span><span className="flex shrink-0 items-start gap-2"><span className="text-[11px] text-(--ds-muted)">{item.time}</span>{isUnread && <span className="mt-1 size-1.5 rounded bg-(--ds-brand)" />}</span></button>;
-        }) : notificationsEmpty ? (
-          <div className="box-border h-28 border-0 border-y border-solid border-(--ds-border)">
+          return <button key={item.id} type="button" disabled={marking || (live && !isUnread)} onClick={() => void markRead([item.id])} className={`flex w-full items-start gap-4 border-0 border-b border-solid border-(--ds-border) px-8 py-4 text-left text-(--ds-text) ${isUnread ? 'bg-(--ds-brandTintOnSurface)' : 'bg-(--ds-overlay)'}`}><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ds-brandTintOnSurface)"><img src={kind.icon} alt="" /></span><span className="grid min-w-0 flex-1 gap-1.5"><strong className="text-[11px] text-(--ds-link)">{kind.title} · 포털 알림</strong><strong className="text-sm">{item.title}</strong>{item.description && <span className="text-xs leading-[18px] text-(--ds-muted)">{item.description}</span>}</span><span className="flex shrink-0 items-start gap-2"><span className="text-[11px] text-(--ds-muted)">{item.time}</span>{isUnread && <span className="mt-1 size-1.5 rounded bg-(--ds-brand)" />}</span></button>;
+        }) : live ? (
+          <p className="m-0 border-0 border-b border-solid border-(--ds-border) px-8 py-8 text-center text-sm text-(--ds-secondary)">
+            {unreadOnly ? '읽지 않은 알림이 없습니다.' : '표시할 알림이 없습니다.'}
+          </p>
+        ) : notificationsEmpty ? (
+          <div className="box-border h-28 border-0 border-b border-solid border-(--ds-border)">
             <p className="sr-only">표시할 알림이 없습니다.</p>
           </div>
-        ) : <p className="m-0 border-y border-solid border-(--ds-border) px-8 py-8 text-center text-sm text-(--ds-secondary)">읽지 않은 알림이 없습니다.</p>}
-        <div className="grid gap-3 border-0 border-b border-solid border-(--ds-border) bg-(--ds-workspace) px-8 py-4 max-sm:mt-auto max-sm:px-6"><strong className="flex items-center gap-2 text-xs"><img src={externalIcon} alt="" />Slack · 외부 배치 알림</strong><p className="m-0 text-xs leading-[18px] text-(--ds-secondary)">마감 임박·지남 업무를 묶어 Slack으로 발송합니다.<br />포털 알림의 실시간 수신 및 읽음 상태와는 별개입니다.</p>{data?.lastSlackBatch && <p className="m-0 text-[11px] text-(--ds-secondary)">최근 배치 발송 {data.lastSlackBatch} · 외부 채널에서 확인</p>}</div>
+        ) : <p className="m-0 border-0 border-b border-solid border-(--ds-border) px-8 py-8 text-center text-sm text-(--ds-secondary)">읽지 않은 알림이 없습니다.</p>}
+        {live && inboxStatus === 'ready' && inbox && (inbox.totalPages > 1 || page > 1) && (
+          <nav aria-label="알림 페이지" className="flex items-center justify-center gap-3 py-3 text-xs">
+            <Button size="small" disabled={marking || page === 1} onClick={() => setPage(value => value - 1)}>이전</Button>
+            <span>{page} / {Math.max(page, inbox.totalPages)}</span>
+            <Button size="small" disabled={marking || page >= inbox.totalPages} onClick={() => setPage(value => value + 1)}>다음</Button>
+          </nav>
+        )}
+        <div className="grid gap-3 bg-(--ds-workspace) px-8 py-4 sm:rounded-b-xl max-sm:mt-auto max-sm:px-6"><strong className="flex items-center gap-2 text-xs"><img src={externalIcon} alt="" />Slack · 외부 배치 알림</strong><p className="m-0 text-xs leading-[18px] text-(--ds-secondary)">마감 임박·지남 업무를 묶어 Slack으로 발송합니다.<br />포털 알림의 실시간 수신 및 읽음 상태와는 별개입니다.</p>{data?.lastSlackBatch && <p className="m-0 text-[11px] text-(--ds-secondary)">최근 배치 발송 {data.lastSlackBatch} · 외부 채널에서 확인</p>}</div>
       </div>
-      <button className={`${button} mt-4 shrink-0 self-center max-sm:min-h-11 ${notificationsEmpty ? 'box-border w-[99px] bg-(--ds-overlay)! text-(--ds-overlayText)!' : ''}`} onClick={closeNotifications}>알림함 닫기</button>
     </section>}
     <Modal
       open={open === 'info'}

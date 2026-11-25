@@ -12,11 +12,12 @@ import downLight from './assets/chevron-down-light.svg';
 import downDark from './assets/chevron-down-dark.svg';
 
 interface Option { value: string; label: string }
-export function AssigneeHeader({ userName, userEmail, businesses, businessId, onBusinessChange, roles, roleId, onRoleChange, activeSection, onLogout, leader = false, notificationItems = [], accountData, organizationName, sectionTitle, railOpen, onToggleRail, openAccountInfo }: {
+export function AssigneeHeader({ userName, userEmail, businesses, businessId, onBusinessChange, roles, roleId, onRoleChange, activeSection, onLogout, leader = false, notificationUserId, notificationItems = [], accountData, organizationName, sectionTitle, railOpen, onToggleRail, openAccountInfo }: {
   sectionTitle?: string;
   railOpen?: boolean;
   openAccountInfo?: Ref<(trigger: HTMLButtonElement) => void>;
   onToggleRail?: () => void;
+  notificationUserId?: string;
   accountData?: AccountMenuData; organizationName?: string; leader?: boolean; notificationItems?: { id: string; title: string }[];
   userName?: string; userEmail?: string; businesses: Option[]; businessId?: string; onBusinessChange?: (id: string) => void;
   roles: Option[]; roleId?: string; onRoleChange?: (id: string) => void; activeSection: string;
@@ -35,6 +36,6 @@ export function AssigneeHeader({ userName, userEmail, businesses, businessId, on
     </div>
     <div className="flex shrink-0 items-center gap-4 max-[1100px]:gap-2 max-sm:col-start-2 max-sm:row-start-1">
       <button type="button" aria-label={resolvedMode === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'} onClick={() => setMode(resolvedMode === 'dark' ? 'light' : 'dark')} className="flex size-[42px] items-center justify-center rounded-full border border-solid border-(--ds-border) bg-transparent p-0 max-sm:size-11"><img src={resolvedMode === 'dark' ? moonDark : moonLight} alt="" /></button>
-      <AccountControls openAccountInfo={openAccountInfo} key={`${businessId}:${roleId}`} userName={userName} userEmail={userEmail} organizationName={organizationName} businessName={businesses.find(item => item.value === businessId)?.label} roles={roles} roleId={roleId} onRoleChange={onRoleChange} onLogout={onLogout} notificationItems={notificationItems} data={accountData} /></div>
+      <AccountControls notificationUserId={notificationUserId} openAccountInfo={openAccountInfo} key={JSON.stringify([notificationUserId, businessId, roleId])} userName={userName} userEmail={userEmail} organizationName={organizationName} businessName={businesses.find(item => item.value === businessId)?.label} roles={roles} roleId={roleId} onRoleChange={onRoleChange} onLogout={onLogout} notificationItems={notificationItems} data={accountData} /></div>
   </header>;
 }
