@@ -1486,7 +1486,7 @@ createdAt:RFC3339
 version:int
 ```
 
-DB result_type은 QA_ANSWER→ANSWER, DOCUMENT_EXCERPT→DOCUMENTS, SCREEN_LINK→SCREEN, CANDIDATES→CANDIDATES, NO_EVIDENCE→NO_ANSWER로 변환합니다. AskResult와 QuestionLog 모두 같은 API enum을 사용합니다. 민감정보 탐지 질문은 로그 자체 미생성이며 PRIVACY_WARNING 결과 로그를 만들지 않고 422 PERSONAL_DATA_DETECTED로 반환합니다. 후보는 question_log_candidates.rank_no 순서로 최대 3개, score는 검색 점수이며 정답 확률이 아닙니다.
+DB result_type은 QA_ANSWER→ANSWER, DOCUMENT_EXCERPT→DOCUMENTS, SCREEN_LINK→SCREEN, CANDIDATES→CANDIDATES, NO_EVIDENCE→NO_ANSWER로 변환합니다. AskResult와 QuestionLog 모두 같은 API enum을 사용합니다. 민감정보 탐지 질문은 답하지 않고 422 PERSONAL_DATA_DETECTED로 반환합니다. 개인정보를 가린 질문만 result_type NO_EVIDENCE, no_answer=true로 질문 기록에 저장하며 원문은 저장하지 않습니다. PRIVACY_WARNING 결과 로그는 만들지 않습니다. 후보는 question_log_candidates.rank_no 순서로 최대 3개, score는 검색 점수이며 정답 확률이 아닙니다.
 
 ### Holiday
 

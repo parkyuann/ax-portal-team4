@@ -126,6 +126,8 @@ public class AskService {
             throw fieldError("question", "INVALID", "질문은 1자 이상 1000자 이하로 입력해 주세요.");
         }
         if (personalDataDetector.containsPersonalData(question)) {
+            // 답은 하지 않는다. 개인정보를 가린 질문만 답 없음으로 기록해 나중에 관리한다
+            recordPersonalDataQuestion(actorId, businessId, question);
             throw new ApiException(ErrorCode.PERSONAL_DATA_DETECTED, List.of(
                     new ApiException.FieldError("question", "PERSONAL_DATA",
                             "개인정보로 보이는 내용을 빼고 다시 입력해 주세요.")));
@@ -136,6 +138,27 @@ public class AskService {
         SearchResult found = search(businessId, question);
         return transactionTemplate.execute(
                 status -> answer(actorId, businessId, question, found));
+    }
+
+    /**
+     * 개인정보가 있는 질문을 가려서 답 없음으로 기록한다. 원문은 저장하지 않는다.
+     * 응답은 422로 나가므로, 예외를 던지기 전에 기록을 커밋해 둔다.
+     */
+    private void recordPersonalDataQuestion(Long actorId, Long businessId, String question) {
+        String masked = personalDataDetector.mask(question);
+        if (masked.length() > MAX_QUESTION_LENGTH) {
+            masked = masked.substring(0, MAX_QUESTION_LENGTH);
+            if (Character.isHighSurrogate(masked.charAt(masked.length() - 1))) {
+                masked = masked.substring(0, masked.length() - 1);
+            }
+        }
+        String stored = masked;
+        transactionTemplate.executeWithoutResult(status -> {
+            QuestionLog log = QuestionLog.create(businessId, actorId, stored,
+                    AskResultType.NO_ANSWER.dbValue(), null, null, null);
+            log.markNoAnswer();
+            logRepository.save(log);
+        });
     }
 
     /** 검색 결과를 현재 DB로 확인하고 질문 기록을 저장한다. */

@@ -274,7 +274,7 @@ class AskTest {
     }
 
     @Test
-    @DisplayName("개인정보 패턴이 있으면 422이고 로그도 NLP 호출도 없다")
+    @DisplayName("개인정보 패턴이 있으면 422이고 NLP 호출은 없다")
     void 개인정보는_거절한다() throws Exception {
         MockHttpSession session = user();
 
@@ -290,7 +290,45 @@ class AskTest {
                     .andExpect(jsonPath("$.error.fields[0].field").value("question"));
         }
         verify(nlpSearchClient, never()).search(any());
-        assertThat(logCount()).isZero();
+        // 답은 하지 않고, 가린 질문만 답 없음으로 남긴다. 5건 모두 기록된다
+        assertThat(logCount()).isEqualTo(5L);
+    }
+
+    @Test
+    @DisplayName("개인정보가 있는 질문은 가려서 답 없음으로 기록하고 원문은 남기지 않는다")
+    void 개인정보_질문은_가려서_기록한다() throws Exception {
+        MockHttpSession session = user();
+
+        ask(session, businessId(), "연락처 010-1234-5678 로 주세요")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("PERSONAL_DATA_DETECTED"));
+
+        assertThat(logCount()).isEqualTo(1L);
+        var row = jdbc.queryForMap(
+                "SELECT question, result_type, no_answer, status FROM question_logs");
+        assertThat(row.get("question")).isEqualTo("연락처 " + "*".repeat(13) + " 로 주세요");
+        assertThat(row.get("result_type")).isEqualTo("NO_EVIDENCE");
+        assertThat(row.get("no_answer")).isEqualTo(true);
+        assertThat(row.get("status")).isEqualTo("OPEN");
+        verify(nlpSearchClient, never()).search(any());
+    }
+
+    @Test
+    @DisplayName("전각 숫자와 +82 전화번호도 가려서 기록한다")
+    void 전각과_국가번호도_가려서_기록한다() throws Exception {
+        MockHttpSession session = user();
+
+        for (String question : List.of(
+                "연락처 ０１０－１２３４－５６７８ 입니다",
+                "전화 +82 10-1234-5678 입니다")) {
+            ask(session, businessId(), question)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("PERSONAL_DATA_DETECTED"));
+        }
+
+        assertThat(logCount()).isEqualTo(2L);
+        assertThat(jdbc.queryForList("SELECT question FROM question_logs", String.class))
+                .allSatisfy(q -> assertThat(q).doesNotContainPattern("[0-9０-９]"));
     }
 
     @Test
