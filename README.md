@@ -87,7 +87,7 @@ infra/test/run-all.sh backend         # 고른 것만 (backend, frontend, nlp)
 
 - 끝에 대상별 통과·실패와 걸린 시간이 나오고, 하나라도 실패하면 종료 코드가 1입니다.
 - 개발 스택(`docker compose`)과 따로 일회용 네트워크·DB를 만들고 끝나면 지웁니다. 소스 폴더에는 빌드 산출물을 남기지 않고, 의존성 캐시만 Docker 볼륨(`portal-test-*`)에 남깁니다.
-- 첫 실행은 이미지와 의존성을 받느라 오래 걸립니다. CI(`.github/workflows`)는 push마다 프론트 검사만 돌리고, 백엔드·이미지 검사는 `main`으로 올리는 PR에서 돌립니다(공용 러너 부하, [기여 규칙](CONTRIBUTING.md)). 그래서 백엔드를 바꾼 PR은 이 스크립트 결과를 PR에 적습니다.
+- 첫 실행은 이미지와 의존성을 받느라 오래 걸립니다. CI(`.github/workflows`)는 push마다 프론트 검사만 돌리고(`nlp/`를 바꾼 `dev` PR은 NLP 단위 테스트도), 백엔드·이미지 검사는 `main`으로 올리는 PR에서 돌립니다(공용 러너 부하, [기여 규칙](CONTRIBUTING.md)). 그래서 백엔드를 바꾼 PR은 이 스크립트 결과를 PR에 적습니다.
 
 ## 환경변수
 
@@ -106,6 +106,8 @@ infra/test/run-all.sh backend         # 고른 것만 (backend, frontend, nlp)
 | `ALERT_SEND_TIME`     | 아니요 | 마감 알림 발송 시각(KST, 영업일만)          | `09:00`             |
 | `TASK_DUE_SOON_DAYS`  | 아니요 | 마감 임박 기준 영업일 N (화면·알림 공통)    | `3`                 |
 | `HOLIDAY_API_KEY`     | 아니요 | 공공데이터포털 특일 정보 API 키 (Encoding 키) | (비밀값, 각자 설정) |
+| `NLP_BASE_URL`        | 아니요 | 백엔드가 부르는 NLP 서버 주소 (compose 서비스명과 포트) | `http://nlp:8000`   |
+| `NLP_MANUAL_TRIGGER`  | 아니요 | 연동 확인용 임시 색인 엔드포인트(`/api/admin/nlp`)를 켤지. 켜도 관리자만 호출 가능. 운영에서는 `false` | `false`             |
 | `NLP_UPLOAD_ROOT`     | NLP를 compose 밖에서 직접 실행할 때 | 공유 PDF 폴더 (compose는 읽지 않음) | (각자 설정) |
 | `NLP_MODEL_CACHE`     | NLP를 compose 밖에서 직접 실행할 때 | 고정 E5 모델 캐시 폴더 (compose는 이미지 안 모델 사용) | (각자 설정) |
 | `NLP_INDEX_DATABASE_URL` | NLP를 compose 밖에서 직접 실행할 때 | 색인용 V3 PostgreSQL 접속 정보 (compose는 `POSTGRES_*` 사용) | (비밀값, 각자 설정) |

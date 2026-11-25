@@ -16,6 +16,7 @@ CI는 [ci.yml](.github/workflows/ci.yml)에 있습니다. 공용 러너를 7개 
 | --- | --- |
 | 작업 브랜치·`dev`에 push | 가벼운 검사만: 프론트 테스트·빌드·`npm audit` |
 | `main`으로 올리는 PR | 무거운 검사까지: 백엔드 전체 테스트(DB), 이미지 3개 빌드와 Trivy |
+| `nlp/`를 바꾼 `dev` PR | NLP 단위 테스트([nlp-ci.yml](.github/workflows/nlp-ci.yml), 모델·PDF를 받지 않음). `main` PR에서는 돌지 않고, nlp 이미지 빌드·Trivy만 위 무거운 검사에 들어감 |
 | Actions 화면에서 직접 실행(`workflow_dispatch`) | 무거운 검사까지. 위험한 백엔드 변경(DB 마이그레이션 추가, 권한·인증 변경, Dockerfile·의존성 변경)을 `main` 전에 확인해야 할 때만 씁니다 |
 
 push를 여러 번 나눠 하지 말고 모아서 합니다. 같은 브랜치에 연달아 push하면 이전 실행은 자동으로 취소됩니다.
