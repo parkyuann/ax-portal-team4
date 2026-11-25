@@ -120,15 +120,15 @@ export function AssigneeCourseTasks({ tasks, onViewAll, onComplete, onCancelComp
 
   return <section className="course-tasks [&_h2]:m-0 [&_h2]:text-lg [&_h3]:m-0 [&_h3]:text-sm [&_p]:m-0 mt-5 grid gap-3" aria-label={completedOnly ? '완료한 할 일' : '과정별 주요 할 일'}>
     {!onViewAll && <AssigneeSummary summary={server?.counts ?? taskOverview(tasks, koreaDate())} />}
-    <div className={onViewAll ? "grid gap-3" : "grid gap-0 rounded-(--ds-radius-card) bg-(--ds-workspaceSurface) p-6"}>
+    <div className={onViewAll ? "grid gap-3" : "grid gap-0 rounded-(--ds-radius-card) bg-(--ds-workspaceSurface) p-6 max-sm:p-0"}>
     {onViewAll && <header className="course-tasks-heading [&_.ant-btn-link]:px-0 flex items-center justify-between gap-3">
       <h2>과정별 주요 할 일</h2>
       <Button type="link" onClick={onViewAll}>전체 내 할 일 {tasks.length}건 →</Button>
     </header>}
     {onViewAll ? <p className="course-tasks-meta text-xs text-(--ds-secondary)">전체 목록은 마감일 내림차순 ↓ · 본인 {tasks.length - delegated}건 / 위임받은 업무 {delegated}건</p> :
-      <Card className="course-task-filters border-0! bg-transparent! [&_.ant-card-body]:px-0! [&_.ant-card-body]:pt-0! [&_.ant-card-body]:pb-4!">
+      <Card className="course-task-filters border-0! bg-transparent! shadow-none! [&_.ant-card-body]:px-0! [&_.ant-card-body]:pt-0! [&_.ant-card-body]:pb-4!">
         {completedOnly ? <p className="course-tasks-meta text-xs text-(--ds-secondary)">완료 제출 {completed}건 · 리더 확인 대기 포함</p> : <Tabs activeKey={view} onChange={value => updateFilter(setView, value)} items={tabs} />}
-        <div className="course-task-filter-controls [&_.ant-input-affix-wrapper]:w-[min(100%,330px)]! [&_.ant-select]:min-w-27.5 [&_.ant-select]:max-w-full [&_.ant-btn]:ml-auto flex flex-wrap gap-3">
+        <div className="course-task-filter-controls [&_.ant-input-affix-wrapper]:w-[min(100%,330px)]! [&_.ant-select]:min-w-27.5 [&_.ant-select]:max-w-full [&_.ant-btn]:ml-auto sm:max-[1100px]:[&_.ant-input-affix-wrapper]:min-w-50 sm:max-[1100px]:[&_.ant-input-affix-wrapper]:flex-1 sm:max-[1100px]:[&_.ant-input-affix-wrapper]:w-auto! flex flex-wrap gap-3 max-sm:gap-2 max-sm:[&_.ant-input-affix-wrapper]:min-w-0 max-sm:[&_.ant-input-affix-wrapper]:flex-1 max-sm:[&_.ant-btn]:min-h-11">
           <Input aria-label={searchLabel} placeholder={searchLabel} value={query} maxLength={200} onChange={event => updateFilter(setQuery, event.target.value)} prefix={<img src={searchIcon} alt="" />} allowClear />
           <Select aria-label="과정 필터" placeholder="전체 과정" allowClear value={courseFilter} onChange={value => updateFilter(setCourseFilter, value)} options={courseOptions} />
           {!server && <Select aria-label="영역 필터" placeholder="전체 영역" allowClear value={areaFilter} onChange={value => updateFilter(setAreaFilter, value)} options={areaOptions} />}
@@ -144,13 +144,13 @@ export function AssigneeCourseTasks({ tasks, onViewAll, onComplete, onCancelComp
           <h3>{course}</h3>
           <span className="course-tasks-meta text-xs text-(--ds-secondary)">본인 {rows.length - proxyCount}{proxyCount > 0 && ` · 대리 ${proxyCount}`}</span>
         </div>}
-        {!onViewAll && <div className="grid grid-cols-[minmax(0,3fr)_1fr_1fr_1fr_1fr_20px] gap-3 rounded-t-lg bg-(--ds-brandTintOnSurface) px-6 py-3 text-xs text-(--ds-secondary) max-[800px]:hidden"><span>할 일 / 과정</span><span>영역</span><span>마감일</span><span>완료 상태</span><span>담당 구분</span><span /></div>}
-        {rows.map(task => <div className="course-task-row relative grid min-h-16.25 w-full grid-cols-[minmax(0,3fr)_1fr_1fr_1fr_1fr_20px] [&_.ds-status]:justify-self-start items-center gap-3 border-0 border-t border-solid border-(--ds-border) bg-transparent px-4 py-3 text-left text-(--ds-text) first:border-t-0 hover:bg-(--ds-subtle) focus-visible:outline-offset-[-3px] [&_strong]:block [&_.course-tasks-meta]:block [&_time]:whitespace-nowrap [&_time]:text-xs max-[800px]:grid-cols-[minmax(0,1fr)_auto] max-[800px]:[&_.task-area]:hidden max-[800px]:[&_.task-assignment]:hidden" key={task.id}>
+        {!onViewAll && <div className="grid grid-cols-[minmax(0,3fr)_1fr_1fr_1fr_1fr_20px] gap-3 rounded-t-lg bg-(--ds-brandTintOnSurface) px-6 py-3 text-xs text-(--ds-secondary) max-[800px]:grid-cols-[minmax(0,1fr)_minmax(60px,18%)_minmax(66px,17%)_12px] max-[800px]:gap-2 max-[800px]:px-3"><span>할 일 / 과정</span><span className="max-[800px]:hidden">영역</span><span>마감일</span><span>완료 상태</span><span className="max-[800px]:hidden">담당 구분</span><span /></div>}
+        {rows.map(task => <div className="course-task-row relative grid min-h-16.25 w-full grid-cols-[minmax(0,3fr)_1fr_1fr_1fr_1fr_20px] [&_.ds-status]:justify-self-start items-center gap-3 border-0 border-t border-solid border-(--ds-border) bg-transparent px-4 py-3 text-left text-(--ds-text) first:border-t-0 hover:bg-(--ds-subtle) focus-visible:outline-offset-[-3px] [&_strong]:block [&_.course-tasks-meta]:block [&_time]:whitespace-nowrap [&_time]:text-xs max-[800px]:grid-cols-[minmax(0,1fr)_minmax(60px,18%)_minmax(66px,17%)_12px] max-[800px]:gap-2 max-[800px]:px-3 max-[800px]:[&_.task-area]:hidden max-[800px]:[&_.task-assignment]:hidden" key={task.id}>
           <button type="button" aria-label={task.title} className="absolute inset-0 w-full rounded border-0 bg-transparent p-0" onClick={() => (onOpenTask ?? setDetailId)(task.id)} />
-          <span className="flex items-center gap-3"><img src={taskEdit} alt="" /><span><strong>{task.title}</strong><span className="course-tasks-meta text-xs text-(--ds-secondary)">{task.course}</span></span></span>
+          <span className="flex min-w-0 items-center gap-3"><img className="max-sm:hidden!" src={taskEdit} alt="" /><span><strong>{task.title}</strong><span className="course-tasks-meta text-xs text-(--ds-secondary)">{task.course}</span></span></span>
           <span className="task-area text-xs text-(--ds-secondary)">{task.area}</span>
           {task.dueDate ? <time className={task.overdue ? "text-(--ds-danger)" : undefined} dateTime={task.dueDate}>{formatTaskDate(task.dueDate)}</time> : <span className="course-tasks-meta text-xs text-(--ds-secondary)">마감 없음</span>}
-          <span className="flex min-w-0 items-center gap-1"><StatusTag lightProgress={isProgressStatus(task.status)} tone={task.tone} todayDeadline={task.status === '오늘 마감'}>{taskStatusLabel(task.status)}</StatusTag><DeadlineAdjustmentTooltip task={task} /></span>
+          <span className="flex min-w-0 items-center gap-1 max-[800px]:flex-wrap"><StatusTag lightProgress={isProgressStatus(task.status)} tone={task.tone} todayDeadline={task.status === '오늘 마감'}>{taskStatusLabel(task.status)}</StatusTag><DeadlineAdjustmentTooltip task={task} /></span>
           <span className="task-assignment text-xs text-(--ds-secondary)">{assignment(task)}</span>
           <img src={taskChevron} alt="" />
         </div>)}

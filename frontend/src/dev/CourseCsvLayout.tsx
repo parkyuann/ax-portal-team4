@@ -24,7 +24,7 @@ export function CourseCsvLayout({ file, busy, rowCount, uploadedAt, onFile, onBa
   children?: ReactNode;
 }) {
   const [uploadOpen, setUploadOpen] = useState(false);
-  return <div className="grid gap-6 pb-4 min-[1280px]:mx-6">
+  return <div className="grid min-w-0 grid-cols-1 gap-6 pb-4 max-sm:gap-4 min-[1280px]:mx-6">
     <header className={children ? 'grid gap-1.5' : 'grid gap-6'}>
       <button type="button" aria-label="과정 목록으로" disabled={busy} onClick={onBack} className="w-fit border-0 bg-transparent p-0 [[data-theme=dark]_&]:brightness-0 [[data-theme=dark]_&]:invert">
         <img src={back} alt="" width={24} height={24} />
@@ -58,7 +58,7 @@ export function CourseCsvLayout({ file, busy, rowCount, uploadedAt, onFile, onBa
       <h2 className="text-lg leading-[27px] font-extrabold">라인별 미리보기</h2>
       {busy && !children ? <FeedbackState state="loading" title="CSV를 검증하고 있습니다." /> : children || <>
         <p className="sr-only">CSV 파일을 업로드하면 검증 결과를 표시합니다.</p>
-        <div className="pointer-events-none absolute top-[67px] right-[152px] h-[337px] w-[287px] overflow-hidden opacity-30 max-[800px]:right-4 max-[800px]:scale-75 max-[800px]:origin-top-right">
+        <div className="pointer-events-none absolute top-[67px] right-[152px] h-[337px] w-[287px] overflow-hidden opacity-30 max-[1100px]:right-auto max-[1100px]:left-1/2 max-[1100px]:-translate-x-1/2 max-[800px]:top-14 max-[800px]:scale-75 max-[800px]:origin-top">
           <div className="relative size-full -scale-x-100">
             <img src={lion} alt="" className="absolute top-[-20.93%] left-[-25.55%] h-[136.53%] w-[149.22%] max-w-none" />
           </div>

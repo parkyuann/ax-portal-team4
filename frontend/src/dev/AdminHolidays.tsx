@@ -55,7 +55,7 @@ export function AdminHolidays() {
 
   return <div className="grid gap-5">
     {saveError && !deleting && <Alert title={saveError} type="error" showIcon />}
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+    <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
     <AdminSettingsPanel title="공휴일·휴무일 목록">
       <div className="flex flex-wrap gap-2">
         <Select aria-label="연도" value={year} onChange={setYear} options={Array.from({ length: 101 }, (_, index) => ({ value: 2000 + index, label: (2000 + index) + '년' }))} />

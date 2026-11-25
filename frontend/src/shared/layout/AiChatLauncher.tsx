@@ -74,8 +74,8 @@ export function AiChatLauncher({
   }, []);
   const visible = noticeOpen && !chatOpen && !dragPosition;
   const bottom = dragPosition?.current ?? savedBottom;
-  const positionClass = "fixed right-[100px] bottom-[60px] max-[800px]:right-4 max-[800px]:bottom-4";
-  const positionStyle = bottom === null ? undefined : { bottom: `min(${bottom}px, max(16px, calc(100dvh - 86px)))` };
+  const positionClass = "fixed right-[100px] bottom-[60px] max-[800px]:right-4 max-[800px]:bottom-4 max-sm:bottom-(--chat-min-bottom)";
+  const positionStyle = bottom === null ? undefined : { bottom: `clamp(var(--chat-min-bottom,16px), ${bottom}px, max(16px, calc(100dvh - 86px)))` };
   const buttonClass = "workspace-ai relative flex size-[70px] items-center justify-center rounded-full border-0 bg-(--ds-brand) p-0 shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--ds-focus)";
 
   function startDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -272,7 +272,7 @@ export function AiChatLauncher({
         ))}
     </div>
     {chatOpen && renderChat(
-      <div data-ai-chat-anchor className={positionClass} style={positionStyle}>
+      <div data-ai-chat-anchor className={positionClass + " max-sm:invisible"} style={positionStyle}>
         <button type="button" className={buttonClass} aria-label="AI 도우미 닫기" onClick={onClose}>
           <img src={closeIcon} alt="" />
         </button>

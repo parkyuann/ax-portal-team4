@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AdminSectionLanding } from './AdminSectionLanding.tsx';
 import reportSticker from './admin-home-assets/report-stickers.png';
 import auditSticker from './admin-home-assets/shortcut-illustrations.png';
 
@@ -6,20 +7,22 @@ export const reportCard = 'min-w-0 rounded-xl! bg-(--ds-workspaceSurface)! shado
 export const reportTable = '[&_.ant-table-thead_th]:bg-(--ds-brandTintOnSurface)! [&_.ant-table-thead_th]:text-(--ds-secondary)! [&_.ant-table-thead_th]:text-xs [&_.ant-table-tbody_td]:text-[13px] [&_.ant-pagination]:justify-center';
 
 export function ReportLayout({ active, onNavigate, title, description, action, children }: {
-  active: 'audit' | 'compliance'; onNavigate?: (menu: string) => void;
-  title: string; description: string; action?: ReactNode; children: ReactNode;
+  active: 'audit' | 'compliance' | 'reports'; onNavigate?: (menu: string) => void;
+  title?: string; description?: string; action?: ReactNode; children?: ReactNode;
 }) {
   const links = [
-    { key: 'compliance', label: '이행 현황 리포트', src: reportSticker, crop: 'h-[382.09%] w-[520.68%] -left-[11.53%] -top-[257.09%]' },
-    { key: 'audit', label: '감사 로그', src: auditSticker, crop: 'h-[260.56%] w-[363.12%] -left-[138.53%] -top-[137.91%]' },
+    { key: 'compliance', label: '이행 현황 리포트', description: '기간과 조직·영역별 업무 진행 및 미완료 현황을 확인합니다.', image: reportSticker, crop: 'h-[382.09%] w-[520.68%] -left-[11.53%] -top-[257.09%]' },
+    { key: 'audit', label: '감사 로그', description: '일정·권한·삭제와 완료 취소·승인 해제 이력을 확인합니다.', image: auditSticker, crop: 'h-[260.56%] w-[363.12%] -left-[138.53%] -top-[137.91%]' },
   ];
+  if (active === "reports" && onNavigate) return <AdminSectionLanding title="리포트" description="이행 현황 리포트, 감사 로그 관리" links={links} onNavigate={onNavigate} />;
   return <div className={`grid min-w-0 items-start gap-5 xl:grid-cols-[270px_minmax(0,1fr)] xl:gap-9 ${active === 'audit' ? '2xl:mx-6' : ''}`}>
-    <nav aria-label="리포트 메뉴" className="flex flex-wrap gap-2 xl:grid">
+    {onNavigate && <button type="button" onClick={() => onNavigate("reports")} className="w-fit min-h-11 border-0 bg-transparent px-1 text-sm text-(--ds-text) xl:hidden">‹ 리포트</button>}
+    <nav aria-label="리포트 메뉴" className="hidden gap-2 xl:grid">
       {links.map(item => <button key={item.key} type="button" onClick={() => onNavigate?.(item.key)} disabled={!onNavigate}
         aria-current={item.key === active ? 'page' : undefined}
-        className="flex min-h-13 items-center gap-3 rounded-xl border-0 bg-transparent px-3 text-left font-semibold text-(--ds-text) hover:bg-(--ds-workspaceSurface) aria-[current=page]:bg-(--ds-workspaceSurface) aria-[current=page]:shadow-sm">
+        className="flex min-h-13 min-w-0 items-center gap-3 rounded-xl max-sm:gap-2 max-sm:text-xs border-0 bg-transparent px-3 text-left font-semibold text-(--ds-text) hover:bg-(--ds-workspaceSurface) aria-[current=page]:bg-(--ds-workspaceSurface) aria-[current=page]:shadow-sm">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--ds-brandTintOnSurface)">
-          <span className="relative block h-[23px] w-[25px] overflow-hidden"><img src={item.src} alt="" className={'absolute max-w-none ' + item.crop} /></span>
+          <span className="relative block h-[23px] w-[25px] overflow-hidden"><img src={item.image} alt="" className={'absolute max-w-none ' + item.crop} /></span>
         </span>
         <span className="flex-1">{item.label}</span>
         {item.key === active && <span aria-hidden="true">›</span>}

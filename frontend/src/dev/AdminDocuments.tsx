@@ -151,7 +151,7 @@ export function AdminDocuments({ source, businessId, onNavigate }: { source: Lea
           {data && <span className="text-xs text-(--ds-secondary)">전체 {data.totalElements}개</span>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Input aria-label="문서명 검색" placeholder="문서명 검색" className="h-9.5 w-full max-w-107.25 rounded-lg!"
+          <Input aria-label="문서명 검색" placeholder="문서명 검색" className="h-9.5 min-w-0 flex-1 max-sm:basis-full rounded-lg!"
             prefix={<img src={searchIcon} alt="" />} allowClear value={search} maxLength={200} onChange={event => setSearch(event.target.value)} />
           <Button className="h-9.5! rounded-md! px-3!" icon={<img src={downloadIcon} alt="" className={darkIcon} />}
             iconPlacement="end" disabled={!selectedCount} loading={downloading} onClick={() => void downloadChecked()}>선택한 문서 다운로드</Button>
@@ -159,20 +159,23 @@ export function AdminDocuments({ source, businessId, onNavigate }: { source: Lea
         {loadError ? <FeedbackState state="error" onRetry={() => reload(value => value + 1)} /> : !data ? <FeedbackState state="loading" /> :
           !rows.length ? <FeedbackState state="empty" title="조건에 맞는 문서가 없습니다." /> :
           <div className="overflow-x-auto rounded-lg border border-solid border-(--ds-border)" tabIndex={0} role="region" aria-label="가이드라인 문서 표">
-            <table aria-labelledby="guideline-list-title" className="w-full min-w-205 table-fixed border-collapse text-left text-[13px] leading-5">
+            <table aria-labelledby="guideline-list-title" className="w-full min-w-[552px] xl:min-w-205 table-fixed border-collapse text-left text-[13px] leading-5">
               <colgroup>
-                <col className="w-[10.5%] min-w-28" />
-                <col className="w-[21%]" />
-                <col span={4} />
+                <col className="w-[92px] max-xl:w-11 xl:w-[10.5%]" />
+                <col className="w-[21%] max-xl:w-auto" />
+                <col className="max-xl:w-13" />
+                <col className="max-xl:w-18" />
+                <col className="max-xl:w-24" />
+                <col className="max-xl:w-26" />
               </colgroup>
-              <thead className="bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary) [&_th]:h-10.5 [&_th]:px-6 [&_th]:font-semibold">
+              <thead className="bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary) [&_th]:h-10.5 [&_th]:px-2 xl:[&_th]:px-6 [&_th]:font-semibold">
                 <tr>
                   <th scope="col" className="px-3! xl:px-6!">
                     <Checkbox className="whitespace-nowrap text-xs! text-(--ds-secondary)!"
                       checked={selectedCount > 0 && selectedCount === downloadable.length}
                       indeterminate={selectedCount > 0 && selectedCount < downloadable.length}
                       disabled={!downloadable.length || downloading}
-                      onChange={event => setChecked(event.target.checked ? downloadable.map(row => row.id) : [])}>전체 선택</Checkbox>
+                      onChange={event => setChecked(event.target.checked ? downloadable.map(row => row.id) : [])}><span className="max-xl:sr-only">전체 선택</span></Checkbox>
                   </th>
                   <th scope="col">문서명</th>
                   <th scope="col">버전</th>
@@ -181,7 +184,7 @@ export function AdminDocuments({ source, businessId, onNavigate }: { source: Lea
                   <th scope="col">뷰어</th>
                 </tr>
               </thead>
-              <tbody className="[&_td]:h-14.25 [&_td]:border-0 [&_td]:border-t [&_td]:border-solid [&_td]:border-(--ds-border) [&_td]:px-6 [&_td]:py-1.5">
+              <tbody className="[&_td]:h-14.25 [&_td]:border-0 [&_td]:border-t [&_td]:border-solid [&_td]:border-(--ds-border) [&_td]:px-2 xl:[&_td]:px-6 [&_td]:py-1.5">
                 {rows.map(row => <tr key={row.id}>
                   <td className="text-center">
                     <Checkbox aria-label={row.title + ' 선택'} checked={checked.includes(row.id)} disabled={!canDownload(row) || downloading}

@@ -208,35 +208,35 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
   }
 
   return <div className="mx-auto grid max-w-[1664px] gap-6">
-    <header className="flex min-h-[69px] flex-wrap items-center justify-between gap-5">
-      <div><h1 className="m-0 text-[28px] leading-[42px] font-extrabold">과정·담당자 배정 목록</h1><p className="mt-1.5 mb-0 text-[13px] text-(--ds-secondary)">과정 정보와 영역별 담당자 배정을 한곳에서 관리합니다.</p></div>
-      <div className="flex flex-wrap gap-[11px]">
+    <header className="flex min-h-17.25 flex-wrap items-center justify-between gap-5">
+      <div><h1 className="m-0 text-[28px] leading-10.5 font-extrabold">과정·담당자 배정 목록</h1><p className="mt-1.5 mb-0 text-[13px] text-(--ds-secondary)">과정 정보와 영역별 담당자 배정을 한곳에서 관리합니다.</p></div>
+      <div className="flex flex-wrap gap-2.75">
         <button className={secondary + ' px-3.5'} onClick={onImport} disabled={!onImport}><img src={uploadIcon} alt="" />CSV로 가져오기</button>
         <button className={control + ' border-(--ds-primary) bg-(--ds-primary) px-3.5 text-(--ds-primaryText) hover:bg-(--ds-primaryHover)'} onClick={() => { setSelected(undefined); setDetail(undefined); setMode('create'); }}><img src={addIcon} alt="" />과정 등록</button>
       </div>
     </header>
-    <section className="grid grid-cols-2 gap-5 lg:grid-cols-4" aria-label="과정 현황">
+    <section className="grid grid-cols-4 gap-5 max-sm:gap-2" aria-label="과정 현황">
       {[
         { title: '전체 과정', value: counts.ALL, note: '현재 사업', color: '' },
         { title: '운영 중', value: counts.ONGOING, note: '교육 진행', color: 'text-(--ds-danger)' },
         { title: '개강 예정', value: counts.UPCOMING, note: '개강 준비', color: 'text-(--ds-brand)' },
         { title: '담당자 미배정', value: unassigned, note: '배정 필요', color: '' },
-      ].map(item => <div key={item.title} className="ds-workspace-surface grid gap-2 rounded-xl px-5 py-4 shadow-(--ds-shadow)">
-        <p className="m-0 text-sm leading-[21px] text-(--ds-secondary)">{item.title}</p>
-        <div className="flex flex-wrap items-baseline justify-between gap-1"><strong className={'text-[32px] leading-[48px] ' + item.color}>{result ? item.value : '—'}</strong><span className="text-[13px] text-(--ds-secondary)">{item.note}</span></div>
+      ].map(item => <div key={item.title} className="ds-workspace-surface grid gap-2 rounded-xl px-5 py-4 max-sm:px-1.5 max-sm:text-center shadow-(--ds-shadow)">
+        <p className="m-0 break-keep text-sm leading-5.25 max-sm:text-[11px] text-(--ds-secondary)">{item.title}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-1 max-sm:justify-center"><strong className={'text-[32px] leading-12 ' + item.color}>{result ? item.value : '—'}</strong><span className="text-[13px] text-(--ds-secondary) max-sm:sr-only">{item.note}</span></div>
       </div>)}
     </section>
     {notice && <Alert showIcon type="success" title={notice} />}
-    <section className="ds-workspace-surface min-h-[683px] min-w-0 rounded-xl border border-(--ds-border) p-6 shadow-(--ds-shadow) max-sm:p-3" aria-label="등록 과정">
-      <h2 className="m-0 mb-2 font-(family-name:--ds-font-heading) text-lg leading-[27px] font-extrabold">등록 과정</h2>
-      <div className="flex min-h-[49px] flex-wrap items-end gap-6 border-b border-(--ds-border) pt-2" aria-label="과정 상태">
+    <section className="ds-workspace-surface min-h-170.75 min-w-0 rounded-xl border border-(--ds-border) p-6 shadow-(--ds-shadow) max-sm:p-3" aria-label="등록 과정">
+      <h2 className="m-0 mb-2 font-(family-name:--ds-font-heading) text-lg leading-6.75 font-extrabold">등록 과정</h2>
+      <div className="flex min-h-12.25 flex-wrap items-end gap-6 border-b border-(--ds-border) pt-2" aria-label="과정 상태">
         {statuses.map(item => <button type="button" key={item.key} aria-pressed={item.key === status}
           className={'min-h-10 border-0 border-b-2 border-solid bg-transparent px-2 text-[13px] font-bold ' + (item.key === status ? 'border-(--ds-brand)' : 'border-transparent text-(--ds-muted)')}
           onClick={() => { setStatus(item.key); setPage(1); }}>{item.label}{result ? ' ' + counts[item.key] : ''}</button>)}
       </div>
       <div className="flex flex-wrap items-center gap-3 py-5">
         <Input aria-label="과정명 또는 외부 키 검색" placeholder="업무 또는 과정명 검색" allowClear maxLength={200}
-          prefix={<img src={searchIcon} alt="" />} className="h-[38px] min-w-36 flex-1 rounded-md! bg-(--ds-workspaceSurface)!"
+          prefix={<img src={searchIcon} alt="" />} className="h-9.5 min-w-36 flex-1 rounded-md! bg-(--ds-workspaceSurface)!"
           value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} />
         <Dropdown trigger={['click']} menu={{
           selectable: true, selectedKeys: [organization],
@@ -250,26 +250,27 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
       {error ? <FeedbackState state="error" onRetry={() => reload(value => value + 1)} /> : !result ? <FeedbackState state="loading" /> : (
         <div className="overflow-hidden rounded-lg border border-(--ds-border)">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1020px] table-fixed border-collapse text-left text-[13px] [&_td]:px-6 [&_th]:px-6 max-sm:[&_td]:px-3 max-sm:[&_th]:px-3">
-              <colgroup><col className="w-[22%]" /><col className="w-[23%]" /><col span={5} className="w-[11%]" /></colgroup>
-              <thead className="h-[50px] bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary) [[data-theme=dark]_&]:text-(--ds-text)">
-                <tr>{['과정명', '기간', '외부키', '배정 담당자', '상태', '완료 / 전체', '관리'].map(label => <th key={label} scope="col">{label}</th>)}</tr>
+            <table className="w-full min-w-255 max-xl:min-w-190 max-[1100px]:min-w-125! table-fixed border-collapse text-left text-[13px] [&_td]:px-6 [&_th]:px-6 max-xl:[&_td]:px-2.5 max-xl:[&_th]:px-2.5">
+              <colgroup><col className="w-[22%] max-[1100px]:w-[26%]" /><col className="w-[23%] max-[1100px]:w-[22%]" /><col className="w-[11%] max-[1100px]:w-[18%]" /><col className="w-[11%] max-[1100px]:w-[14%]" /><col className="w-[11%] max-[1100px]:w-[10%]" /><col className="w-[11%] max-[1100px]:w-[10%]" /><col className="w-[11%] max-[1100px]:w-0" /></colgroup>
+              <thead className="h-12.5 bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary) in-data-[theme=dark]:text-(--ds-text)">
+                <tr>{['과정명', '기간', '외부키', '배정 담당자', '상태', '완료 / 전체', '관리'].map(label => <th key={label} scope="col" className={label === '외부키' ? 'max-[1100px]:hidden' : label === '완료 / 전체' ? 'max-[1100px]:whitespace-nowrap' : undefined}>{label === '완료 / 전체' ? <><span className="max-[1100px]:hidden">완료 / 전체</span><span className="hidden max-[1100px]:inline">완료</span></> : label}</th>)}</tr>
               </thead>
               <tbody>
                 {rows.map(row => {
                   const state = courseStatus(row);
                   const courseUsers = assigneeIds(row);
                   const taskCount = progress?.[row.id];
-                  return <tr key={row.id} className="h-[67px] border-t border-(--ds-border)">
+                  return <tr key={row.id} className="h-16.75 border-t border-(--ds-border)">
                     <td>
                       <button type="button" className="border-0 bg-transparent p-0 text-left font-bold text-(--ds-text) hover:underline" aria-label={row.name + ' 과정 정보'} onClick={() => setSelected(row.id)}>{row.name}</button>
+                      <p className="m-0 mt-1 hidden text-[11px] text-(--ds-secondary) max-[1100px]:block">{row.externalKey}</p>
                       <p className="m-0 mt-1 empty:hidden text-[11px] text-(--ds-muted)">{row.assignees.map(group => directory.data?.areas.find(item => item.id === group.areaId)?.name).filter(Boolean).join(' · ')}</p>
                     </td>
-                    <td className="whitespace-nowrap">{row.startDate.replaceAll('-', '. ')}. ~ {row.endDate.replaceAll('-', '. ')}.</td>
-                    <td className="text-xs text-(--ds-secondary)">{row.externalKey}</td>
+                    <td className="xl:whitespace-nowrap"><span className="whitespace-nowrap">{row.startDate.replaceAll('-', '. ')}. ~</span> <span className="whitespace-nowrap">{row.endDate.replaceAll('-', '. ')}.</span></td>
+                    <td className="text-xs text-(--ds-secondary) max-[1100px]:hidden">{row.externalKey}</td>
                     <td>{courseUsers.length ? courseUsers.map(id => directory.data?.users[id]).filter(Boolean).join(' · ') || courseUsers.length + '명' : '미배정'}</td>
                     <td><StatusTag tone={state === 'ONGOING' ? 'progress' : 'neutral'}>{statuses.find(item => item.key === state)?.label}</StatusTag></td>
-                    <td>{taskCount ? taskCount.done + ' / ' + taskCount.total : '—'}</td>
+                    <td className="whitespace-nowrap">{taskCount ? taskCount.done + ' / ' + taskCount.total : '—'}</td>
                     <td><a className="inline-flex items-center whitespace-nowrap text-xs font-bold text-(--ds-brand)! hover:underline" href={paths.workspace + '?' + queryString({ view: 'task-review', courseId: row.id, business: businessId })} aria-label={row.name + ' 상세 보기'}>상세<img src={detailIcon} alt="" /></a></td>
                   </tr>;
                 })}
@@ -277,7 +278,7 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
               </tbody>
             </table>
           </div>
-          <Pagination className={leaderUi.pagination + ' flex min-h-[56px] items-center justify-center border-t border-(--ds-border)'}
+          <Pagination className={leaderUi.pagination + ' flex min-h-14 items-center justify-center border-t border-(--ds-border)'}
             current={currentPage} pageSize={pageSize} total={filtered.length} showSizeChanger={false} onChange={setPage} />
         </div>
       )}

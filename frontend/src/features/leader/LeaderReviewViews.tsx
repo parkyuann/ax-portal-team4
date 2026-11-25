@@ -6,6 +6,7 @@ import {
   FeedbackState,
   StatusTag,
   useDesignSystem,
+  useMediaQuery,
 } from "../../shared/design-system/index.ts";
 import { formatTaskTimestamp } from "../tasks/taskDates.ts";
 import type { LeaderDataSource, ReviewRow, ReviewTab } from "./leaderData.ts";
@@ -116,6 +117,8 @@ export function LeaderReviews({
     counts.retry();
     onChanged?.();
   }
+  // 옆 패널을 둘 폭이 없으면 목록 아래로 밀리지 않게 상세를 팝업으로 연다.
+  const sidePanel = useMediaQuery(leaderPage && completedTab ? "(min-width: 1350px)" : "(min-width: 1150px)");
   const panel = selected && (
     <ReviewPanel
       key={selected.log.id}
@@ -134,7 +137,7 @@ export function LeaderReviews({
     return (
       <>
         <section
-          className={`${ui.card} h-[672px] overflow-y-auto rounded-2xl`}
+          className={`${ui.card} min-w-0 h-[672px] overflow-y-auto rounded-2xl max-sm:h-auto max-sm:max-h-[70svh] max-sm:p-4`}
           aria-label="검토 목록"
         >
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -212,7 +215,7 @@ export function LeaderReviews({
     );
 
   return (
-    <div className="leader-review-page grid gap-6 px-[100px] py-9 max-[1400px]:px-10 max-[800px]:px-4">
+    <div className="leader-review-page grid gap-6 px-[100px] py-9 max-[1400px]:px-10 max-[1100px]:px-8 max-sm:px-5 max-sm:py-5">
       <header className="flex min-h-[116px] flex-col justify-center gap-1.5 rounded-2xl bg-(--ds-brandTintOnSurface) p-6">
         <h1 className="m-0 font-(family-name:--ds-font-heading) text-[28px] font-extrabold leading-[42px]">
           {admin ? admin.courses.find(item => item.id === course)?.name ?? "할 일 관리" : "담당자 업무 관리"}
@@ -229,7 +232,7 @@ export function LeaderReviews({
         </span>
       </p>}
       <div
-        className={`grid items-start gap-6 ${selected ? leaderPage && completedTab ? "min-[1350px]:grid-cols-[minmax(0,1fr)_580px]" : admin && completedTab ? "min-[1150px]:grid-cols-[minmax(0,1fr)_minmax(0,35.7%)]" : "min-[1150px]:grid-cols-[minmax(0,998fr)_minmax(0,600fr)]" : ""}`}
+        className={`grid items-start gap-6 ${selected && sidePanel ? leaderPage && completedTab ? "min-[1350px]:grid-cols-[minmax(0,1fr)_580px]" : admin && completedTab ? "min-[1150px]:grid-cols-[minmax(0,1fr)_minmax(0,35.7%)]" : "min-[1150px]:grid-cols-[minmax(0,998fr)_minmax(0,600fr)]" : ""}`}
       >
         <section
           className={`${ui.card} ${leaderPage ? "min-h-[653px] py-0!" : "min-h-[650px] pt-0!"}`}
@@ -344,14 +347,14 @@ export function LeaderReviews({
           {result.data &&
             (rows.length ? (
               <div className="overflow-x-auto rounded-xl border border-solid border-(--ds-border)">
-                <table className={ui.table}>
+                <table className={`${ui.table} max-[1100px]:min-w-[500px]!`}>
                   <colgroup>
                     <col className={leaderPage ? selected && completedTab ? "w-[40%]" : selected ? "w-[34%]" : "w-[33%]" : admin && !selected ? "w-[34%]" : "w-[35%]"} />
                     <col className={leaderPage && selected && completedTab ? "w-[11%]" : "w-[15%]"} />
                     <col className="w-[16%]" />
                     <col className={leaderPage && selected && completedTab ? "w-[15%]" : "w-[17%]"} />
                     <col className="w-[13%]" />
-                    <col className="w-[4%]" />
+                    <col className="w-[4%] max-xl:w-12" />
                   </colgroup>
                   <thead>
                     <tr>
@@ -372,12 +375,12 @@ export function LeaderReviews({
                         <td>
                           <button
                             type="button"
-                            className="flex w-full items-center gap-4 border-0 bg-transparent p-0 text-left text-(--ds-text)"
+                            className="flex w-full items-center gap-4 max-[1100px]:gap-2 border-0 bg-transparent p-0 text-left text-(--ds-text)"
                             onClick={() => select(row)}
                           >
                             <img className="size-6 shrink-0" src={editIcon} alt="" />
                             <span className="grid min-w-0 gap-1">
-                              <strong className={leaderPage ? "truncate text-sm" : "text-[13px]"} title={row.task.title}>
+                              <strong className={leaderPage ? "truncate text-sm max-[1100px]:line-clamp-2 max-[1100px]:whitespace-normal" : "text-[13px]"} title={row.task.title}>
                                 {row.task.title}
                               </strong>
                               <span className={`text-(--ds-muted) ${leaderPage ? "truncate text-xs" : "text-[11px]"}`} title={row.task.course}>
@@ -387,7 +390,7 @@ export function LeaderReviews({
                           </button>
                         </td>
                         <td>
-                          <span className="flex items-center gap-1 text-[13px] font-semibold">
+                          <span className="flex items-center gap-1 whitespace-nowrap text-[13px] font-semibold">
                             {leaderPage ? <ReviewAvatar /> : <LeaderAvatar />}
                             {row.log.actor.name}
                           </span>
@@ -448,7 +451,7 @@ export function LeaderReviews({
             />
           )}
         </section>
-        {selected && (
+        {selected && sidePanel && (
           <section
             className={`${ui.card} ${leaderPage && completedTab ? "rounded-2xl p-8!" : "min-h-[650px]"} ${admin && completedTab ? "rounded-2xl p-8!" : ""}`}
             aria-label="제출 메모 검토"
@@ -457,6 +460,19 @@ export function LeaderReviews({
           </section>
         )}
       </div>
+      <Modal
+        open={Boolean(selected) && !sidePanel}
+        getContainer={getContainer}
+        width={completedTab ? 600 : 480}
+        centered
+        onCancel={() => select(undefined)}
+        footer={null}
+        closable={false}
+        destroyOnHidden
+        className={ui.modal}
+      >
+        {!sidePanel && panel}
+      </Modal>
     </div>
   );
 }

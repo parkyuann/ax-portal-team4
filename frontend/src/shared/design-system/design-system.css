@@ -34,3 +34,14 @@
 .ds-root .ant-btn-primary.ant-btn-dangerous { color: var(--ds-primaryText); }
 @media (max-width: 800px) { .ds-page { padding: var(--ds-space-4); } .ds-page-header { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .ds-root *, .ds-root *::before, .ds-root *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+/* 폰 폭 기간 선택: 화면 아래 시트로 고정하고 한 달만 표시한다. 다음 달 이동 버튼은 숨겨진 두 번째 달 대신 첫 달 머리글에 보인다. */
+.calendar-range-sheet { position: fixed !important; inset: auto 0 0 0 !important; padding: 0 !important; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .45); border-radius: 20px 20px 0 0; overflow: hidden; }
+.calendar-range-sheet .ant-picker-range-arrow { display: none !important; }
+.calendar-range-sheet .ant-picker-panel-container { border-radius: 20px 20px 0 0 !important; box-shadow: none !important; padding: 12px 8px calc(16px + env(safe-area-inset-bottom)); }
+.calendar-range-sheet .ant-picker-panel-container::before { content: ''; display: block; width: 40px; height: 4px; margin: 0 auto 8px; border-radius: 999px; background: var(--ds-border, #d9d9d9); }
+.calendar-range-sheet .ant-picker-panels { display: block !important; }
+.calendar-range-sheet .ant-picker-panels > .ant-picker-panel:not(:first-child) { display: none !important; }
+.calendar-range-sheet .ant-picker-panel, .calendar-range-sheet .ant-picker-date-panel, .calendar-range-sheet .ant-picker-body { width: 100% !important; }
+.calendar-range-sheet .ant-picker-header > button { visibility: visible !important; min-width: 44px; min-height: 44px; }
+.calendar-range-sheet .ant-picker-content { width: 100% !important; }
+.calendar-range-sheet .ant-picker-cell { height: 44px; }

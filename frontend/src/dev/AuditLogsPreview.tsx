@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Input, Pagination, Select } from 'antd';
+import { Alert, Button, Input, Modal, Pagination, Select } from 'antd';
 import dayjs from 'dayjs';
-import { CalendarRangePicker, FeedbackState } from '../shared/design-system/index.ts';
+import { CalendarRangePicker, FeedbackState, useMediaQuery } from '../shared/design-system/index.ts';
 import userIcon from './admin-home-assets/report-user.svg';
 import { ReportLayout } from './ReportLayout.tsx';
 import type { Task } from '../features/tasks/types.ts';
@@ -46,6 +46,8 @@ export function AuditLogsPreview({ businessId, auditBusinessId, businessName, ta
   const viewState = useAuditApi ? loadError ? 'error' : remote ? 'ready' : 'loading' : scenario;
   const visibleRows = useAuditApi ? rows : rows.slice((currentPage - 1) * auditPageSize, currentPage * auditPageSize);
   const detail = visibleRows.find(row => row.id === selected);
+  // 옆 패널을 둘 폭(1536px 이상)이 없으면 목록 아래로 밀리지 않게 이벤트 상세를 팝업으로 연다.
+  const sidePanel = useMediaQuery('(min-width: 1536px)');
   const opener = useRef<HTMLButtonElement>(null);
   function changePage(next: number) {
     setSelected(undefined);
@@ -74,22 +76,22 @@ export function AuditLogsPreview({ businessId, auditBusinessId, businessName, ta
     </div>
     {invalid && <p role="alert">종료일은 시작일 이후여야 합니다.</p>}
     {legacy && <Alert type="warning" title="시각이 누락된 이전 기록은 목록에서 제외했습니다." />}
-    <div className={detail ? 'grid min-w-0 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_min(34%,460px)]' : 'grid min-w-0 gap-5'}>
+    <div className={detail && sidePanel ? 'grid min-w-0 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_min(34%,460px)]' : 'grid min-w-0 gap-5'}>
       {viewState === 'loading' || viewState === 'error' || failed ? <FeedbackState state={failed ? 'error' : viewState as 'loading' | 'error'} onRetry={() => { retry(); refresh(v => v + 1); }} /> :
         <section aria-labelledby="audit-list-title" className={`${card} gap-5 pt-[22px] pb-6 ${detail ? 'px-5' : 'px-4 lg:px-[31px]'}`}>
           <header className="flex items-center justify-between gap-3">
             <h2 id="audit-list-title" className={heading}>감사 이벤트 목록</h2>
             <span className="shrink-0 text-xs text-(--ds-secondary)">전체 {total}건</span>
           </header>
-          <div className="overflow-x-auto rounded-lg border border-solid border-(--ds-border)">
-            <table className="w-full min-w-[640px] table-fixed border-collapse text-left text-[13px] leading-[1.5]">
+          <div className="overflow-x-auto rounded-lg border border-solid border-(--ds-border)" tabIndex={0} role="region" aria-label="감사 이벤트 표">
+            <table className="w-full min-w-[550px] table-fixed border-collapse text-left text-[13px] leading-[1.5]">
               <colgroup>{(detail ? [17, 15, 11, 42, 15] : [18, 16, 12, 39, 15]).map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup>
               <thead className="bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary)">
-                <tr>{['시각', '이벤트', '담당자', '대상 / 적용 범위', '결과'].map(label => <th key={label} scope="col" className="h-[33px] px-3 font-bold lg:px-6">{label}</th>)}</tr>
+                <tr>{['시각', '이벤트', '담당자', '대상 / 적용 범위', '결과'].map(label => <th key={label} scope="col" className="h-[33px] px-2 font-bold xl:px-6">{label}</th>)}</tr>
               </thead>
               <tbody>
                 {visibleRows.length === 0 && <tr><td colSpan={5}><FeedbackState state="empty" title={Object.values(filter).some(Boolean) ? '검색 결과가 없습니다.' : '전체 감사 기록이 없습니다.'} /></td></tr>}
-                {visibleRows.map(row => <tr key={row.id} className={`h-[57px] border-t border-(--ds-border) [&>td]:px-3 lg:[&>td]:px-6 ${row.id === detail?.id ? 'bg-(--ds-rowSelected)' : ''}`}>
+                {visibleRows.map(row => <tr key={row.id} className={`h-[57px] border-t border-(--ds-border) [&>td]:px-2 xl:[&>td]:px-6 ${row.id === detail?.id ? 'bg-(--ds-rowSelected)' : ''}`}>
                   <td className="font-bold"><time dateTime={row.createdAt} title={auditTime.format(new Date(row.createdAt))}>{listTime.format(new Date(row.createdAt)).replace(/\.\s*/g, '.').replace(/\.(?=\d{2}:)/, ' ')}</time></td>
                   <td><AuditBadge action={row.action} /></td>
                   <td className="pr-1!"><span className="flex min-w-0 items-center gap-1.5">{row.actorId && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-(--ds-border)"><img src={userIcon} alt="" /></span>}<span className="truncate" title={row.actorId ?? undefined}>{row.actorId ?? '시스템'}</span></span></td>
@@ -102,8 +104,12 @@ export function AuditLogsPreview({ businessId, auditBusinessId, businessName, ta
           </div>
           {total > auditPageSize && <Pagination aria-label="감사 이벤트 페이지" className="m-0! justify-center gap-0! [&>li]:h-[23px]! [&>li]:leading-[23px]! [&>li]:min-w-5! [&_.ant-pagination-item]:bg-transparent! [&_.ant-pagination-item_a]:text-(--ds-muted)! [&_.ant-pagination-item]:min-w-5! [&_.ant-pagination-item-active]:border-transparent! [&_.ant-pagination-item-active_a]:font-bold! [&_.ant-pagination-item-active_a]:text-(--ds-text)!" size="small" current={currentPage} pageSize={auditPageSize} total={total} showSizeChanger={false} onChange={changePage} />}
         </section>}
-      {detail && <AuditDetail row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
+      {detail && sidePanel && <AuditDetail row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
     </div>
+    <Modal open={Boolean(detail) && !sidePanel} destroyOnHidden width={480} centered footer={null} closable={false} title={<span className="sr-only">이벤트 상세</span>}
+      classNames={{ container: "p-0! rounded-xl! overflow-hidden", header: "hidden!" }} onCancel={() => { setSelected(undefined); opener.current?.focus(); }}>
+      {detail && !sidePanel && <AuditDetail row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
+    </Modal>
   </ReportLayout>;
 }
 
@@ -121,7 +127,7 @@ function AuditBadge({ action }: { action: string }) {
     CANCEL: 'bg-(--ds-deadlineBg) text-(--ds-deadlineText)',
     UNREVIEW: 'bg-(--ds-neutralBg) text-(--ds-neutral)',
   } as Record<string, string>;
-  return <span className={`ds-status inline-block rounded px-2 py-[3px] text-xs font-bold ${colors[action] ?? 'bg-(--ds-infoBg) text-(--ds-info)'}`}>{auditLabels[action] ?? action}</span>;
+  return <span className={`ds-status inline-block max-w-full wrap-anywhere whitespace-normal! rounded px-2 py-[3px] text-xs font-bold ${colors[action] ?? 'bg-(--ds-infoBg) text-(--ds-info)'}`}>{auditLabels[action] ?? action}</span>;
 }
 
 function AuditDetail({ row, businessName, onClose }: { row: AuditRow; businessName: string; onClose: () => void }) {

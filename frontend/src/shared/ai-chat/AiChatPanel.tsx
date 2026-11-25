@@ -183,8 +183,8 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
   return (
     <dialog ref={dialog} style={{ ...(expanded ? undefined : placement), ...(dark ? darkPalette : undefined), colorScheme: resolvedMode }} aria-labelledby="ai-chat-title"
       onCancel={event => { event.preventDefault(); onClose(); }}
-      className={`fixed inset-auto right-6 bottom-6 m-0 max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] rounded-3xl border-0 bg-(--ds-overlay) p-0 text-[color:var(--chat-ink,#24272e)] backdrop:bg-black/20 ${dark ? 'shadow-[0_0_0_1px_#ffffff1f,0_8px_24px_#0009,0_20px_60px_#000b]' : 'shadow-[0_5px_16px_#7c889c0d]'} ${floatingClose ? 'overflow-visible' : 'overflow-hidden'} ${expanded ? 'h-[calc(100dvh-48px)] w-240' : 'h-[764px] w-[545px]'}`}>
-      <div className={`flex h-full min-h-0 flex-col gap-9 overflow-hidden rounded-[inherit] p-8 font-(family-name:--ds-font-body) max-[480px]:gap-4 max-[480px]:p-4 ${welcome && (dark
+      className={`fixed inset-auto right-6 bottom-6 m-0 max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] rounded-3xl max-sm:inset-0! max-sm:h-dvh! max-sm:w-full! max-sm:max-h-none! max-sm:max-w-none! max-sm:rounded-none border-0 bg-(--ds-overlay) p-0 text-[color:var(--chat-ink,#24272e)] backdrop:bg-black/20 ${dark ? 'shadow-[0_0_0_1px_#ffffff1f,0_8px_24px_#0009,0_20px_60px_#000b]' : 'shadow-[0_5px_16px_#7c889c0d]'} ${floatingClose ? 'overflow-visible' : 'overflow-hidden'} ${expanded ? 'h-[calc(100dvh-48px)] w-240' : 'h-[764px] w-[545px]'}`}>
+      <div className={`flex h-full min-h-0 flex-col gap-9 overflow-hidden rounded-[inherit] p-8 font-(family-name:--ds-font-body) max-[480px]:gap-4 max-[480px]:p-5 max-sm:pb-[max(20px,env(safe-area-inset-bottom))] ${welcome && (dark
         ? 'bg-[radial-gradient(ellipse_52%_41%_at_50%_51%,#ffa162cc,#bf794a99_25%,#80503166_50%,#40281933_75%,transparent)]'
         : 'bg-[radial-gradient(ellipse_52%_40%_at_50%_50%,#ff600073,#ff884040_45%,transparent)]')}`}>
         <header className="flex shrink-0 items-center justify-between gap-2">
@@ -195,7 +195,7 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
             </button>
             <h2 id="ai-chat-title" className="m-0 truncate text-base font-bold">LION TIME System</h2>
           </div>
-          <div className="flex gap-6">
+          <div className="flex gap-6 max-sm:gap-3">
             <button type="button" className={iconButton} aria-label={expanded ? '채팅 창 축소' : '채팅 창 확대'} aria-pressed={expanded} onClick={() => setExpanded(!expanded)}><img src={dark ? expandDarkIcon : expandIcon} alt="" /></button>
             <button type="button" className={iconButton} aria-label="AI 채팅 닫기" onClick={onClose}><img src={dark ? closeDarkIcon : closeIcon} alt="" /></button>
           </div>

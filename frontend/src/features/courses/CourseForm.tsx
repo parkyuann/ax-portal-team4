@@ -106,10 +106,10 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
         <h1 className="m-0 text-[28px] leading-10 font-bold">{initial ? '과정 정보 수정' : '과정 등록'}</h1>
         <p className="m-0 text-xs text-(--ds-secondary)">{initial ? '과정 정보와 담당자 배정을 수정합니다.' : '새 과정을 등록하고 자동 생성할 업무의 담당자를 지정합니다.'}</p>
       </header>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 md:max-xl:gap-3 md:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
         <Card title="1. 과정 기본 정보" extra={<span className="text-xs text-(--ds-secondary)">* 필수 입력</span>} className={card}>
           <Form.Item name="name" label="과정명" rules={[{ required: true, whitespace: true, message: '과정명을 입력해 주세요.' }]}><Input maxLength={200} /></Form.Item>
-          <div className="grid gap-x-4 sm:grid-cols-2">
+          <div className="grid gap-x-3 sm:grid-cols-2 sm:max-[960px]:grid-cols-1 [&_.ant-picker]:min-w-0 [&_.ant-picker-input]:min-w-0">
             <Form.Item name="startDate" label="시작일" rules={required} {...dateFieldProps}><CalendarDatePicker {...pickerProps} /></Form.Item>
             <Form.Item name="endDate" label="종료일" {...dateFieldProps} dependencies={['startDate']} rules={[...required, ({ getFieldValue }) => ({
               validator: (_, value) => !value || !getFieldValue('startDate') || value >= getFieldValue('startDate')
@@ -137,7 +137,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
         <div className="grid min-w-0 gap-5">
           <Card title="2. 담당자 지정" className={card}>
             <Form.Item name="orgUnitId" label="소속 조직" rules={required}><Select options={organizations} /></Form.Item>
-            <Table<Option> size="middle" rowKey="value" dataSource={areas} pagination={false} scroll={{ x: 440 }}
+            <Table<Option> size="middle" rowKey="value" dataSource={areas} pagination={false} scroll={{ x: 250 }}
               className="[&_.ant-table-thead_th]:bg-(--ds-brandTintOnSurface)! [&_.ant-table-thead_th]:text-xs"
               columns={[
                 { title: '업무 영역', render: (_, area) => <strong>{area.label}</strong> },
@@ -150,7 +150,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
           </Card>
           {periodChanged && <Alert type="warning" showIcon title="기간을 변경하면 완료된 할 일은 유지되고 미완료 할 일의 마감이 재계산됩니다." />}
           {error && <Alert type="error" showIcon title={error} />}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 max-sm:[&_.ant-btn]:min-h-11">
             {initial && <Button disabled={saving} href={onBack ? undefined : cancelHref} onClick={onBack}>취소</Button>}
             <Button type="primary" htmlType="submit" loading={saving}>{initial ? '변경 저장' : '과정 생성'}</Button>
           </div>

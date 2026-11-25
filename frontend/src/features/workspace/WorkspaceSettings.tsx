@@ -79,12 +79,12 @@ function LeaderScope({ session, assignment, businessName }: { session?: AuthCont
     </div>
     <LeaderLoadState {...state} />
     {data && <div className="min-w-0 overflow-x-auto rounded-xl border border-solid border-(--ds-border)" tabIndex={0} role="region" aria-label="관리 범위 표">
-      <table className="w-full min-w-[420px] table-fixed border-collapse text-center text-[15px] leading-[1.5]">
+      <table className="w-full min-w-[420px] max-sm:min-w-0 table-fixed border-collapse text-center text-[15px] leading-[1.5] max-sm:text-[13px]">
         <thead className="bg-(--ds-brandTintOnSurface) text-(--ds-secondary)">
-          <tr>{['사업', '조직', '영역', '담당자'].map(label => <th key={label} scope="col" className="px-3 py-2 first:px-6 first:text-left">{label}</th>)}</tr>
+          <tr>{['사업', '조직', '영역', '담당자'].map(label => <th key={label} scope="col" className="px-3 py-2 first:px-6 first:text-left max-sm:px-1.5 max-sm:first:px-3">{label}</th>)}</tr>
         </thead>
-        <tbody className="[&_td]:border-0 [&_td]:border-t [&_td]:border-solid [&_td]:border-(--ds-border) [&_td]:px-3 [&_td]:py-4">
-          {data.map(item => <tr key={item.id}><td className="px-6! text-left">{businessName}</td><td>{item.organization}</td><td>{item.area}</td><td>{item.assignees}명</td></tr>)}
+        <tbody className="[&_td]:border-0 [&_td]:border-t [&_td]:border-solid [&_td]:border-(--ds-border) [&_td]:px-3 [&_td]:py-4 max-sm:[&_td]:px-1.5">
+          {data.map(item => <tr key={item.id}><td className="px-6! text-left max-sm:px-3!">{businessName}</td><td>{item.organization}</td><td>{item.area}</td><td>{item.assignees}명</td></tr>)}
           {data.length === 0 && <tr><td colSpan={4} className="text-(--ds-secondary)">조회할 수 있는 관리 범위가 없습니다.</td></tr>}
         </tbody>
       </table>
@@ -103,7 +103,14 @@ export function WorkspaceSettings({ role, session, assignment, businessName, man
     { label: '이메일', value: session?.user.email ?? 'preview@example.com' },
     { label: '역할', value: <span className="[&_.ds-status]:bg-(--ds-roleBadgeBg)! [&_.ds-status]:text-(--ds-roleBadge)!"><StatusTag tone="info">{roleName(role)}</StatusTag></span> },
   ];
-  return <div className="mx-auto grid w-[78.22%] max-w-[1600px] grid-cols-1 gap-6 pt-12 pb-10 max-[1000px]:w-auto max-[1000px]:px-6 max-[800px]:px-4 max-[800px]:pt-6">
+  return <div className="mx-auto grid w-[78.22%] max-w-[1600px] grid-cols-1 gap-6 pt-12 pb-10 max-[1000px]:w-auto max-[1000px]:px-8 max-[1000px]:pt-8 max-sm:px-5 max-sm:pt-5 max-sm:gap-4">
+    {role === "ADMIN" && managementActions && <section className="grid min-w-0 gap-5" aria-labelledby="settings-management">
+      <header className="rounded-lg bg-(--ds-brandTintOnPage) px-4 py-6">
+        <h1 id="settings-management" className="m-0 text-[28px] font-bold max-sm:text-2xl">설정</h1>
+        <p className="mt-2 text-sm text-(--ds-secondary)">서비스 토큰 · 마감 규칙 관리</p>
+      </header>
+      {managementActions}
+    </section>}
     <section className={card} aria-labelledby="settings-profile">
       <h2 id="settings-profile" className={heading}>내 정보</h2>
       <dl className="m-0 flex min-w-0 flex-wrap gap-x-20 gap-y-4 max-[800px]:gap-x-8">
@@ -115,10 +122,6 @@ export function WorkspaceSettings({ role, session, assignment, businessName, man
       <InfoNote>이름 · 이메일 · 역할은 관리자가 관리합니다. 바뀐 내용이 있으면 관리자에게 알려 주세요.</InfoNote>
     </section>
     {role === 'LEADER' && <LeaderScope session={session} assignment={assignment} businessName={businessName} />}
-    {role === 'ADMIN' && <section className={card} aria-labelledby="settings-admin-scope">
-      <h2 id="settings-admin-scope" className={heading}>운영 설정</h2>
-      {managementActions}
-    </section>}
     <section className={card} aria-labelledby="settings-display">
       <h2 id="settings-display" className={heading}>화면 설정</h2>
       <div className={row}>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Table } from 'antd';
+import { Button, Card } from 'antd';
 import { leaderApi } from '../features/leader/leaderApi.ts';
 import type { UserDto } from '../features/leader/leaderApi.ts';
 import { listAuditLogs } from './auditApi.ts';
@@ -53,48 +53,66 @@ export function AdminHomePreview({ live, userName, onNavigate, auditBusinessId }
     return () => controller.abort();
   }, [auditBusinessId, auditRevision]);
 
-  return <div className="grid items-start gap-5 xl:grid-cols-[minmax(220px,1fr)_minmax(0,4fr)]">
-    <Card className={card + " overflow-hidden [&_.ant-card-body]:p-0!"}>
-      <div className="h-20 bg-(--ds-brand)" />
-      <div className="grid justify-items-center gap-3 p-5">
-        <span className="relative -mt-20 size-[104px] overflow-hidden rounded-full bg-(--ds-workspace)"><img src={lionFace} alt="" className="absolute inset-[14%] size-[72%] object-contain" /></span>
-        <strong>{userName}</strong>
-        <span className="text-xs text-(--ds-secondary)">관리자</span>
-        <Button onClick={() => onNavigate('courses')}>담당 과정 ›</Button>
-      </div>
-    </Card>
-    <div className="grid min-w-0 gap-5">
-      <Card title="운영 관리 바로가기" className={card}>
-        <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-          {shortcuts.map(item => <button type="button" key={item.menu} onClick={() => onNavigate(item.menu)}
-            className="flex items-center gap-3 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) px-4 py-3 text-left text-(--ds-text) shadow-sm hover:border-(--ds-brand) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
-            <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-(--ds-brandTintOnSurface)"><span className={"relative block overflow-hidden " + item.crop}><img src={shortcutIllustrations} alt="" className={"absolute max-w-none " + item.image} /></span></span>
-            <span className="min-w-0 flex-1"><strong>{item.title}</strong><span className="mt-1 block text-xs">{item.description}</span></span>
-            <span aria-hidden="true">›</span>
-          </button>)}
+  return <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-[minmax(0,38fr)_minmax(0,62fr)]">
+    <div className="grid min-w-0 gap-4">
+      <Card className={card + " min-w-0 overflow-hidden [&_.ant-card-body]:p-0!"}>
+        <div className="h-[86px] bg-(--ds-brand)" />
+        <div className="grid justify-items-center gap-3 px-4 pb-6">
+          <span className="relative -mt-[62px] size-[104px] overflow-hidden rounded-full border border-(--ds-border) bg-(--ds-subtle)">
+            <img src={lionFace} alt="" className="absolute inset-[10%] size-[80%] object-contain" />
+          </span>
+          <strong>{userName}</strong>
+          <span className="text-xs text-(--ds-secondary)">관리자</span>
+          <Button className="h-11 w-full max-w-40" onClick={() => onNavigate('courses')}>담당 과정 ›</Button>
         </div>
       </Card>
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">
-        <Card title="최근 감사 이력" className={card} extra={<Button type="link" onClick={() => onNavigate('audit')}>전체 보기</Button>}>
-          {auditError ? <FeedbackState state="error" onRetry={() => reloadAudit(value => value + 1)} />
-            : auditBusinessId && !audit ? <FeedbackState state="loading" />
-            : audit?.length ? <ul className="m-0 grid list-none gap-3 p-0">{audit.map(row => <li key={row.id} className="grid gap-1 border-0 border-b border-solid border-(--ds-border) pb-3">
-              <strong>{auditLabels[row.action] ?? row.action}</strong>
-              <span className="text-xs text-(--ds-secondary)">{row.targetType} · {row.targetId}</span>
-              <time className="text-xs text-(--ds-secondary)" dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</time>
-            </li>)}</ul> : <FeedbackState state="empty" title="표시할 감사 이력이 없습니다." />}
-        </Card>
-        <Card title="가입 신청 · 요청 검토" className={card} extra={<Button type="link" onClick={() => onNavigate('users')}>사용자 · 권한 관리</Button>}>
-          {error ? <FeedbackState state="error" onRetry={() => reload(value => value + 1)} /> : <>
-            {pending && <p className="mb-3 text-sm font-semibold">가입 승인 대기 {pending.total}건</p>}
-            <Table size="small" rowKey="id" loading={live && !pending} pagination={false} dataSource={pending?.rows ?? []}
-              locale={{ emptyText: '표시할 가입 신청이 없습니다.' }} columns={[
-                { title: '신청자 / 대상', render: (_, row) => <><strong>{row.name}</strong><div className="text-xs text-(--ds-secondary)">{row.email}</div></> },
-                { title: '검토', render: () => <Button type="link" onClick={() => onNavigate('approvals')}>확인 ›</Button> },
-              ]} />
-          </>}
-        </Card>
-      </div>
+      {pending && <Card title="나의 업무 현황" className={card + " min-w-0"}>
+        <dl className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <dt className="text-(--ds-secondary)">가입 승인 대기</dt><dd className="font-bold">{pending.total}건</dd>
+        </dl>
+        <div className="mt-3 text-right">
+          <Button type="link" className="px-0!" onClick={() => onNavigate('approvals')}>내용 확인 →</Button>
+        </div>
+      </Card>}
     </div>
+
+    <div className="grid min-w-0 gap-4">
+      <Card title="가입 신청 · 요청 검토" className={card + " min-w-0 [&_.ant-card-head-wrapper]:flex-wrap [&_.ant-card-head-wrapper]:gap-x-2 [&_.ant-card-head-title]:whitespace-normal [&_.ant-card-extra]:ml-0! [&_.ant-card-body]:p-4!"}
+        extra={<Button type="link" className="px-0!" onClick={() => onNavigate('users')}>사용자 · 권한 관리 →</Button>}>
+        {error ? <FeedbackState state="error" onRetry={() => reload(value => value + 1)} />
+          : live && !pending ? <FeedbackState state="loading" />
+          : <>
+            {pending && <p className="mb-3 w-fit rounded bg-(--ds-dangerBg) px-2 py-1 text-xs font-semibold text-(--ds-danger)">가입 승인 대기 {pending.total}건</p>}
+            {pending?.rows.length ? <ul className="m-0 list-none rounded-lg border border-(--ds-border) p-0">
+              {pending.rows.map(row => <li key={row.id} className="flex min-w-0 items-center justify-between gap-2 border-0 border-b border-solid border-(--ds-border) px-3 py-2 last:border-b-0">
+                <span className="min-w-0"><strong className="block break-keep text-sm">{row.name}</strong><span className="block wrap-anywhere text-xs text-(--ds-secondary)">{row.email}</span></span>
+                <Button type="link" className="min-h-11 shrink-0 px-1!" onClick={() => onNavigate('approvals')}>확인 →</Button>
+              </li>)}
+            </ul> : <p className="rounded-lg border border-(--ds-border) p-3 text-sm text-(--ds-secondary)">표시할 가입 신청이 없습니다.</p>}
+          </>}
+      </Card>
+      <Card title="최근 감사 이력" className={card + " min-w-0 [&_.ant-card-body]:p-4!"} extra={<Button type="link" className="px-0!" onClick={() => onNavigate('audit')}>전체 보기 →</Button>}>
+        {auditError ? <FeedbackState state="error" onRetry={() => reloadAudit(value => value + 1)} />
+          : auditBusinessId && !audit ? <FeedbackState state="loading" />
+          : audit?.length ? <ul className="m-0 grid list-none gap-3 p-0">{audit.map(row => <li key={row.id} className="grid gap-2 border-0 border-b border-solid border-(--ds-border) pb-3 last:border-b-0 last:pb-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="rounded bg-(--ds-brandTintOnSurface) px-2 py-1 text-xs text-(--ds-link)">{auditLabels[row.action] ?? row.action}</strong>
+              <time className="text-xs text-(--ds-secondary)" dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</time>
+            </div>
+            <span className="wrap-anywhere text-sm text-(--ds-secondary)">{row.targetType} · {row.targetId}</span>
+          </li>)}</ul> : <p className="text-sm text-(--ds-secondary)">표시할 감사 이력이 없습니다.</p>}
+      </Card>
+    </div>
+
+    <Card title="운영 관리 바로가기" className={card + " min-w-0 sm:col-span-2 [&_.ant-card-body]:p-4!"}>
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        {shortcuts.map(item => <button type="button" key={item.menu} onClick={() => onNavigate(item.menu)}
+          className="flex min-h-20 min-w-0 items-center gap-3 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) px-3 py-3 text-left text-(--ds-text) hover:border-(--ds-brand) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
+          <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-(--ds-brandTintOnSurface)"><span className={"relative block overflow-hidden " + item.crop}><img src={shortcutIllustrations} alt="" className={"absolute max-w-none " + item.image} /></span></span>
+          <span className="min-w-0 flex-1 break-keep"><strong className="text-sm">{item.title}</strong><span className="mt-1 block text-xs">{item.description}</span></span>
+          <span aria-hidden="true">›</span>
+        </button>)}
+      </div>
+    </Card>
   </div>;
 }

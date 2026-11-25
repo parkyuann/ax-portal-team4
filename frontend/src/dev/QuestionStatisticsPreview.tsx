@@ -6,7 +6,7 @@ import { CalendarRangePicker, FeedbackState } from '../shared/design-system/inde
 import { usePreviewLoadState } from './usePreviewLoadState.ts';
 import { emptyQuestionFilter, filterQuestions, intentStatistics, noAnswerTypes, questionCounts, questionExamples, questionRatio, weeklyStatistics } from './questionStatistics.ts';
 import { reportCard, reportTable } from './ReportLayout.tsx';
-const statisticsCard = 'grid min-w-0 gap-5 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) p-6';
+const statisticsCard = 'grid min-w-0 grid-cols-1 gap-5 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) p-6 max-sm:p-4';
 const statisticsTitle = 'm-0 text-xl leading-7.5 font-extrabold';
 const statisticsCaption = 'm-0 text-xs leading-4.5 text-(--ds-secondary)';
 const themedControl = 'bg-(--ds-workspaceSurface)! text-(--ds-text)!';
@@ -40,25 +40,25 @@ export function QuestionStatisticsPreview({ businessId }: { businessId: string }
     </div>{invalid && <p role="alert">종료일은 시작일 이후여야 합니다.</p>}
     <p className="m-0 flex items-center gap-2.5 rounded-md bg-(--ds-brandTintOnPage) p-3.5 text-xs"><img src={infoIcon} alt="" className="shrink-0" />개인정보·질문 원문·사용자별 로그는 노출하지 않습니다. 아래 의도명은 통계용 분류이며 실제 질문 내용이 아닙니다.</p>
     {scenario === 'loading' || scenario === 'error' ? <FeedbackState state={scenario} onRetry={retry} /> : <>
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="질문 집계">
+      <section className="grid grid-cols-4 gap-4 max-sm:gap-2 max-sm:[&_.ant-card-body]:p-2!" aria-label="질문 집계">
         {[
           ['집계 질문', counts.total, '선택 기간'], ['응답 있음', counts.answered, questionRatio(counts.answered, counts.total)],
           ['답 없음', counts.noAnswer, questionRatio(counts.noAnswer, counts.total)], ['의도 분류', counts.intents, 'TOP 10'],
         ].map(([label, value, note]) => <Card key={label} className={reportCard + " [&_.ant-card-body]:px-5! [&_.ant-card-body]:py-3!"}>
-          <span className="text-xs text-(--ds-secondary)">{label}</span>
-          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2"><strong className={'text-[32px] leading-10 ' + (label === '답 없음' ? 'text-(--ds-brand)' : '')}>{value}</strong><span className="text-xs text-(--ds-secondary)">{note}</span></div>
+          <span className="break-keep text-xs text-(--ds-secondary) max-sm:text-[11px]">{label}</span>
+          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2"><strong className={'text-[32px] tabular-nums leading-10 max-sm:text-xl ' + (label === '답 없음' ? 'text-(--ds-brand)' : '')}>{value}</strong><span className="text-xs text-(--ds-secondary) max-sm:sr-only">{note}</span></div>
         </Card>)}
       </section>
       {!rows.length ? <FeedbackState state="empty" title={all.length ? '필터 결과가 없습니다.' : '집계할 질문 통계가 없습니다.'} onRetry={retry} /> : <>
-        <div className="grid min-w-0 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_340px]">
           <section aria-labelledby="question-ranking" className={statisticsCard}>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <h2 id="question-ranking" className={statisticsTitle}>TOP 10 질문 의도</h2>
               <span className={statisticsCaption}>질문 건수 내림차순</span>
             </div>
-            <Table className={reportTable + ' [&_.ant-table-container]:overflow-hidden [&_.ant-table-container]:rounded-lg! [&_.ant-table-container]:border [&_.ant-table-container]:border-solid [&_.ant-table-container]:border-(--ds-border) [&_.ant-table-cell]:px-6! [&_.ant-table-thead_th]:h-10.5 [&_.ant-table-thead_th]:py-0! [&_.ant-table-thead_th]:before:hidden [&_.ant-table-tbody_td]:h-13.75 [&_.ant-table-tbody_td]:py-0! [&_.ant-table-tbody_td]:text-(--ds-text)! [&_.ant-table-tbody_tr:last-child_td]:border-b-0!'}
-              size="small" rowKey="intent" dataSource={intents.slice(0, 10)} pagination={false} scroll={{ x: 630 }} columns={[
-                { title: '순위', width: 69, align: 'center', render: (_, _row, index) => <strong>{index + 1}</strong> },
+            <Table className={reportTable + ' [&_.ant-table-container]:overflow-hidden [&_.ant-table-container]:rounded-lg! [&_.ant-table-container]:border [&_.ant-table-container]:border-solid [&_.ant-table-container]:border-(--ds-border) [&_.ant-table-cell]:px-2! xl:[&_.ant-table-cell]:px-6! [&_.ant-table-thead_th]:h-10.5 [&_.ant-table-thead_th]:py-0! [&_.ant-table-thead_th]:before:hidden [&_.ant-table-tbody_td]:h-13.75 [&_.ant-table-tbody_td]:py-0! [&_.ant-table-tbody_td]:text-(--ds-text)! [&_.ant-table-tbody_tr:last-child_td]:border-b-0!'}
+              size="small" rowKey="intent" dataSource={intents.slice(0, 10)} pagination={false} scroll={{ x: 520 }} columns={[
+                { title: '순위', width: 48, align: 'center', render: (_, _row, index) => <strong>{index + 1}</strong> },
                 { title: '통계용 의도 분류', width: '22%', render: (_, row) => <Button type="link" className="h-auto! whitespace-normal p-0! text-left text-[13px]! font-normal! text-(--ds-text)! hover:underline" onClick={() => setSelected(row.intent)}>{row.intent}</Button> },
                 { title: '질문', dataIndex: 'total' },
                 { title: '비중', render: (_, row) => <Ratio numerator={row.total} denominator={counts.total} /> },
@@ -67,7 +67,7 @@ export function QuestionStatisticsPreview({ businessId }: { businessId: string }
               ]} />
             <p className={statisticsCaption}>개별 사용자나 질문 원문은 표시하지 않습니다.</p>
           </section>
-          <div className="grid min-w-0 gap-5">
+          <div className="grid min-w-0 gap-5 sm:max-2xl:grid-cols-2">
             <section aria-labelledby="no-answer-summary" className={statisticsCard}>
               <div className="flex items-center justify-between gap-3">
                 <h2 id="no-answer-summary" className={statisticsTitle}>답 없음 요약</h2>

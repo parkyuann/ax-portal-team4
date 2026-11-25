@@ -8,7 +8,7 @@ import search from '../features/leader/assets/member-search.svg';
 import history from '../features/leader/assets/history.svg';
 import back from '../features/leader/assets/back.svg';
 import { LeaderAvatar } from '../features/leader/leaderView.tsx';
-import { FeedbackState, StatusTag } from '../shared/design-system/index.ts';
+import { FeedbackState, StatusTag, useMediaQuery } from '../shared/design-system/index.ts';
 
 const labels = { ASSIGNEE: '담당자', LEADER: '리더', ADMIN: '관리자', VIEWER: '열람 전용' };
 type Fields = { orgUnitId: string; areaIds: string[]; role: 'ASSIGNEE' | 'LEADER' };
@@ -162,10 +162,13 @@ export function AdminUsers({ businessId, businessName, approvals, onNavigate }: 
   </Form>;
 
   const rows = result?.items.filter(row => !roleFilter || row.roles.some(item => item.role === roleFilter)) ?? [];
-  const editing = Boolean(selected && !approvals);
+  // 옆 패널을 둘 폭(1280px 이상)이 없으면 목록 아래로 밀리지 않게 권한 편집을 팝업으로 연다.
+  const sidePanel = useMediaQuery('(min-width: 1280px)');
+  const editingOpen = Boolean(selected && !approvals);
+  const editing = editingOpen && sidePanel;
   const columns = approvals ? ['신청자 / 계정', '소속 조직', '소속 영역', '요청 역할', '신청 일시', '처리'] : ['사용자 / 계정', '조직', '영역', '역할'];
 
-  return <div className={`mx-auto grid w-full max-w-[1664px] gap-6 px-4 min-[1200px]:px-0 ${controls}`}>
+  return <div className={`mx-auto grid w-full max-w-[1664px] min-w-0 grid-cols-1 gap-6 max-sm:gap-4 ${controls}`}>
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="grid gap-2">
         <h1 className="m-0 text-[28px] leading-[42px] font-bold">{approvals ? '가입 승인 대기' : '사용자 권한'}</h1>
@@ -179,7 +182,7 @@ export function AdminUsers({ businessId, businessName, approvals, onNavigate }: 
       </div>
     </header>
 
-    {approvals && <div className="mb-2 grid gap-4 sm:grid-cols-3">
+    {approvals && <div className="mb-2 grid grid-cols-3 gap-4 max-sm:gap-2 max-sm:[&_.ant-card-body]:p-2!">
       {[
         { label: '가입 승인 대기', value: pendingCount, detail: '전체 신청' },
         { label: '오늘 승인', detail: '집계 데이터 없음' },
@@ -215,17 +218,17 @@ export function AdminUsers({ businessId, businessName, approvals, onNavigate }: 
           {result && <span className="text-xs text-(--ds-secondary)">전체 {result.totalElements}명</span>}
         </div>}
         {loadError ? <FeedbackState state="error" onRetry={retry} /> : <>
-          <div className={approvals ? 'overflow-x-auto' : 'overflow-x-auto rounded-xl border border-(--ds-border)'}>
-            <table className={'w-full table-fixed border-collapse text-[13px] ' + (approvals ? 'min-w-[760px]' : 'min-w-[520px]')}>
-              {approvals && <colgroup><col className="w-[23%]" />{columns.slice(1).map(column => <col key={column} />)}</colgroup>}
+          <div className="overflow-x-auto rounded-xl border border-(--ds-border)" tabIndex={0} role="region" aria-label={approvals ? '가입 승인 대기 표' : '사용자 권한 표'}>
+            <table className={'w-full table-fixed border-collapse text-[13px] ' + (approvals ? 'min-w-[568px] xl:min-w-[760px]' : 'min-w-[520px]')}>
+              {approvals && <colgroup><col className="w-[23%]" />{columns.slice(1, -1).map(column => <col key={column} />)}<col className="w-[128px] xl:w-[140px]" /></colgroup>}
               <thead className="bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary)">
-                <tr>{columns.map((column, index) => <th scope="col" key={column} className={'h-[50px] font-semibold ' + (index === 0 ? 'px-6 text-left' : 'px-2 text-center')}>{column}</th>)}</tr>
+                <tr>{columns.map((column, index) => <th scope="col" key={column} className={'h-[50px] font-semibold ' + (index === 0 ? 'px-3 text-left xl:px-6' : 'px-2 text-center')}>{column}</th>)}</tr>
               </thead>
               <tbody>
                 {rows.map(row => <tr key={row.id} className={`border-t border-(--ds-border) ${editing ? 'h-20' : 'h-[84px]'} ${row.id === selected?.id ? 'bg-(--ds-subtle)' : ''}`}>
-                  <td className="px-6 py-3">
+                  <td className="px-3 py-3 xl:px-6">
                     <button type="button" aria-expanded={approvals ? undefined : row.id === selected?.id} className="flex max-w-full items-start gap-2 border-0 bg-transparent p-0 text-left text-inherit [font:inherit]" onClick={() => selectUser(row)}>
-                      <LeaderAvatar /><span className="grid min-w-0 gap-1.5"><strong>{row.name}</strong><span className="truncate text-xs text-(--ds-secondary)" title={row.email}>{row.email}</span></span>
+                      <LeaderAvatar /><span className="grid min-w-0 gap-1.5"><strong>{row.name}</strong><span className="truncate text-xs text-(--ds-secondary) max-xl:whitespace-normal max-xl:break-all" title={row.email}>{row.email}</span></span>
                     </button>
                   </td>
                   <td className="px-2 text-center">{orgName(row)}</td>
@@ -237,7 +240,7 @@ export function AdminUsers({ businessId, businessName, approvals, onNavigate }: 
                   </td>
                   {approvals && <>
                     <td className="px-2 text-center text-xs text-(--ds-secondary)">{row.appliedAt ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(row.appliedAt)) : '—'}</td>
-                    <td className="px-2"><div className="flex justify-center gap-2">
+                    <td className="px-2"><div className="flex justify-center gap-1 [&_.ant-btn]:px-2 xl:gap-2 xl:[&_.ant-btn]:px-3">
                       <Button type="primary" className="h-[38px]" onClick={() => selectUser(row)}>승인</Button>
                       <Button danger className="h-[38px]" onClick={() => { setRejection(row); setReason(''); setError(''); setNotice(''); }}>거절</Button>
                     </div></td>
@@ -260,6 +263,14 @@ export function AdminUsers({ businessId, businessName, approvals, onNavigate }: 
       </section>}
     </div>
 
+    <Modal title={<span className="sr-only">권한 편집</span>} open={editingOpen && !sidePanel} destroyOnHidden width={520} centered footer={null} closable={false}
+      classNames={reviewModalStyles} onCancel={() => { if (!busy) setSelected(undefined); }}>
+      {!sidePanel && editingOpen && <div className="grid min-w-0 gap-3">
+        <button type="button" className={iconButton} aria-label="권한 편집 닫기" disabled={busy} onClick={() => setSelected(undefined)}><img src={back} alt="" /></button>
+        <h2 className="m-0 text-xl font-bold">권한 편집</h2>
+        {selectedForm}
+      </div>}
+    </Modal>
     <Modal title={<span className="sr-only">가입 승인 검토</span>} open={approvals && Boolean(selected)} destroyOnHidden width={483} centered footer={null} closable={false}
       classNames={reviewModalStyles} onCancel={closeApproval}>
       {approvals && selectedForm}

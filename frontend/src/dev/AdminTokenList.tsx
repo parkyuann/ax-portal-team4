@@ -135,19 +135,19 @@ export function AdminTokenList({ businessId, businesses }: { businessId: string;
 
   const names = new Map(businesses.map(business => [business.id, business.name]));
   const scopeLabel = (row: ApiClient) => row.businessIds.map(id => names.get(id) ?? id).join(', ');
-  return <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+  return <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
     <div className="grid min-w-0 gap-5">
       <AdminSettingsPanel title="서비스 토큰 목록">
         {notice && <Alert type="success" showIcon title={notice} />}
         {listError ? <FeedbackState state="error" title="토큰 목록을 불러오지 못했습니다." onRetry={() => reload(value => value + 1)} />
           : <Table<ApiClient> className={settingsTableClass} rowKey="id" loading={!result} dataSource={result?.items}
             pagination={{ current: page, pageSize, total: result?.totalElements, showSizeChanger: false, onChange: setPage }}
-            scroll={{ x: 575 }} columns={[
-              { title: '토큰명 / 발급', render: (_, row) => <><strong>{row.name}</strong><div className="text-xs text-(--ds-secondary)">{dateLabel(row.createdAt)}</div></> },
-              { title: 'Scope', render: (_, row) => scopeLabel(row) },
-              { title: '권한', render: () => '읽기 전용' },
-              { title: '상태', render: (_, row) => <StatusTag tone={row.revokedAt ? 'info' : 'success'}>{row.revokedAt ? '폐기' : '활성'}</StatusTag> },
-              { title: '관리', render: (_, row) => row.revokedAt ? <span className="text-xs text-(--ds-secondary)">{dateLabel(row.revokedAt)}</span> : <Button danger size="small" disabled={busy} onClick={() => { setError(''); setRevokeConfirmed(false); setRevoking(row); }}>폐기하기</Button> },
+            tableLayout="fixed" scroll={{ x: 520 }} columns={[
+              { title: '토큰명 / 발급', width: '32%', render: (_, row) => <><strong className="wrap-anywhere">{row.name}</strong><div className="text-xs text-(--ds-secondary)">{dateLabel(row.createdAt)}</div></> },
+              { title: 'Scope', width: '18%', render: (_, row) => scopeLabel(row) },
+              { title: '권한', width: '15%', render: () => <span className="whitespace-nowrap">읽기 전용</span> },
+              { title: '상태', width: '13%', render: (_, row) => <StatusTag tone={row.revokedAt ? 'info' : 'success'}>{row.revokedAt ? '폐기' : '활성'}</StatusTag> },
+              { title: '관리', width: '22%', render: (_, row) => row.revokedAt ? <span className="text-xs text-(--ds-secondary)">{dateLabel(row.revokedAt)}</span> : <Button danger size="small" disabled={busy} onClick={() => { setError(''); setRevokeConfirmed(false); setRevoking(row); }}>폐기하기</Button> },
             ]} />}
       </AdminSettingsPanel>
       <AdminSettingsPanel title="보안 안내 · 서버 검증 동작">

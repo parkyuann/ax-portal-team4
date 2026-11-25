@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Modal, Table, Tabs } from 'antd';
+import { Alert, Button, Modal, Pagination, Table, Tabs } from 'antd';
 import { ApiError, request } from '../features/auth/authApi.ts';
 import type { Page } from '../features/leader/leaderApi.ts';
 import { StatusTag } from '../shared/design-system/index.ts';
@@ -16,6 +16,18 @@ const labels = { ADD: '추가', CHANGE: '변경', UNCHANGED: '유지', ERROR: '�
 const fieldLabels: Record<string, string> = { date: '날짜', name: '이름', source: '출처' };
 const display = (value: unknown) => value == null ? '—' : typeof value === 'string' ? value : JSON.stringify(value);
 const pageSize = 6;
+
+function ImportRowStatus({ status }: { status: ImportRow['status'] }) {
+  return <StatusTag tone={status === 'ADD' ? 'success' : status === 'ERROR' ? 'danger' : status === 'CHANGE' ? 'warning' : 'neutral'}>{labels[status]}</StatusTag>;
+}
+
+function ImportRowChanges({ row }: { row: ImportRow }) {
+  return <div className="grid min-w-0 gap-1 wrap-anywhere">
+    {row.changes.map(change => <span key={change.field}>{fieldLabels[change.field] ?? change.field} · {display(change.before)} → {display(change.after)}</span>)}
+    {[...row.errors, ...row.warnings].map((issue, index) => <span key={index}>{issue.message}</span>)}
+    {!row.changes.length && !row.errors.length && !row.warnings.length && '—'}
+  </div>;
+}
 
 export function AdminSettingsRestore({ kinds }: { kinds: readonly Kind[] }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -114,12 +126,12 @@ export function AdminSettingsRestore({ kinds }: { kinds: readonly Kind[] }) {
   const total = job ? count + job.counts.unchanged + job.counts.error : 0;
   const category = kinds.find(kind => kind.value === job?.kind.toLowerCase())?.label;
   const sizeLabel = fileSize >= 1024 ? `${Math.round(fileSize / 1024).toLocaleString('ko-KR')} KB` : `${fileSize} B`;
-  const summary = job ? [
-    { label: '추가', count: job.counts.added, color: 'bg-(--ds-successBg) text-(--ds-success)' },
-    { label: '변경', count: job.counts.changed, color: 'bg-(--ds-dangerBg) text-(--ds-danger)' },
-    { label: '유지', count: job.counts.unchanged, color: 'bg-(--ds-subtle) text-(--ds-secondary)' },
-    ...(job.counts.error ? [{ label: '오류', count: job.counts.error, color: 'bg-(--ds-dangerBg) text-(--ds-danger)' }] : []),
-  ] : [];
+  const summary = [
+    { label: '추가', count: job?.counts.added, color: 'bg-(--ds-successBg) text-(--ds-success)' },
+    { label: '변경', count: job?.counts.changed, color: 'bg-(--ds-dangerBg) text-(--ds-danger)' },
+    { label: '유지', count: job?.counts.unchanged, color: 'bg-(--ds-subtle) text-(--ds-secondary)' },
+    ...(job?.counts.error ? [{ label: '오류', count: job.counts.error, color: 'bg-(--ds-dangerBg) text-(--ds-danger)' }] : []),
+  ];
   return <AdminSettingsPanel title="설정 가져오기" extra={<span className="text-xs text-(--ds-secondary)">JSON</span>}>
     <div className="flex min-h-[148px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-(--ds-border) bg-(--ds-page) px-6 py-4 text-center">
       <img src={uploadIcon} alt="" />
@@ -137,25 +149,26 @@ export function AdminSettingsRestore({ kinds }: { kinds: readonly Kind[] }) {
     </div>
     {error && !details && !confirm && <Alert type="error" showIcon title={error} />}
     {job?.status === 'APPLIED' && <Alert type="success" showIcon title="설정을 적용했습니다." />}
-    {job?.status === 'PREVIEW' && <div className="flex flex-wrap items-center justify-end gap-3 xl:pr-20">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    {job?.status !== 'APPLIED' && <div className="flex flex-wrap items-center justify-between gap-4 border-0 border-t border-solid border-(--ds-border) pt-4" aria-label="반영 예정 요약">
+      <div className="grid min-w-0 gap-2">
         <h3 className="m-0 text-lg font-extrabold">반영 예정 요약</h3>
-        <div className="flex flex-wrap items-center gap-x-[25px] gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {summary.map(item => <span key={item.label} className="inline-flex items-center gap-[5px] whitespace-nowrap text-[13px] font-bold">
-            <span className={'inline-flex h-6 items-center rounded-sm px-2 text-xs ' + item.color}>{item.label}</span>{item.count}건
+            <span className={'inline-flex h-6 items-center rounded-sm px-2 text-xs ' + item.color}>{item.label}</span>{item.count === undefined ? '—' : item.count + '건'}
           </span>)}
         </div>
       </div>
-      <div className="flex gap-2 [&_.ant-btn]:h-[38px]! [&_.ant-btn]:rounded-md! [&_.ant-btn]:px-3.5! [&_.ant-btn]:text-[13px] [&_.ant-btn]:font-bold">
-        <Button disabled={busy} onClick={() => setDetails(true)}>상세 내역 보기</Button>
+      {!job && <p role="status" className="basis-full text-sm text-(--ds-secondary)">JSON 파일을 선택하면 변경 내역을 확인할 수 있습니다.</p>}
+      <div className="ml-auto flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:[&>.ant-btn]:flex-1 [&_.ant-btn]:min-h-11! [&_.ant-btn]:rounded-md! [&_.ant-btn]:px-3.5! [&_.ant-btn]:text-[13px] [&_.ant-btn]:font-bold">
+        <Button disabled={busy || job?.status !== 'PREVIEW'} onClick={() => setDetails(true)}>상세 내역 보기</Button>
         <Button type="primary" disabled={busy || !canApply} onClick={() => setConfirm(true)}>적용하기</Button>
       </div>
     </div>}
-    <Modal open={details && !confirm} centered width={1268} footer={null} onCancel={() => setDetails(false)}
-      classNames={{ container: 'max-h-[calc(100dvh-64px)] overflow-y-auto rounded-2xl bg-(--ds-workspaceSurface) p-5! sm:p-9!' }}
+    <Modal open={details && !confirm} centered width={1268} className="max-xl:max-w-[min(590px,calc(100vw-24px))]!" footer={null} onCancel={() => setDetails(false)}
+      classNames={{ container: 'max-h-[calc(100dvh-48px)] overflow-y-auto rounded-2xl bg-(--ds-workspaceSurface) p-4! sm:p-6! xl:p-9!' }}
       title={<><Button type="text" aria-label="뒤로" icon={<img src={backIcon} alt="" />} onClick={() => setDetails(false)} /><span className="mt-3 block text-xl font-extrabold">파일 상세 내역</span></>}>
-      <div className="grid gap-4 pt-3">
-        <p className="m-0 flex items-center gap-2 rounded-lg bg-(--ds-brandTintOnSurface) p-4"><img src={archiveIcon} alt="" /><strong>대상 파일</strong> {job?.fileName}</p>
+      <div className="grid min-w-0 grid-cols-1 gap-4 pt-3">
+        <p className="m-0 flex items-center gap-2 rounded-lg bg-(--ds-brandTintOnSurface) p-4"><img src={archiveIcon} alt="" /><strong className="shrink-0">대상 파일</strong><span className="min-w-0 wrap-anywhere">{job?.fileName}</span></p>
         <h2 className="m-0 text-lg font-extrabold">상세 내역</h2>
         <Tabs activeKey={tab} onChange={value => { setTab(value); setPage(1); }} items={[
           { key: 'all', label: `전체 ${total}` }, { key: 'ADD', label: `추가 ${job?.counts.added ?? 0}` },
@@ -163,37 +176,48 @@ export function AdminSettingsRestore({ kinds }: { kinds: readonly Kind[] }) {
         ]} />
         {rowError ? <Alert type="error" showIcon title="상세 내역을 불러오지 못했습니다."
           action={<Button onClick={() => setReload(value => value + 1)}>다시 시도</Button>} />
-          : <Table<ImportRow> className={settingsTableClass} rowKey="rowNumber" loading={!rows} dataSource={rows?.items}
-            scroll={{ x: 700 }} pagination={{ current: page, pageSize, total: rows?.totalElements, onChange: setPage, showSizeChanger: false }}
+          : <>
+          <Table<ImportRow> className={settingsTableClass + " max-sm:hidden! max-xl:[&_.ant-table-cell]:px-2! [&_.ant-table-cell]:wrap-anywhere"} rowKey="rowNumber" loading={!rows} dataSource={rows?.items}
+            scroll={{ x: 510 }} pagination={{ current: page, pageSize, total: rows?.totalElements, onChange: setPage, showSizeChanger: false }}
             columns={[
-              { title: '라인', dataIndex: 'rowNumber', width: 70 },
-              { title: '판정', width: 95, render: (_, row) => <StatusTag tone={row.status === 'ADD' ? 'success' : row.status === 'ERROR' ? 'danger' : row.status === 'CHANGE' ? 'warning' : 'neutral'}>{labels[row.status]}</StatusTag> },
+              { title: '라인', dataIndex: 'rowNumber', width: 48 },
+              { title: '판정', width: 62, render: (_, row) => <ImportRowStatus status={row.status} /> },
               { title: '카테고리', render: () => category },
               { title: '항목 식별자', render: (_, row) => <strong>{row.key ?? '—'}</strong> },
-              { title: '변경 상세 내용 (기존 → 파일)', render: (_, row) => <div className="grid gap-1">
-                {row.changes.map(change => <span key={change.field}>{fieldLabels[change.field] ?? change.field} · {display(change.before)} → {display(change.after)}</span>)}
-                {[...row.errors, ...row.warnings].map((issue, index) => <span key={index}>{issue.message}</span>)}
-                {!row.changes.length && !row.errors.length && !row.warnings.length && '—'}
-              </div> },
-            ]} />}
+              { title: '변경 상세 내용 (기존 → 파일)', render: (_, row) => <ImportRowChanges row={row} /> },
+            ]} />
+          <div className="sm:hidden">
+            {!rows ? <p role="status" className="text-sm text-(--ds-secondary)">상세 내역을 불러오는 중입니다.</p>
+              : rows.items.length ? <ul className="m-0 grid list-none divide-y divide-(--ds-border) rounded-lg border border-(--ds-border) p-0">
+                {rows.items.map(row => <li key={row.rowNumber} className="grid min-w-0 gap-2 p-3 text-sm wrap-anywhere">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-(--ds-secondary)">
+                    <span>{row.rowNumber}행</span><ImportRowStatus status={row.status} /><span>{category}</span>
+                  </div>
+                  <strong>{row.key ?? '—'}</strong>
+                  <ImportRowChanges row={row} />
+                </li>)}
+              </ul> : <p className="text-sm text-(--ds-secondary)">표시할 내역이 없습니다.</p>}
+            {(rows?.totalElements ?? 0) > pageSize && <Pagination className="mt-3 justify-center" size="small" current={page} pageSize={pageSize} total={rows?.totalElements} onChange={setPage} showSizeChanger={false} />}
+          </div>
+          </>}
         <p className="m-0 flex items-center gap-2 rounded-lg bg-(--ds-brandTintOnSurface) p-3">
           <img src={infoIcon} alt="" />{job?.counts.error ? '오류가 있는 항목을 수정하고 파일을 다시 선택해 주세요.' : `설정을 적용하면 변경 ${count}건이 반영됩니다.`}
         </p>
         {error && !confirm && <Alert type="error" showIcon title={error} />}
-        <div className="flex justify-end gap-3">
+        <div className="flex flex-wrap justify-end gap-3 [&_.ant-btn]:min-h-11">
           <Button onClick={() => setDetails(false)}>닫기</Button>
           <Button type="primary" disabled={!canApply || busy || !rows} onClick={() => setConfirm(true)}>설정 적용하기</Button>
         </div>
       </div>
     </Modal>
-    <Modal open={confirm} centered width={483} footer={null} closable={!busy} keyboard={!busy} mask={{ closable: false }}
+    <Modal open={confirm} centered width={483} className="max-xl:max-w-[min(382px,calc(100vw-24px))]!" footer={null} closable={!busy} keyboard={!busy} mask={{ closable: false }}
       onCancel={() => { if (!lock.current) setConfirm(false); }}
-      classNames={{ container: 'rounded-xl border border-(--ds-border) bg-(--ds-workspaceSurface) p-6' }}
+      classNames={{ container: 'rounded-xl border border-(--ds-border) bg-(--ds-workspaceSurface) p-6! max-sm:p-4!' }}
       title={<><Button type="text" disabled={busy} aria-label="뒤로" icon={<img src={backIcon} alt="" />} onClick={() => setConfirm(false)} /><span className="mt-3 block text-xl font-extrabold">적용하시겠습니까?</span></>}>
       <div className="grid gap-6 pt-4">
         <p className="m-0 grid gap-2 rounded-xl bg-(--ds-brandTintOnSurface) p-4"><img src={infoIcon} alt="" />적용하기를 누르면 {category} 변경 {count}건이 반영됩니다.</p>
         {error && <Alert type="error" showIcon title={error} />}
-        <Button block type="primary" disabled={!canApply} loading={busy} onClick={() => void apply()}>적용하기</Button>
+        <Button block type="primary" className="min-h-11" disabled={!canApply} loading={busy} onClick={() => void apply()}>적용하기</Button>
       </div>
     </Modal>
   </AdminSettingsPanel>;

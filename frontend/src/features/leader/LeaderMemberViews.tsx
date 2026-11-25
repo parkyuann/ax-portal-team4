@@ -5,7 +5,7 @@ import { Alert, Input, Modal, Pagination } from 'antd';
 import { ApiError } from '../auth/authApi.ts';
 import type { UserDto } from './leaderApi.ts';
 import type { LeaderDataSource } from './leaderData.ts';
-import { FeedbackState, useDesignSystem } from '../../shared/design-system/index.ts';
+import { FeedbackState, useDesignSystem, useMediaQuery } from '../../shared/design-system/index.ts';
 import { LabelContext, LeaderAvatar, LeaderBadge, LeaderLoadState, useLabels, useLeaderLoad } from './leaderView.tsx';
 import { leaderUi as ui } from './leaderUi.ts';
 import historyIcon from './assets/history.svg';
@@ -50,13 +50,16 @@ export function LeaderMembers({ source, pending, onNavigate }: { source: LeaderD
   const result = useLeaderLoad(signal => source.users(pending, search, page, signal, { orgUnitId }), [source, pending, search, page, orgUnitId]);
   const approvals = useLeaderLoad(signal => source.users(true, '', 1, signal), [source, notice]);
   const filtered = (result.data?.items ?? []).filter(user => !role || user.roles.some(item => item.role === role));
-  const expanded = selected && action === 'detail';
+  const detailOpen = Boolean(selected && action === 'detail');
+  // 옆 패널을 둘 폭이 없으면 목록 아래로 밀리지 않게 권한 정보를 팝업으로 연다.
+  const sidePanel = useMediaQuery('(min-width: 1150px)');
+  const expanded = detailOpen && sidePanel;
   const selectedPanel = selected && <MemberPanel key={selected.id} source={source} userId={selected.id} onClose={() => select(undefined)} />;
   function changed(label: string) {
     if (selected) setHistory(items => [{ name: selected.name, action: label, at: new Date().toISOString() }, ...items]);
     select(undefined); setNotice(label); result.retry(); approvals.retry();
   }
-  return <div className={`leader-members-page grid gap-6 py-12 ${expanded ? 'px-[100px]' : 'px-[200px]'} max-[1500px]:px-12 max-[800px]:px-4 max-[800px]:py-6`}>
+  return <div className={`leader-members-page grid min-w-0 grid-cols-1 gap-6 py-12 ${expanded ? 'px-[100px]' : 'px-[200px]'} max-[1500px]:px-12 max-[1100px]:px-8 max-[1100px]:py-8 max-sm:px-5 max-sm:py-5`}>
     <MemberDirectoryHeader pending={pending}>{!pending && <button className={ui.primary} onClick={() => onNavigate('leader-approvals')}><LeaderIcon name="memberBell" />가입 승인 대기 {approvals.data?.totalElements ?? '—'}</button>}<button className={ui.button} onClick={() => showHistory(true)}><img src={historyIcon} alt="" />{pending ? '처리 이력 보기' : '권한 변경 이력'}</button></MemberDirectoryHeader>
     {pending && <MemberApprovalSummary count={approvals.data?.totalElements} approved={source.presentation?.approvalStats?.approvedToday} rejected={source.presentation?.approvalStats?.rejectedToday} />}
     <p className="flex items-center gap-2.5 rounded-md bg-(--ds-brandTintOnSurface) p-3.5 text-[13px]"><img src={infoIcon} alt="" /><span>{pending ? '리더는 허용된 조직·영역의 신청만 승인할 수 있습니다.' : '리더는 허용된 조직·영역의 신청을 승인할 수 있습니다. 기존 사용자 권한 변경은 관리자에게 요청합니다.'}</span></p>
@@ -85,6 +88,7 @@ export function LeaderMembers({ source, pending, onNavigate }: { source: LeaderD
       </section>
       {expanded && <section className={`${ui.card} min-h-[698px] border border-solid border-(--ds-border)`}>{selectedPanel}</section>}
     </div>
+    <Modal open={detailOpen && !sidePanel} centered width={483} getContainer={getContainer} onCancel={() => select(undefined)} closable={false} footer={null} destroyOnHidden className={ui.modal}>{!sidePanel && selectedPanel}</Modal>
     {selected && action !== 'detail' && <MemberDecision key={`${selected.id}:${action}`} source={source} userId={selected.id} action={action} onClose={() => select(undefined)} onChanged={changed} />}
     <Modal open={historyOpen} title={pending ? '처리 이력' : '권한 변경 이력'} getContainer={getContainer} onCancel={() => showHistory(false)} footer={<button className={ui.button} onClick={() => showHistory(false)}>확인</button>}>
       <p className="mb-4 text-sm text-(--ds-secondary)">전체 이력 조회 API는 아직 연결되지 않았습니다. 이 화면에서 처리한 결과만 표시합니다.</p>

@@ -30,18 +30,18 @@ export function EnvironmentPreview({ businessId, session, onResetChat, onLogout 
   const [tab, setTab] = useState<(typeof settings)[number]>();
   const live = Boolean(session);
   if (!tab) return <WorkspaceSettings role="ADMIN" session={session} businessName="" onResetChat={onResetChat} onLogout={onLogout} managementActions={
-    <div className="grid min-w-0 gap-3 lg:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {settings.map(item => <button key={item.key} type="button" onClick={() => setTab(item)}
-        className="flex min-w-0 items-center gap-3 rounded-lg border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) p-3 text-left text-(--ds-text) hover:bg-(--ds-subtle) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
+        className="flex min-h-24 min-w-0 items-start gap-3 rounded-xl border-0 bg-(--ds-workspaceSurface) p-4 shadow-(--ds-shadow) text-left text-(--ds-text) hover:bg-(--ds-subtle) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
         <SettingIcon crop={item.crop} /><span className="flex-1"><strong>{item.label}</strong><span className="mt-2 block text-xs">{item.description}</span></span>
         <span aria-hidden="true">›</span>
       </button>)}
     </div>} />;
 
-  return <div className="px-14 pt-12 pb-8 max-[800px]:px-4 max-[800px]:py-6"><div className="mx-auto grid max-w-[1664px] items-start gap-5 lg:grid-cols-[minmax(190px,272px)_minmax(0,1fr)] lg:gap-9">
+  return <div className={`px-14 pt-12 pb-8 max-[1100px]:px-8 max-[1100px]:py-8 max-sm:px-5 max-sm:py-5 ${tab.key === "backup" ? "pb-28!" : ""}`}><div className="mx-auto grid max-w-[1664px] items-start gap-5 lg:grid-cols-[minmax(190px,272px)_minmax(0,1fr)] lg:gap-9">
     <nav aria-label="설정 메뉴" className="grid gap-3">
       {settings.map(item => <button key={item.key} type="button" aria-current={tab === item ? 'page' : undefined}
-        onClick={() => setTab(item)} className="flex min-h-[52px] items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2 text-left font-semibold text-(--ds-text) hover:bg-(--ds-workspaceSurface) aria-[current=page]:bg-(--ds-workspaceSurface) aria-[current=page]:shadow-sm"><SettingIcon crop={item.crop} compact /><span className="flex-1">{item.label}</span>{tab === item && <span aria-hidden="true">›</span>}</button>)}
+        onClick={() => setTab(item)} className="flex min-h-[52px] items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2 max-lg:hidden text-left font-semibold text-(--ds-text) hover:bg-(--ds-workspaceSurface) aria-[current=page]:bg-(--ds-workspaceSurface) aria-[current=page]:shadow-sm"><SettingIcon crop={item.crop} compact /><span className="flex-1">{item.label}</span>{tab === item && <span aria-hidden="true">›</span>}</button>)}
       <button type="button" className="border-0 bg-transparent px-4 py-2 text-left text-(--ds-secondary)" onClick={() => setTab(undefined)}>‹ 설정 홈</button>
     </nav>
     <section className="grid min-w-0 gap-5">

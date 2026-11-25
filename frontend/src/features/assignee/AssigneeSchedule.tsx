@@ -15,7 +15,7 @@ export function AssigneeSchedule({ today, schedules }: { today: string; schedule
   const selectedEvents = schedules.filter(item => selected >= item.startDate && selected <= item.endDate);
   const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
   const events = selectedEvents.length ? selectedEvents : schedules.filter(item => item.endDate >= monthStart).slice(0, 3);
-  return <section className="min-w-0 rounded-(--ds-radius-card) bg-(--ds-workspaceSurface) p-6 shadow-(--ds-shadow) min-[1401px]:min-h-[322px]" aria-labelledby="assignee-calendar-title">
+  return <section className="min-w-0 rounded-(--ds-radius-card) bg-(--ds-workspaceSurface) p-6 shadow-(--ds-shadow) min-[1401px]:min-h-[322px] sm:max-[1100px]:col-span-2 max-sm:order-5 max-sm:p-5" aria-labelledby="assignee-calendar-title">
     <div className="grid h-full grid-cols-[minmax(0,251fr)_minmax(0,358fr)] gap-6 max-[600px]:grid-cols-1">
       <div className="min-w-0">
         <header className="mb-4 flex items-center justify-between gap-2"><h2 id="assignee-calendar-title" className="m-0 text-lg font-bold">일정</h2><div className="flex min-w-0 gap-2"><Select size="small" aria-label="일정 연도" value={year} onChange={value => { setYear(value); setSelected(`${value}-${String(month).padStart(2, "0")}-01`); }} options={years.map(value => ({ value, label: `${value}년` }))} className="w-[90px]" /><Select size="small" aria-label="일정 월" value={month} onChange={value => { setMonth(value); setSelected(`${year}-${String(value).padStart(2, "0")}-01`); }} options={Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: `${i + 1}월` }))} className="w-[72px]" /></div></header>

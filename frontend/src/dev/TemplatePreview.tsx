@@ -262,7 +262,7 @@ export function TemplatePreview({ businessId, live = false, businesses = preview
 
   if (screen === 'detail' && selected) return <div className="grid gap-4">
     {notice && <Alert type="success" showIcon title={notice} />}
-    <Card title={selected.name} extra={<div className="flex gap-2">
+    <Card title={selected.name} className="[&_.ant-card-head-wrapper]:flex-wrap [&_.ant-card-head-wrapper]:gap-2 [&_.ant-card-head-title]:whitespace-normal [&_.ant-card-extra]:ml-0!" extra={<div className="flex flex-wrap gap-2">
       <Button onClick={() => { setScreen('list'); setNotice(''); }}>목록으로</Button>
       <Button disabled={live} title={live ? '버전 이력 API 미제공' : undefined} onClick={() => setScreen('versions')}>버전 비교·일괄 반영</Button>
       <Button type="primary" onClick={() => openForm('edit')}>수정</Button>
@@ -292,6 +292,7 @@ export function TemplatePreview({ businessId, live = false, businesses = preview
 
   if (screen === 'history') return <TemplateHistory rows={scenario === 'empty' ? [] : rows} live={live} tabs={tabs} onBack={() => showHistory(false)} />;
 
+  const pageRows = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   return <>
   {notice && <Alert className="mb-4" type="success" showIcon title={notice} />}
   <header className="mb-[11px] flex flex-wrap items-center justify-between gap-3">
@@ -303,26 +304,26 @@ export function TemplatePreview({ businessId, live = false, businesses = preview
       <img className="size-4 dark:invert" src={historyIcon} alt="" />버전 이력 관리
     </button>
   </header>
-  <section className="ds-workspace-surface rounded-xl border border-(--ds-border) px-[21px] pt-[19px] pb-3 max-sm:px-3" aria-label="템플릿 목록">
+  <section className="ds-workspace-surface @container min-w-0 rounded-xl border border-(--ds-border) px-[21px] pt-[19px] pb-3 max-sm:px-3" aria-label="템플릿 목록">
     <h2 className="m-0 mb-2! font-(family-name:--ds-font-heading) text-xl leading-[30px] font-extrabold">목록</h2>
     {tabs}
-    <div className="my-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input className="h-[42px] w-[226px]! rounded-md! bg-(--ds-workspaceSurface)! text-sm! [&_input::placeholder]:text-(--ds-secondary)"
+    <div className="my-4 grid min-w-0 gap-3 @min-[950px]:flex @min-[950px]:flex-wrap @min-[950px]:items-center @min-[950px]:justify-between">
+      <div className="grid min-w-0 grid-cols-2 gap-2 @min-[365px]:grid-cols-3 @min-[570px]:grid-cols-[minmax(0,1fr)_108px_108px_104px] @min-[950px]:flex @min-[950px]:items-center">
+        <Input className="col-span-full h-[42px] min-w-0 w-full! rounded-md! @min-[570px]:col-span-1 @min-[950px]:w-[226px]! bg-(--ds-workspaceSurface)! text-sm! [&_input::placeholder]:text-(--ds-secondary)"
           prefix={<img className="dark:invert" src={searchIcon} alt="" />} placeholder="할 일 명칭 또는 코드 검색" aria-label="할 일 명칭 또는 코드 검색"
           allowClear value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} />
-        <Select aria-label="진행 단계" className="h-[42px]! w-[108px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="단계 전체" allowClear value={stageFilter}
+        <Select aria-label="진행 단계" className="h-[42px]! min-w-0 w-full @min-[950px]:w-[108px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="단계 전체" allowClear value={stageFilter}
           suffixIcon={<img className="dark:invert" src={downIcon} alt="" />}
           options={[...new Set(rows.map(row => row.stage))].map(value => ({ value, label: value }))}
           onChange={value => { setStageFilter(value); setPage(1); }} />
-        <Select aria-label="영역" className="h-[42px]! w-[108px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="영역 전체" allowClear value={areaFilter}
+        <Select aria-label="영역" className="h-[42px]! min-w-0 w-full @min-[950px]:w-[108px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="영역 전체" allowClear value={areaFilter}
           suffixIcon={<img className="dark:invert" src={downIcon} alt="" />} options={areas} onChange={value => { setAreaFilter(value); setPage(1); }} />
-        <Select aria-label="리더 확인" className="h-[42px]! w-[104px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="리더확인" allowClear value={reviewFilter}
+        <Select aria-label="리더 확인" className="h-[42px]! min-w-0 w-full @min-[950px]:w-[104px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="리더확인" allowClear value={reviewFilter}
           suffixIcon={<img className="dark:invert" src={downIcon} alt="" />}
           options={[{ value: true, label: '필요' }, { value: false, label: '불필요' }]}
           onChange={value => { setReviewFilter(value); setPage(1); }} />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={secondaryAction} disabled title="템플릿 CSV 업로드 API가 제공되지 않습니다.">
           <img className="size-4 dark:invert" src={uploadIcon} alt="" />CSV 일괄 업로드
         </button>
@@ -331,14 +332,37 @@ export function TemplatePreview({ businessId, live = false, businesses = preview
         </button>
       </div>
     </div>
-    <div className="overflow-x-auto rounded-lg border border-(--ds-border)">
+    <div className="@min-[1230px]:hidden">
+      {pageRows.length ? <ul className="m-0 list-none divide-y divide-(--ds-border) rounded-lg border border-(--ds-border) p-0">
+        {pageRows.map(row => <li key={row.id} className="grid min-w-0 gap-3 px-3 py-3 @min-[460px]:px-4 @min-[540px]:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.5fr)_auto] @min-[540px]:items-center @min-[540px]:gap-x-4 @min-[540px]:py-2.5">
+          <div className="flex min-w-0 items-center justify-between gap-2 @min-[540px]:contents">
+            <button type="button" className="min-h-11 min-w-0 flex-1 @min-[540px]:col-start-1 @min-[540px]:row-start-1 border-0 bg-transparent p-0 text-left text-(--ds-text) hover:underline"
+              onClick={() => { setSelectedId(row.id); setScreen('detail'); }}>
+              <span className="block text-xs font-semibold tabular-nums text-(--ds-secondary)">{row.key}</span>
+              <strong className="block wrap-anywhere text-[15px] leading-5">{row.name}</strong>
+            </button>
+            <span className="shrink-0 @min-[540px]:col-start-2 @min-[540px]:row-start-1"><StatusTag tone={row.stage === '진행' ? 'progress' : 'neutral'}>{row.stage}</StatusTag></span>
+            <button type="button" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border @min-[540px]:col-start-4 @min-[540px]:row-start-1 border-(--ds-border) bg-transparent px-2 text-xs font-bold text-(--ds-link)"
+              aria-label={row.name + ' 편집'} onClick={() => { setSelectedId(row.id); openForm('edit'); }}>편집<img src={editIcon} alt="" /></button>
+          </div>
+          <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-xs @min-[460px]:grid-cols-3 @min-[540px]:col-start-3 @min-[540px]:row-start-1 @min-[540px]:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,0.8fr)] [&_dd]:text-[13px] [&_dd]:leading-5">
+            <div><dt className="text-(--ds-secondary)">영역</dt><dd className="mt-1 wrap-anywhere">{areas.find(area => area.value === row.areaId)?.label ?? '—'}</dd></div>
+            <div><dt className="text-(--ds-secondary)">마감 기준</dt><dd className="mt-1 break-keep">{baseLabels[row.base]}{row.base !== 'ALWAYS' && (row.offset >= 0 ? ' +' : ' ') + row.offset + '일'}</dd></div>
+            <div><dt className="text-(--ds-secondary)">리더 확인</dt><dd className="mt-1">{row.needsReview ? '필요' : '선택 안 함'}</dd></div>
+          </dl>
+          {!live && <button type="button" className="col-span-full w-fit min-h-11 border-0 bg-transparent p-0 text-xs text-(--ds-secondary) hover:underline"
+            onClick={() => { setSelectedId(row.id); setScreen('versions'); }}>버전 비교·일괄 반영</button>}
+        </li>)}
+      </ul> : <FeedbackState state="empty" title="표시할 템플릿이 없습니다." />}
+    </div>
+    <div className="hidden overflow-x-auto rounded-lg border border-(--ds-border) @min-[1230px]:block">
       <table className="w-full min-w-[1230px] table-fixed border-collapse text-left text-[13px] wrap-anywhere [&_td]:px-3 [&_th]:px-3">
-        <colgroup><col className="w-24" /><col className="w-[207px]" /><col span={10} /></colgroup>
+        <colgroup><col className="w-24 max-xl:w-16" /><col className="w-[207px] max-xl:w-32" /><col span={10} /></colgroup>
         <thead className="h-[42px] bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary)">
-          <tr>{headings.map(heading => <th key={heading} scope="col" className="whitespace-nowrap last:text-center">{heading}</th>)}</tr>
+          <tr>{headings.map(heading => <th key={heading} scope="col" className="max-xl:break-keep xl:whitespace-nowrap last:text-center">{heading}</th>)}</tr>
         </thead>
         <tbody>
-          {visible.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(row => <tr key={row.id} className="h-[55px] border-t border-(--ds-border)">
+          {pageRows.map(row => <tr key={row.id} className="h-[55px] border-t border-(--ds-border)">
             <td className="text-center font-bold">{row.key}</td>
             <td><button type="button" className="border-0 bg-transparent p-0 text-left text-(--ds-text) hover:underline"
               onClick={() => { setSelectedId(row.id); setScreen('detail'); }}>{row.name}</button></td>

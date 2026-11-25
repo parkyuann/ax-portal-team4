@@ -72,11 +72,11 @@ export function AdminSettingsExport({ businessId, businesses }: { businessId: st
     }
   }
 
-  return <div className="grid gap-5">
+  return <div className="grid min-w-0 grid-cols-1 gap-5">
     <AdminSettingsPanel title="설정 내보내기" className="[&_.ant-btn]:h-[38px]! [&_.ant-btn]:rounded-md! [&_.ant-btn]:px-3.5! [&_.ant-btn]:text-[13px]">
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className={stepClass}>1. 내보낼 범위</legend>
-        <div className="grid gap-x-[25px] gap-y-3 sm:grid-cols-3 sm:px-6">
+        <div className="grid min-w-0 max-w-sm gap-3 xl:px-6">
           <label className="grid gap-2 text-[13px] font-bold">
             대상 사업 *
             <Select className={scopeClass} suffixIcon={<img src={chevronIcon} alt="" />} value={target}
@@ -105,7 +105,7 @@ export function AdminSettingsExport({ businessId, businesses }: { businessId: st
       <div className="flex justify-end">
         <Button type="primary" icon={<img src={downloadIcon} alt="" />} disabled={!selected.length} loading={busy} onClick={() => void download()}>JSON 다운로드</Button>
       </div>
-      {files.length > 1 && <div className="flex flex-wrap justify-end gap-3" aria-label="준비된 JSON 파일">
+      {files.length > 1 && <div className="flex min-w-0 flex-wrap justify-end gap-3 wrap-anywhere" aria-label="준비된 JSON 파일">
         {files.map(({ name, url }) => <a key={name} href={url} download={name}>{name}</a>)}
       </div>}
     </AdminSettingsPanel>
