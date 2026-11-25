@@ -57,7 +57,7 @@ public class UserStatusFilter extends OncePerRequestFilter {
                 case ACTIVE -> { /* 통과 */ }
             }
 
-            if (user.isReadOnly() && isWrite(request) && !isAskPath(path)) {
+            if (user.isReadOnly() && isWrite(request) && !isReadOnlyAllowed(path)) {
                 throw new StatusAccessDeniedException(ErrorCode.READ_ONLY_ACCOUNT);
             }
         }
@@ -69,8 +69,13 @@ public class UserStatusFilter extends OncePerRequestFilter {
         return !SAFE_METHODS.contains(request.getMethod());
     }
 
-    /** 질문하기는 기록이 남지만, 열람 계정도 검색 기능을 써 볼 수 있어야 해서 연다. */
-    private static boolean isAskPath(String path) {
-        return path.equals("/api/ask") || path.startsWith("/api/ask/");
+    /**
+     * 읽기 전용 계정에도 열어 두는 쓰기 경로.
+     * 질문하기는 기록이 남지만 검색 기능을 써 볼 수 있어야 해서 연다.
+     * 컨텍스트 전환은 세션 상태만 바꾸고 데이터를 바꾸지 않는다.
+     */
+    private static boolean isReadOnlyAllowed(String path) {
+        return path.equals("/api/ask") || path.startsWith("/api/ask/")
+                || path.equals("/api/me/context");
     }
 }

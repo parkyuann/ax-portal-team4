@@ -107,6 +107,19 @@ class ContextSwitchTest {
     }
 
     @Test
+    @DisplayName("읽기 전용 계정도 컨텍스트를 전환할 수 있다. 세션 상태만 바꾸는 요청이다")
+    void 읽기_전용_계정도_컨텍스트를_전환한다() throws Exception {
+        jdbc.update("UPDATE users SET read_only = true WHERE email = 't-lead1@example.com'");
+        MockHttpSession session = login("t-lead1@example.com", "테스트리더1");
+
+        mockMvc.perform(patch("/api/me/context").session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(businessId("TBIZ"), roleId("t-lead1@example.com")))
+                        .with(csrf()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("역할 응답에 businessId가 담긴다")
     void 역할에_사업이_담긴다() throws Exception {
         MockHttpSession session = login("t-lead1@example.com", "테스트리더1");

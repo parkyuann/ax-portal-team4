@@ -1238,7 +1238,7 @@ user:User
 
 permissions 예: course:read, task:complete, task:review, user:approve. FE 표시용이며 서버 권한 대체 아님.
 
-readOnly가 true이면 조회만 되고, 쓰기 요청(POST·PUT·PATCH·DELETE)은 403 READ_ONLY_ACCOUNT입니다. 질문하기(ASK01~03)와 로그인·로그아웃은 예외입니다. FE는 이 값으로 쓰기 버튼을 숨깁니다.
+readOnly가 true이면 조회만 되고, 쓰기 요청(POST·PUT·PATCH·DELETE)은 403 READ_ONLY_ACCOUNT입니다. 질문하기(ASK01~03), 컨텍스트 전환(AUTH07), 로그인·로그아웃은 예외입니다. FE는 이 값으로 쓰기 버튼을 숨깁니다.
 
 ### Course
 
