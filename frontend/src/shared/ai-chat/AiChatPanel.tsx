@@ -8,8 +8,6 @@ import sendIcon from './assets/send.svg';
 import { ApiError } from '../../features/auth/authApi.ts';
 import { chatApi, citationHref, selectedTurn, sourceKey } from './chatApi.ts';
 import type { ChatTurn } from './chatApi.ts';
-import { mockAssigneeEnabled, mockAuditEnabled } from '../../mocks/config.ts';
-import { suggestedQuestions } from '../../mocks/chatExamples.ts';
 import micIcon from './assets/mic.svg';
 import copyIcon from './assets/copy.svg';
 import copyAnswerIcon from './assets/copy-answer.svg';
@@ -223,14 +221,6 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
                 </div>
                 <h3 className="m-0 text-center font-(family-name:--ds-font-heading) text-[28px] leading-10 font-extrabold">무엇을 도와드릴까요?</h3>
               </div>
-              {import.meta.env.DEV && (mockAssigneeEnabled || mockAuditEnabled) && <ul aria-label="예시 질문" className="m-0 flex max-w-full list-none flex-col items-center gap-2.5 p-0">
-                {suggestedQuestions.map(({ text, icon }) => <li key={text} className="max-w-full">
-                  <button type="button" disabled={busy} onClick={() => { setQuestion(text); input.current?.focus(); }}
-                    className="flex max-w-full items-center gap-2.5 rounded-lg border border-(--ds-border) bg-(--ds-overlay) px-3 py-2 text-left text-sm! leading-5! hover:bg-(--ds-brandTint)">
-                    <img src={icon} alt="" className="shrink-0" />{text}
-                  </button>
-                </li>)}
-              </ul>}
             </section>
           ) : blocked ? (
             <div className="grid gap-5">

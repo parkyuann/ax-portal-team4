@@ -1,5 +1,6 @@
+import { StatusTag } from '../../shared/design-system/index.ts';
 import { useEffect, useState } from 'react';
-import { Button, Card, Table, Tag } from 'antd';
+import { Button, Card, Table } from 'antd';
 import { FeedbackState } from '../../shared/design-system/index.ts';
 import { readPreviewCourses, type PreviewCourse } from '../../dev/coursePreviewStore.ts';
 import { resolveCourse } from '../../dev/coursePreview.ts';
@@ -43,7 +44,7 @@ export function CourseRegistrationResultView({ course, state = 'ready', error: l
       <div className="course-result-metrics">{[
         ['생성된 할 일', tasks.length, '목업 템플릿 v1'], ['기한 당김', tasks.filter(task => task.shiftedDays).length, '사유 저장'], ['담당자 배정', assigned, '공동 담당 포함'], ['미배정', tasks.length - assigned, '담당자 확인'],
       ].map(([label, value, note]) => <Card key={label}><p className="ds-muted">{label}</p><div className="course-result-number"><strong>{value}</strong><span className="ds-muted">{note}</span></div></Card>)}</div>
-      <div className="course-result-pair"><Card title="적용 정보"><strong>{course.name} · {course.externalKey}</strong><p className="ds-muted">{course.startDate} ~ {course.endDate} · {course.orgUnitName}</p><p className="ds-muted">단건 등록 · {course.lengthType === 'LONG' ? '장기' : '단기'} · 정원 {course.capacity}명</p></Card><Card title="배정 결과">{course.assignmentGroups.map(group => <p key={group.areaName}>{group.areaName} · {group.names.join(' · ')} · {tasks.filter(task => task.areaId === areas.find(area => area.label === group.areaName)?.value).length}건</p>)}<Tag color={assigned === tasks.length ? 'green' : 'orange'}>{tasks.length - assigned ? `미배정 ${tasks.length - assigned}건 · 담당자를 확인해 주세요.` : '담당자 배정 결과 저장'}</Tag></Card></div>
+      <div className="course-result-pair"><Card title="적용 정보"><strong>{course.name} · {course.externalKey}</strong><p className="ds-muted">{course.startDate} ~ {course.endDate} · {course.orgUnitName}</p><p className="ds-muted">단건 등록 · {course.lengthType === 'LONG' ? '장기' : '단기'} · 정원 {course.capacity}명</p></Card><Card title="배정 결과">{course.assignmentGroups.map(group => <p key={group.areaName}>{group.areaName} · {group.names.join(' · ')} · {tasks.filter(task => task.areaId === areas.find(area => area.label === group.areaName)?.value).length}건</p>)}<StatusTag tone={assigned === tasks.length ? 'success' : 'progress'}>{tasks.length - assigned ? `미배정 ${tasks.length - assigned}건 · 담당자를 확인해 주세요.` : '담당자 배정 결과 저장'}</StatusTag></Card></div>
       <Card title="마감일 계산 결과" extra={`전체 ${tasks.length}건`}>
         {tasks.length ? <Table<RegistrationTask> rowKey="id" dataSource={tasks} pagination={{ pageSize: 5, showSizeChanger: false }} scroll={{ x: 860 }} columns={[
           { title: '할 일 / 기준', key: 'title', render: (_, task) => <div><strong>{task.title}</strong><div>{task.baseLabel} {formatTaskDate(task.baseDate)} · D{task.offset < 0 ? task.offset : '+' + task.offset}</div></div> },

@@ -33,6 +33,7 @@ export const leaderApi = {
   detail: (taskId: string, signal?: AbortSignal) => request<TaskDetail>(`/tasks/${id(taskId)}`, { signal }),
   courseTasks: (courseId: string, page: number, signal?: AbortSignal) => request<Page<TaskDto>>(`/courses/${id(courseId)}/tasks?` + queryString({ page, size: 6 }), { signal }),
   review: (taskId: string, version: number, idempotencyKey: string) => request<TaskDto>(`/tasks/${id(taskId)}/review`, { method: 'POST', body: { version }, idempotencyKey }),
+  cancel: (taskId: string, version: number, memo: string, idempotencyKey: string) => request<TaskDto>(`/tasks/${id(taskId)}/cancel`, { method: 'POST', body: { version, memo }, idempotencyKey }),
   users: (query: { status?: UserStatus; q?: string; orgUnitId?: string; areaId?: string; page?: number; size?: number }, signal?: AbortSignal) => request<Page<UserDto>>('/users?' + queryString(query), { signal }),
   user: (userId: string, signal?: AbortSignal) => request<UserDto>(`/users/${id(userId)}`, { signal }),
   approve: (userId: string, body: ApprovalInput) => request<UserDto>(`/users/${id(userId)}/approve`, { method: 'POST', body }),

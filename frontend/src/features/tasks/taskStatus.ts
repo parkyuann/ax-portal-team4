@@ -14,3 +14,7 @@ export function taskStatusLabel(status: string) {
   if (status === '완료 · 승인') return '리더 확인 완료';
   return status;
 }
+
+export function isProgressStatus(status: string) {
+  return status === '진행 중' || status === '승인 대기';
+}

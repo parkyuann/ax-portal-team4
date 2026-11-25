@@ -11,7 +11,6 @@ import { AssigneeHome } from './AssigneeHome.tsx';
 import { AssigneeCourseTasks } from './AssigneeCourseTasks.tsx';
 import { AssigneeCourseDetail } from './AssigneeCourseDetail.tsx';
 import { assigneeApi, assigneeTaskView } from './assigneeApi.ts';
-import type { AssigneeDemo } from './useAssigneeDemo.ts';
 import type { AssigneeCourse, AssigneeHomeSummary } from './assigneeApi.ts';
 
 interface WorkspaceData {
@@ -23,8 +22,8 @@ interface WorkspaceData {
   homeSummary?: AssigneeHomeSummary;
 }
 
-export function AssigneeWorkspace({ businessId, menu, today, demo, userName, onNavigate }: {
-  businessId: string; menu: string; today: string; demo?: AssigneeDemo; userName: string; onNavigate: (menu: string) => void;
+export function AssigneeWorkspace({ businessId, menu, today, userName, onNavigate }: {
+  businessId: string; menu: string; today: string; userName: string; onNavigate: (menu: string) => void;
 }) {
   const [data, setData] = useState<WorkspaceData>();
   const [error, setError] = useState<string>();
@@ -58,15 +57,15 @@ export function AssigneeWorkspace({ businessId, menu, today, demo, userName, onN
     ? <FeedbackState state="loading" title="담당자 업무를 불러오는 중입니다." />
     : <FeedbackState state="error" title="담당자 업무를 불러오지 못했습니다." description={error} onRetry={reload} />;
 
-  const areas = new Map([...data.areas, ...(demo?.areas ?? []).map(({ id, name }) => [id, name] as const)]);
+  const areas = new Map(data.areas);
   const tasks = data.tasks.map(task => assigneeTaskView({ task, logs: [] }, today, areas));
   return <>
     {error !== undefined && <FeedbackState state="error" title="최신 업무를 불러오지 못했습니다." description={error} onRetry={reload} />}
     {menu === 'home'
-      ? <AssigneeHome tasks={tasks} today={today} todayTasks={data.todayTasks.map(task => assigneeTaskView({ task, logs: [] }, today, areas))} userName={userName} courses={[...data.courses, ...(demo?.courses ?? [])]} schedules={demo?.schedules} onNavigate={onNavigate} onOpenTask={openTask}
+      ? <AssigneeHome tasks={tasks} today={today} todayTasks={data.todayTasks.map(task => assigneeTaskView({ task, logs: [] }, today, areas))} userName={userName} courses={data.courses} onNavigate={onNavigate} onOpenTask={openTask}
           homeSummary={data.homeSummary} renderCourse={courseId => <AssigneeCourseDetail key={courseId} courseId={courseId} today={today} revision={revision} areas={areas} onOpenTask={openTask} />} />
       : <AssigneeCourseTasks key={menu} tasks={tasks} completedOnly={menu === 'completed'} onOpenTask={openTask}
-          server={{ businessId, today, revision, counts: data.counts!, courses: [...data.courses, ...(demo?.courses ?? [])], areas }} />}
+          server={{ businessId, today, revision, counts: data.counts!, courses: data.courses, areas }} />}
     {taskId && <AssigneeTaskDialog key={taskId} taskId={taskId} today={today} areas={areas}
       onClose={() => setSelection(undefined)} onChanged={task => {
         setData(current => current && { ...current, tasks: current.tasks.map(row => row.id === task.id ? task : row) });

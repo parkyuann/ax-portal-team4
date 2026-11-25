@@ -3,7 +3,7 @@ import { Pagination } from 'antd';
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 import type { Page, TaskDto } from '../leader/leaderApi.ts';
 import { formatTaskDate } from '../tasks/taskDates.ts';
-import { taskStatusLabel } from '../tasks/taskStatus.ts';
+import { isProgressStatus, taskStatusLabel } from '../tasks/taskStatus.ts';
 import type { Task } from '../tasks/types.ts';
 import { assigneeApi, assigneeTaskView } from './assigneeApi.ts';
 import type { AssigneeCourse } from './assigneeApi.ts';
@@ -13,7 +13,7 @@ export function AssigneeCourseTaskRows({ tasks, onOpenTask }: { tasks: Task[]; o
   return tasks.map(task => <button key={task.id} type="button" className="flex w-full items-center justify-between gap-3 border-0 border-t border-solid border-(--ds-border) bg-transparent p-3 text-left text-(--ds-text) hover:bg-(--ds-subtle)" onClick={() => onOpenTask(task.id)}>
     <strong className="text-sm">{task.title}</strong>
     <time className={task.overdue ? 'text-(--ds-danger)' : 'text-(--ds-secondary)'} dateTime={task.dueDate ?? undefined}>{formatTaskDate(task.dueDate)}</time>
-    <StatusTag tone={task.tone} todayDeadline={task.status === '오늘 마감'}>{taskStatusLabel(task.status)}</StatusTag>
+    <StatusTag lightProgress={isProgressStatus(task.status)} tone={task.tone} todayDeadline={task.status === '오늘 마감'}>{taskStatusLabel(task.status)}</StatusTag>
   </button>);
 }
 

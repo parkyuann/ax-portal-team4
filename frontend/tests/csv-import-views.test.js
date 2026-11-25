@@ -18,13 +18,13 @@ function render(view) {
   globalThis.location = new URL('http://localhost/workspace?view=' + view);
   return renderToStaticMarkup(createElement(Provider, null, createElement(Workspace)));
 }
-test('W14 직접 진입은 과정 관리 선택, 양식, 초기 빈 상태와 비활성 승인을 렌더링한다', () => {
+test('W14 직접 진입은 과정 관리 선택, 양식과 초기 업로드 상태를 렌더링한다', () => {
   const html = render('csv-import');
-  assert.match(html, /CSV 일괄 가져오기 · Dry Run/);
+  assert.match(html, /CSV로 일괄 가져오기/);
   assert.match(html, /CSV 양식 다운로드/);
-  assert.match(html, /파일 선택 후 Dry Run을 실행해 주세요/);
+  assert.match(html, /CSV 파일을 업로드하면 검증 결과를 표시합니다/);
   assert.match(html, /aria-current="page"[^>]*><img[^>]*><span>과정/);
-  assert.match(html, /disabled=""[^>]*><span>최종 적용 승인/);
+  assert.doesNotMatch(html, /과정 적용하기/);
   assert.doesNotMatch(html, /홈 \/ 관리자 \/ undefined/);
 });
 test('관리자 홈은 과정 목록으로, 과정 목록은 CSV 가져오기로 연결한다', () => {

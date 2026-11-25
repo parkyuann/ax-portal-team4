@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Button, Card, DatePicker, Drawer, Progress, Select, Table, Tabs } from 'antd';
+import { Button, Card, Drawer, Progress, Select, Table, Tabs } from 'antd';
 import dayjs from 'dayjs';
+import { CalendarRangePicker } from '../shared/design-system/index.ts';
 import downloadIcon from './admin-home-assets/report-download.svg';
 import { ReportLayout, reportCard, reportTable } from './ReportLayout.tsx';
 import { FeedbackState, StatusTag } from '../shared/design-system/index.ts';
@@ -48,9 +49,9 @@ export function ComplianceReportPreview({ businessId, onNavigate }: { businessId
     description="기간과 조직·영역별 업무 진행 및 미완료 현황을 확인합니다."
     action={<Button type="primary" icon={<img src={downloadIcon} alt="" />} onClick={download} disabled={scenario !== 'ready' || failed || !rows.length}>CSV 다운로드</Button>}>
     <div className="flex flex-wrap items-center gap-3">
-      <DatePicker.RangePicker aria-label="마감 기간" placeholder={['마감 시작일', '마감 종료일']}
+      <CalendarRangePicker aria-label="마감 기간" placeholder={['마감 시작일', '마감 종료일']}
         value={[draft.from ? dayjs(draft.from) : null, draft.to ? dayjs(draft.to) : null]}
-        allowEmpty={[true, true]} onChange={(_, dates) => setDraft({ ...draft, from: dates[0], to: dates[1] })} />
+        allowEmpty={[true, true]} onChange={dates => setDraft(previous => ({ ...previous, from: dates?.[0]?.format('YYYY-MM-DD') ?? '', to: dates?.[1]?.format('YYYY-MM-DD') ?? '' }))} />
       {(['org', 'area', 'course', 'assignee'] as const).map((key, i) => {
         const label = ['조직', '영역', '과정', '담당자'][i];
         return <Select key={key} aria-label={label} className="min-w-26" value={draft[key]}
@@ -66,7 +67,7 @@ export function ComplianceReportPreview({ businessId, onNavigate }: { businessId
         {[
           { label: '전체 할 일', value: counts.total, note: '선택 기간', color: '' },
           { label: '완료', value: counts.done, note: counts.rate + '%', color: '' },
-          { label: '미완료', value: counts.incomplete, note: '진행 중 포함', color: 'text-(--ds-brand)' },
+          { label: '미완료', value: counts.incomplete, note: '진행 중 포함', color: 'text-(--ds-link)' },
           { label: '기한 경과', value: counts.overdue, note: '미완료 중', color: 'text-(--ds-danger)' },
         ].map(item => <Card key={item.label} className={reportCard}>
           <p className="m-0 text-xs text-(--ds-secondary)">{item.label}</p>

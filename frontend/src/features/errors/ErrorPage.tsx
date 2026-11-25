@@ -2,7 +2,6 @@ import { Button, Modal } from 'antd';
 import { useState } from 'react';
 import { paths } from '../auth/authApi.ts';
 import { useDesignSystem } from '../../shared/design-system/DesignSystemProvider.tsx';
-import { foundations } from '../../shared/design-system/tokens.ts';
 import expired from './assets/401.webp';
 import forbidden from './assets/403.webp';
 import missing from './assets/404.webp';
@@ -64,8 +63,7 @@ export function ErrorPage({ status, occurredAt, requestId }: PageFailure) {
     500: `발생 시각 ${time}${requestId ? ` · 요청 번호 ${requestId}` : ''}`,
   }[status];
 
-  return <main aria-labelledby="error-title" className={`min-h-svh ${dark ? 'bg-(--ds-workspace)' : 'bg-(--ds-brandTint)'}`}
-    style={{ color: dark ? foundations.brand.white : foundations.brand.black }}>
+  return <main aria-labelledby="error-title" className={`min-h-svh ${dark ? 'bg-(--ds-workspace)' : 'bg-(--ds-brandTintOnPage)'}`}>
     <div className="mx-auto grid min-h-svh max-w-[1920px] items-center gap-6 px-6 py-10 min-[1100px]:grid-cols-2 min-[1100px]:gap-16 min-[1100px]:p-16">
       <div className={`relative aspect-square w-full max-w-60 justify-self-center overflow-hidden min-[1100px]:max-w-110.75 min-[1100px]:justify-self-end ${status === 404 ? 'aspect-443/399!' : ''}`}>
         <img src={screen.image} alt="" className={status === 404
@@ -80,11 +78,8 @@ export function ErrorPage({ status, occurredAt, requestId }: PageFailure) {
           {screen.lines.map(line => <p key={line}>{line}</p>)}
         </div>
         <div className="flex flex-wrap gap-4">
-          <Button href={primary.href} onClick={primary.onClick} className={`${button} border-(--ds-brand)! ${dark
-            ? 'bg-transparent! text-(--ds-brand)!'
-            : 'bg-(--ds-brand)!'}`} style={dark ? undefined : { color: foundations.brand.white }}>{primary.label}</Button>
-          {secondary && <Button href={secondary.href} onClick={secondary.onClick} className={`${button} border-(--ds-border)! bg-(--ds-overlay)!`}
-            style={{ color: dark ? foundations.brand.white : foundations.brand.black }}>{secondary.label}</Button>}
+          <Button type={dark ? "default" : "primary"} href={primary.href} onClick={primary.onClick} className={`${button} ${dark ? "border-(--ds-brand)! bg-transparent! text-(--ds-link)!" : ""}`}>{primary.label}</Button>
+          {secondary && <Button href={secondary.href} onClick={secondary.onClick} className={`${button} border-(--ds-border)! bg-(--ds-workspaceSurface)! text-(--ds-text)!`}>{secondary.label}</Button>}
         </div>
         <p className="text-sm leading-normal wrap-anywhere text-(--ds-secondary)">{detail}</p>
       </div>

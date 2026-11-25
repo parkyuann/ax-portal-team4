@@ -7,7 +7,7 @@ export function AssigneeSubmissions({ tasks, onViewCompleted }: { tasks: Task[];
   const reviewed = tasks.filter(isLeaderConfirmed);
 
 
-  return <Card className="assignee-submissions min-h-[266px]! border-0! rounded-(--ds-radius-card) bg-(--ds-overlay)! [&_.ant-card-body]:p-6! [&_section]:grid [&_section]:gap-4 [&_h2]:m-0 [&_h2]:text-lg [&_h2]:leading-[27px] [&_p]:m-0 [&_.ant-btn-link]:justify-self-end [&_.ant-btn-link]:px-0">
+  return <Card className="assignee-submissions min-h-[266px]! border-0! rounded-(--ds-radius-card) bg-(--ds-workspaceSurface)! [&_.ant-card-body]:p-6! [&_section]:grid [&_section]:gap-4 [&_h2]:m-0 [&_h2]:text-lg [&_h2]:leading-[27px] [&_p]:m-0 [&_.ant-btn-link]:justify-self-end [&_.ant-btn-link]:px-0">
     <section aria-labelledby="assignee-submissions-title">
       <h2 id="assignee-submissions-title">나의 제출 현황</h2>
       <p className="submission-total flex justify-between"><span className="ds-muted">배정 업무</span><strong>{tasks.length}건</strong></p>

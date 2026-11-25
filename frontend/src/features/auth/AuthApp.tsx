@@ -6,6 +6,7 @@ import { LoginPage } from './LoginPage.tsx';
 import { ApprovalPage } from './ApprovalPage.tsx';
 import { ApiError, authApi, getDestination, loginWithApplication, paths, activeRole, rolesForBusiness, clearCsrfToken, getAuthRedirect, shouldShowSessionExpired } from './authApi.ts';
 import { useDesignSystem } from '../../shared/design-system/DesignSystemProvider.tsx';
+import { foundations } from '../../shared/design-system/tokens.ts';
 import { ViewerWorkspacePage } from '../workspace/ViewerWorkspacePage.tsx';
 import { ErrorPage, type PageFailure } from '../errors/ErrorPage.tsx';
 
@@ -166,7 +167,7 @@ export function AuthApp() {
       {activeRole(context)?.role === 'VIEWER' ? <ViewerWorkspacePage key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`} context={context} busy={busy} onContextChange={changeContext} onLogout={logout} /> : <Suspense fallback={<Spin />}><Workspace key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`} session={context} busy={busy} onContextChange={changeContext} onLogout={logout} /></Suspense>}</>;
   }
   return <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: {
-    colorPrimary: '#ff6000', borderRadius: 6, fontFamily: 'Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif',
+    colorPrimary: foundations.brand.orange, borderRadius: 6, fontFamily: 'Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif',
     colorText: dark ? '#f9f9f9' : '#1c1c1c', controlHeight: 36,
     ...(dark ? { colorBgContainer: '#24272f', colorBgElevated: '#24272f', colorTextSecondary: '#adb2bc', colorBorder: '#3a3f4b' } : {}),
   } }}>

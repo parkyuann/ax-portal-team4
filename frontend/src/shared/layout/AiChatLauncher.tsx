@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from "react";
-import type { PointerEvent, ReactNode } from "react";
+import { useId, useImperativeHandle, useRef, useState } from "react";
+import type { PointerEvent, ReactNode, Ref } from "react";
 import dragCharacter from "../../assets/auth/final/a0fc6.png";
 import aiCharacter from "./assets/ai-character.png";
 import introTail from "./assets/ai-intro-tail.svg";
@@ -42,11 +42,13 @@ function readIntroPreference() {
 }
 
 export function AiChatLauncher({
+  resetPositionRef,
   chatOpen,
   onOpen,
   onClose,
   renderChat,
 }: {
+  resetPositionRef?: Ref<() => void>;
   chatOpen: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -62,6 +64,14 @@ export function AiChatLauncher({
   const suppressClick = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const noticeId = useId();
+  useImperativeHandle(resetPositionRef, () => () => {
+    setSavedBottom(null);
+    try {
+      window.localStorage.removeItem(positionStorageKey);
+    } catch {
+      // The launcher still resets for the current page.
+    }
+  }, []);
   const visible = noticeOpen && !chatOpen && !dragPosition;
   const bottom = dragPosition?.current ?? savedBottom;
   const positionClass = "fixed right-[100px] bottom-[60px] max-[800px]:right-4 max-[800px]:bottom-4";
@@ -193,13 +203,13 @@ export function AiChatLauncher({
               className="relative grid gap-1 rounded-lg bg-(--ds-guideBg) px-4 py-2 text-xs leading-4 whitespace-nowrap text-(--ds-guideText) shadow-(--ds-guideShadow)"
             >
               <p className="m-0 flex gap-2">
-                <strong className="font-(family-name:--ds-font-heading) font-extrabold text-(--ds-brand)">
+                <strong className="font-(family-name:--ds-font-heading) font-extrabold text-(--ds-link)">
                   클릭
                 </strong>
                 Chatbot 열기
               </p>
               <p className="m-0 flex gap-2">
-                <strong className="font-(family-name:--ds-font-heading) font-extrabold text-(--ds-brand)">
+                <strong className="font-(family-name:--ds-font-heading) font-extrabold text-(--ds-link)">
                   끌기
                 </strong>
                 위치 옮기기
@@ -247,7 +257,7 @@ export function AiChatLauncher({
                 <button
                   type="button"
                   onClick={confirmIntro}
-                  className="grid h-[30px] place-items-center rounded-sm border-0 bg-(--ds-brand) px-3 text-white focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-white!"
+                  className="grid h-[30px] place-items-center rounded-sm border-0 bg-(--ds-primary) px-3 text-(--ds-primaryText) focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-(--ds-focus)!"
                 >
                   <span className="text-[12px] font-extrabold">확인</span>
                 </button>

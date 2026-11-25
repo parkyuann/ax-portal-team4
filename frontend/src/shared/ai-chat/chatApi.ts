@@ -25,6 +25,7 @@ export function citationHref(source: Citation) {
     if (source.fileUrl && source.fileUrl !== '/api' + suffix(version)) return undefined;
     return paths.api + suffix(version);
   }
+  if (version == null && source.fileUrl == null) return paths.api + path + '#page=' + source.page;
   if (typeof source.fileUrl !== 'string') return undefined;
   const urlVersion = Number(source.fileUrl.match(/\?fileVersion=([1-9]\d*)#/)?.[1]);
   if (Number.isSafeInteger(urlVersion) && source.fileUrl === '/api' + suffix(urlVersion)) {

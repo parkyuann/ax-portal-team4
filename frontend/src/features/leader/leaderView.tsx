@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { DependencyList, ReactNode } from 'react';
-import { FeedbackState } from '../../shared/design-system/index.ts';
+import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 import userIcon from './assets/user.svg';
 
 export const LabelContext = createContext<{ organizations: { id: string; name: string }[]; areas: { id: string; name: string }[] }>({ organizations: [], areas: [] });
@@ -36,5 +36,5 @@ export function LeaderAvatar() {
   return <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--ds-border)"><img src={userIcon} alt="" /></span>;
 }
 export function LeaderBadge({ children, danger = false, neutral = false }: { children: ReactNode; danger?: boolean; neutral?: boolean }) {
-  return <span className={`inline-flex w-fit items-center whitespace-nowrap rounded px-2 py-[3px] text-xs font-bold leading-[18px] ${danger ? 'bg-(--ds-dangerBg) text-(--ds-danger)' : neutral ? 'bg-(--ds-subtle) text-(--ds-secondary)' : 'bg-(--ds-brandTint) text-(--ds-brand)'}`}>{children}</span>;
+  return <StatusTag tone={danger ? 'danger' : neutral ? 'neutral' : 'progress'}>{children}</StatusTag>;
 }

@@ -3,10 +3,10 @@ import { Alert, Button, Card, Checkbox, Form, Input, Select, Table, Tabs } from 
 import { courseStages, courseTasks, type CourseTask, type OneOffInput } from '../../dev/courseDetailTasks.ts';
 import type { PreviewCourse } from '../../dev/coursePreviewStore.ts';
 import { users } from './courseWrite.ts';
-import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
+import { CalendarDateField, FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 import { TaskDetailDialog } from '../tasks/TaskDetailDialog.tsx';
 import { formatTaskDate } from '../tasks/taskDates.ts';
-import { isCompleted } from '../tasks/taskStatus.ts';
+import { isCompleted, isProgressStatus } from '../tasks/taskStatus.ts';
 import infoIcon from './assets/result-info.svg';
 import './course-detail.css';
 
@@ -51,7 +51,7 @@ export function CourseTaskPanel({ course, empty, onSave }: { course: PreviewCour
           { title: '할 일', key: 'title', render: (_, task) => <><Button type="link" className="course-task-title" onClick={() => setSelected(task)}>{task.title}</Button><div className="ds-muted">{task.source === 'one-off' ? '일회성 · 과정 한정' : `자동 생성 · ${task.templateVersion ?? '목업 v1'}`}{task.needsReview && ' · 리더 확인 필요'}</div></> },
           { title: '기한', key: 'due', width: 130, render: (_, task) => <><time dateTime={task.dueDate ?? undefined}>{formatTaskDate(task.dueDate)}</time>{task.rawDate !== task.dueDate && <div className="course-deadline-shift" title={task.shiftReason}>원래 {formatTaskDate(task.rawDate)}<br />{task.shiftReason}</div>}</> },
           { title: '담당자', dataIndex: 'assigneeName', width: 110 },
-          { title: '상태', width: 110, render: (_, task) => <StatusTag tone={isCompleted(task) ? 'success' : task.dueDate && task.dueDate < today ? 'danger' : task.dueDate === today ? 'warning' : 'info'}>{isCompleted(task) ? task.status : task.dueDate && task.dueDate < today ? '마감 지남' : task.dueDate === today ? '오늘 마감' : task.status}</StatusTag> },
+          { title: '상태', width: 110, render: (_, task) => <StatusTag lightProgress={isProgressStatus(task.status) && (isCompleted(task) || !task.dueDate || task.dueDate > today)} todayDeadline={!isCompleted(task) && task.dueDate === today} tone={isCompleted(task) ? 'success' : task.dueDate && task.dueDate < today ? 'danger' : 'neutral'}>{isCompleted(task) ? task.status : task.dueDate && task.dueDate < today ? '마감 지남' : task.dueDate === today ? '오늘 마감' : task.status}</StatusTag> },
         ]} /> : <FeedbackState state="empty" title="할 일이 없습니다." description="선택한 단계에 일회성 할 일을 추가할 수 있습니다." />}
         <p className="ds-muted">템플릿에서 생성된 업무와 이 과정에만 추가한 일회성 업무를 구분합니다.</p>
       </Card>
@@ -62,7 +62,7 @@ export function CourseTaskPanel({ course, empty, onSave }: { course: PreviewCour
         <Form.Item name="title" label="할 일명" rules={[{ required: true, whitespace: true, message: '할 일명을 입력해 주세요.' }]}><Input /></Form.Item>
         <Form.Item name="stage" label="단계" rules={[{ required: true, message: '단계를 선택해 주세요.' }]}><Select options={courseStages.map(value => ({ value, label: value }))} /></Form.Item>
         <Form.Item name="assigneeId" label="담당자" rules={[{ required: true, message: '담당자를 선택해 주세요.' }]}><Select options={users} placeholder="담당자 선택" /></Form.Item>
-        <Form.Item name="dueDate" label="마감일" rules={[{ required: true, message: '마감일을 입력해 주세요.' }]}><Input type="date" /></Form.Item>
+        <Form.Item name="dueDate" label="마감일" rules={[{ required: true, message: '마감일을 입력해 주세요.' }]}><CalendarDateField className="w-full" /></Form.Item>
         {date && <p className="ds-muted">주말·공휴일이면 직전 영업일로 당깁니다.</p>}
         <Form.Item name="needsReview" valuePropName="checked"><Checkbox>리더 확인 필요</Checkbox></Form.Item>
         <Form.Item name="memo" label="메모"><Input.TextArea rows={4} /></Form.Item>

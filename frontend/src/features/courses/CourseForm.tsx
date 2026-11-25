@@ -8,7 +8,6 @@ import {
   areas as previewAreas, organizations as previewOrganizations, users as previewUsers, type CourseFields, type CourseSaveResult,
 } from './courseWrite.ts';
 import backIcon from './course-form-back.svg';
-import calendarIcon from './course-form-calendar.svg';
 
 type FormValues = Omit<CourseFields, 'assignees'> & {
   externalKey: string;
@@ -21,7 +20,7 @@ const dateFieldProps = {
   getValueProps: (value?: string) => ({ value: value ? dayjs(value) : null }),
   getValueFromEvent: (value: dayjs.Dayjs | null) => value?.format('YYYY-MM-DD') ?? '',
 };
-const card = 'min-w-0 rounded-xl! bg-(--ds-overlay)! [&_.ant-card-head]:border-b-0!';
+const card = 'min-w-0 rounded-xl! bg-(--ds-workspaceSurface)! [&_.ant-card-head]:border-b-0!';
 
 export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBack, onCheckKey, onPreview }: {
   lookup?: { areas: Option[]; organizations: Option[]; users: Option[]; orgLeaders?: Record<string, string[]>; areaLeaders?: Record<string, string[]> };
@@ -96,8 +95,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
   const keyMessage = keyCheck && keyCheck.key === externalKey?.trim() ? keyCheck.duplicate === undefined
     ? '중복 여부를 조회하지 못했습니다.' : keyCheck.duplicate ? '이미 사용 중인 외부 키입니다.' : '✓ 사용 가능한 외부 키입니다.' : undefined;
   const pickerProps = {
-    className: 'w-full', format: 'YYYY. MM. DD.',
-    suffixIcon: <img src={calendarIcon} alt="" className="[[data-theme=dark]_&]:invert" />,
+    className: 'w-full',
   };
 
   return <div className="mx-auto w-full max-w-[1624px]">
@@ -140,7 +138,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
           <Card title="2. 담당자 지정" className={card}>
             <Form.Item name="orgUnitId" label="소속 조직" rules={required}><Select options={organizations} /></Form.Item>
             <Table<Option> size="middle" rowKey="value" dataSource={areas} pagination={false} scroll={{ x: 440 }}
-              className="[&_.ant-table-thead_th]:bg-(--ds-primaryBg)! [&_.ant-table-thead_th]:text-xs"
+              className="[&_.ant-table-thead_th]:bg-(--ds-brandTintOnSurface)! [&_.ant-table-thead_th]:text-xs"
               columns={[
                 { title: '업무 영역', render: (_, area) => <strong>{area.label}</strong> },
                 { title: '배정 담당자', width: '48%', render: (_, area) => <Form.Item name={['assignments', area.value]} noStyle>

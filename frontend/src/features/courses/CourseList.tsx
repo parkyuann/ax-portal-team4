@@ -4,7 +4,7 @@ import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 
 const statuses = {
   ONGOING: { label: '운영 중', tone: 'success' },
-  UPCOMING: { label: '개강 예정', tone: 'warning' },
+  UPCOMING: { label: '개강 예정', tone: 'neutral' },
   ENDED: { label: '종료', tone: 'info' },
 } as const;
 
@@ -96,7 +96,7 @@ export function CourseList({ rows, state, onRetry, initialState, onListStateChan
           { title: '기간', render: (_, row) => `${row.startDate} ~ ${row.endDate}` },
           { title: '외부키', dataIndex: 'externalKey' },
           { title: '배정 담당자', render: (_, row) => row.assignees.join(' · ') || '미배정' },
-          { title: '상태', render: (_, row) => <StatusTag tone={statuses[row.status].tone}>{statuses[row.status].label}</StatusTag> },
+          { title: '상태', render: (_, row) => <StatusTag tone={statuses[row.status].tone} lightProgress={row.status === 'ONGOING'}>{statuses[row.status].label}</StatusTag> },
           { title: '완료 / 전체', render: (_, row) => `${row.completedTasks} / ${row.totalTasks}` },
           { title: '관리', render: (_, row) => <a href={detailHref(row.id)} aria-label={row.name + ' 상세'}>상세 ›</a> },
         ]} />

@@ -18,7 +18,7 @@ export interface AuditLog {
   changes: { field: string; before: unknown; after: unknown }[];
 }
 
-export function listAuditLogs(query: { businessId: string; page: number; size?: number; action?: string; from?: string; to?: string }, signal: AbortSignal) {
+export function listAuditLogs(query: { businessId?: string; page: number; size?: number; action?: string; from?: string; to?: string }, signal: AbortSignal) {
   return request<Page<AuditLog>>(auditPath + '?' + queryString({ size: auditPageSize, ...query }), { signal });
 }
 

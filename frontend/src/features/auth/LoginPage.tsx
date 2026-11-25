@@ -9,7 +9,7 @@ export function LoginPage({ busy, onLogin, onInfo, error, onDismissError }: { er
   return <section className={`login-panel ${authUi.card} min-h-[calc(810*var(--auth-scale))] max-w-none justify-between gap-9 max-[800px]:min-h-[650px]`} aria-labelledby="login-title">
     <div className="flex flex-col gap-[calc(24*var(--auth-scale))]">
       <div className="flex flex-col gap-[calc(12*var(--auth-scale))]">
-        <p className="text-[length:calc(16*var(--auth-scale))] leading-[1.375] font-bold text-[#cf5200]">업무의 새로운 연결</p>
+        <p className="text-[length:calc(16*var(--auth-scale))] leading-[1.375] font-bold text-(--auth-link)">업무의 새로운 연결</p>
         <h2 id="login-title" className="text-[length:calc(40*var(--auth-scale))] leading-[1.3] font-bold tracking-[-.03em]">반갑습니다</h2>
         <p className="text-[length:calc(16*var(--auth-scale))] leading-[1.375] text-[var(--auth-muted)] [word-break:keep-all]">계정으로 로그인하고 나에게 배정된 업무를 확인하세요.</p>
       </div>
@@ -22,7 +22,7 @@ export function LoginPage({ busy, onLogin, onInfo, error, onDismissError }: { er
         </Form.Item>
         <div className="relative">
           {error && <div className="absolute inset-x-0 top-full z-20 pt-3" aria-live="polite"><Alert className="shadow-md" title={error} type="error" showIcon closable onClose={onDismissError} /></div>}
-          <Button className={`${authUi.primaryButton} h-[calc(52*var(--auth-scale))]! rounded-lg! text-[length:calc(18*var(--auth-scale))]! leading-[1.5556]! font-bold! [font-family:var(--ds-font-heading)]!`} type="primary" block htmlType="submit" loading={busy}>로그인</Button>
+          <Button className={`border-(--ds-brand)! bg-(--ds-brand)! text-(--ds-navRailText)! shadow-none! enabled:hover:border-(--ds-brandHover)! enabled:hover:bg-(--ds-brandHover)! h-[calc(52*var(--auth-scale))]! rounded-lg! text-[length:calc(18*var(--auth-scale))]! leading-[1.5556]! font-bold! [font-family:var(--ds-font-heading)]!`} type="primary" block htmlType="submit" loading={busy}>로그인</Button>
         </div>
       </Form>
       <div className="flex items-start gap-[calc(10*var(--auth-scale))] rounded-lg bg-[var(--auth-note)] p-[calc(16*var(--auth-scale))]">
@@ -32,7 +32,7 @@ export function LoginPage({ busy, onLogin, onInfo, error, onDismissError }: { er
     </div>
     <div className="auth-login-footer flex flex-col items-center gap-[calc(8*var(--auth-scale))]">
       <p className={`${authUi.caption} text-center`}>로그인 시 <button className={authUi.textLink} onClick={() => onInfo(info.terms)}>서비스 이용약관</button> 및 <button className={authUi.textLink} onClick={() => onInfo(info.privacy)}>개인정보 처리방침</button>에 동의한 것으로 간주합니다.</p>
-      <button className="flex items-center justify-center gap-1 border-0 bg-transparent p-0 text-[length:calc(12*var(--auth-scale))]! text-[#cf5200]!" onClick={() => onInfo(info.collection)}>개인정보 수집 및 이용 안내<img src={external} alt="" width="16" height="16" /></button>
+      <button className="flex items-center justify-center gap-1 border-0 bg-transparent p-0 text-[length:calc(12*var(--auth-scale))]! text-(--auth-link)!" onClick={() => onInfo(info.collection)}>개인정보 수집 및 이용 안내<img src={external} alt="" width="16" height="16" /></button>
       <details className="text-center text-[length:max(10px,calc(12*var(--auth-scale)))] text-[var(--auth-muted)]"><summary className="cursor-pointer">데모 로그인 안내</summary><p className="mt-2">운영 방식은 회사 Google 로그인입니다. 데모 버전에서는 이메일과 이름으로 로그인합니다.</p></details>
     </div>
   </section>;

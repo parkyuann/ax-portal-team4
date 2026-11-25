@@ -8,6 +8,7 @@ import { AdminHolidays } from './AdminHolidays.tsx';
 import { HolidayPreview } from './HolidayPreview.tsx';
 import { ServiceTokenPreview } from './ServiceTokenPreview.tsx';
 import { SettingsTransferPreview } from './SettingsTransferPreview.tsx';
+import { WorkspaceSettings } from '../features/workspace/WorkspaceSettings.tsx';
 
 const settings = [
   { key: 'holidays', crop: 'h-[174.95%] w-[343.8%] -left-[14.15%] -top-[34.52%]', label: '공휴일·휴무일', description: '공휴일과 수동 휴무일로 영업일 마감 규칙을 관리합니다.' },
@@ -16,47 +17,44 @@ const settings = [
 ];
 
 function SettingIcon({ crop, compact = false }: { crop: string; compact?: boolean }) {
-  return <span className={'grid shrink-0 place-items-center rounded-lg bg-(--ds-primaryBg) ' + (compact ? 'size-9' : 'size-14')}>
+  return <span className={'grid shrink-0 place-items-center rounded-lg bg-(--ds-brandTintOnSurface) ' + (compact ? 'size-9' : 'size-14')}>
     <span className={compact ? 'relative block h-[23px] w-6 overflow-hidden' : 'relative block h-[33px] w-[34px] overflow-hidden'}>
       <img src={settingsStickers} alt="" className={'absolute max-w-none ' + crop} />
     </span>
   </span>;
 }
 
-export function EnvironmentPreview({ businessId, session, mockBusinessId }: { mockBusinessId?: string; businessId: string; session?: AuthContext | null }) {
-  const [tab, setTab] = useState<string>();
+export function EnvironmentPreview({ businessId, session, onResetChat, onLogout }: {
+  businessId: string; session?: AuthContext; onResetChat: () => void; onLogout?: () => void;
+}) {
+  const [tab, setTab] = useState<(typeof settings)[number]>();
   const live = Boolean(session);
-  if (!tab) return <div className="mx-auto grid max-w-[1664px] gap-9">
-    <section className="flex min-h-32 flex-col justify-center gap-2 rounded-md bg-(--ds-primaryBg) px-4 py-6">
-      <h1 className="m-0 text-[28px] font-bold">설정</h1>
-      <p className="mb-0 mt-3 text-sm">서비스 토큰 · 마감 규칙 관리</p>
-    </section>
-    <div className="grid gap-5 lg:grid-cols-3 xl:gap-9">
-      {settings.map(item => <button key={item.key} type="button" onClick={() => setTab(item.key)}
-        className="flex items-center gap-3 rounded-xl border-0 bg-(--ds-overlay) p-5 text-left text-(--ds-text) shadow-sm hover:border-(--ds-brand) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
+  if (!tab) return <WorkspaceSettings role="ADMIN" session={session} businessName="" onResetChat={onResetChat} onLogout={onLogout} managementActions={
+    <div className="grid min-w-0 gap-3 lg:grid-cols-3">
+      {settings.map(item => <button key={item.key} type="button" onClick={() => setTab(item)}
+        className="flex min-w-0 items-center gap-3 rounded-lg border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) p-3 text-left text-(--ds-text) hover:bg-(--ds-subtle) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
         <SettingIcon crop={item.crop} /><span className="flex-1"><strong>{item.label}</strong><span className="mt-2 block text-xs">{item.description}</span></span>
         <span aria-hidden="true">›</span>
       </button>)}
-    </div>
-  </div>;
+    </div>} />;
 
-  return <div className="grid items-start gap-6 lg:grid-cols-[minmax(190px,270px)_minmax(0,1fr)]">
-    <nav aria-label="설정 메뉴" className="grid gap-2">
-      {settings.map(item => <button key={item.key} type="button" aria-current={tab === item.key ? 'page' : undefined}
-        onClick={() => setTab(item.key)} className="flex items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2 text-left font-semibold text-(--ds-text) hover:bg-(--ds-overlay) aria-[current=page]:bg-(--ds-overlay)"><SettingIcon crop={item.crop} compact /><span>{item.label}</span></button>)}
+  return <div className="px-14 pt-12 pb-8 max-[800px]:px-4 max-[800px]:py-6"><div className="mx-auto grid max-w-[1664px] items-start gap-5 lg:grid-cols-[minmax(190px,272px)_minmax(0,1fr)] lg:gap-9">
+    <nav aria-label="설정 메뉴" className="grid gap-3">
+      {settings.map(item => <button key={item.key} type="button" aria-current={tab === item ? 'page' : undefined}
+        onClick={() => setTab(item)} className="flex min-h-[52px] items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2 text-left font-semibold text-(--ds-text) hover:bg-(--ds-workspaceSurface) aria-[current=page]:bg-(--ds-workspaceSurface) aria-[current=page]:shadow-sm"><SettingIcon crop={item.crop} compact /><span className="flex-1">{item.label}</span>{tab === item && <span aria-hidden="true">›</span>}</button>)}
       <button type="button" className="border-0 bg-transparent px-4 py-2 text-left text-(--ds-secondary)" onClick={() => setTab(undefined)}>‹ 설정 홈</button>
     </nav>
     <section className="grid min-w-0 gap-5">
       <header>
-        <h1 className="m-0 text-[28px] font-bold">{settings.find(item => item.key === tab)?.label}</h1>
-        <p className="mt-2 text-sm text-(--ds-secondary)">{settings.find(item => item.key === tab)?.description}</p>
+        <h1 className="m-0 text-[28px] font-bold">{tab.label}</h1>
+        <p className="mb-0 mt-2 text-sm text-(--ds-secondary)">{tab.description}</p>
       </header>
-      {tab === 'tokens' && session ? <AdminTokenList businessId={session.activeBusinessId ?? ''} businesses={session.availableBusinesses ?? []} />
-        : tab === 'backup' && mockBusinessId ? <AdminSettingsExport businessId={mockBusinessId} />
-        : live && tab !== 'holidays' ? <FeedbackState state="empty" title="표시할 설정 내역이 없습니다." />
-        : tab === 'tokens' ? <ServiceTokenPreview businessId={businessId} />
-        : tab === 'backup' ? <SettingsTransferPreview businessId={businessId} />
+      {tab.key === 'tokens' && session ? <AdminTokenList businessId={session.activeBusinessId ?? ''} businesses={session.availableBusinesses ?? []} />
+        : tab.key === 'backup' && session?.activeBusinessId ? <AdminSettingsExport businessId={session.activeBusinessId} businesses={session.availableBusinesses} />
+        : live && tab.key !== 'holidays' ? <FeedbackState state="empty" title="표시할 설정 내역이 없습니다." />
+        : tab.key === 'tokens' ? <ServiceTokenPreview businessId={businessId} />
+        : tab.key === 'backup' ? <SettingsTransferPreview businessId={businessId} />
         : live ? <AdminHolidays /> : <HolidayPreview />}
     </section>
-  </div>;
+  </div></div>;
 }

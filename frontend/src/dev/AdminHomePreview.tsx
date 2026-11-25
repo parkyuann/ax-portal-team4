@@ -10,7 +10,7 @@ import { FeedbackState } from '../shared/design-system/index.ts';
 import shortcutIllustrations from './admin-home-assets/shortcut-illustrations.png';
 import lionFace from '../shared/layout/assets/lion-face.png';
 
-const card = "bg-(--ds-overlay)! shadow-none! [&_.ant-card-head]:border-b-0";
+const card = "bg-(--ds-workspaceSurface)! shadow-none! [&_.ant-card-head]:border-b-0";
 
 const shortcuts = [
   { crop: "h-[34px] w-[39px]", image: "h-[257.93%] left-[-12.66%] top-[-14.11%] w-[335.37%]", title: '사용자 · 권한', description: '가입 신청 검토 · 역할 부여', menu: 'users' },
@@ -67,8 +67,8 @@ export function AdminHomePreview({ live, userName, onNavigate, auditBusinessId }
       <Card title="운영 관리 바로가기" className={card}>
         <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {shortcuts.map(item => <button type="button" key={item.menu} onClick={() => onNavigate(item.menu)}
-            className="flex items-center gap-3 rounded-xl border border-solid border-(--ds-border) bg-(--ds-overlay) px-4 py-3 text-left text-(--ds-text) shadow-sm hover:border-(--ds-brand) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
-            <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-(--ds-primaryBg)"><span className={"relative block overflow-hidden " + item.crop}><img src={shortcutIllustrations} alt="" className={"absolute max-w-none " + item.image} /></span></span>
+            className="flex items-center gap-3 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) px-4 py-3 text-left text-(--ds-text) shadow-sm hover:border-(--ds-brand) focus-visible:outline-2 focus-visible:outline-(--ds-focus)">
+            <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-(--ds-brandTintOnSurface)"><span className={"relative block overflow-hidden " + item.crop}><img src={shortcutIllustrations} alt="" className={"absolute max-w-none " + item.image} /></span></span>
             <span className="min-w-0 flex-1"><strong>{item.title}</strong><span className="mt-1 block text-xs">{item.description}</span></span>
             <span aria-hidden="true">›</span>
           </button>)}

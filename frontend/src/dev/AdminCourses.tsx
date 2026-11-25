@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Input, Modal, Table, Tabs } from 'antd';
-import { request } from '../features/auth/authApi.ts';
+import { Alert, Button, Descriptions, Dropdown, Input, Modal, Pagination } from 'antd';
+import { paths, request } from '../features/auth/authApi.ts';
 import { previewCourseSchedule } from '../features/courses/courseSchedulePreview.ts';
 import { CourseForm } from '../features/courses/CourseForm.tsx';
 import type { CourseFields } from '../features/courses/courseWrite.ts';
 import { leaderApi, queryString } from '../features/leader/leaderApi.ts';
 import type { Page } from '../features/leader/leaderApi.ts';
-import { reportCard, reportTable } from './ReportLayout.tsx';
+import { leaderUi } from '../features/leader/leaderUi.ts';
+import { useLeaderLoad } from '../features/leader/leaderView.tsx';
+import uploadIcon from '../features/courses/assets/admin-upload.svg';
+import addIcon from '../features/courses/assets/admin-add.svg';
+import searchIcon from '../features/courses/assets/admin-search.svg';
+import filterIcon from '../features/courses/assets/admin-filter.svg';
+import sortIcon from '../features/courses/assets/admin-sort.svg';
+import detailIcon from '../features/courses/assets/admin-detail.svg';
+import { StatusTag } from '../shared/design-system/index.ts';
 import { kstDate } from './complianceReport.ts';
 import { FeedbackState } from '../shared/design-system/index.ts';
 
@@ -19,12 +27,42 @@ const statuses = [
   { key: 'UPCOMING', label: '개강 예정' }, { key: 'ENDED', label: '종료' },
 ] as const;
 
+async function loadPages<T>(load: (page: number) => Promise<Page<T>>) {
+  const items: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await load(page);
+    items.push(...result.items);
+    if (page >= result.totalPages) return items;
+  }
+}
+
+function useCourseProgress(visibleIds: string, revision: number) {
+  const result = useLeaderLoad(async signal => Object.fromEntries(await Promise.all(
+    (JSON.parse(visibleIds) as string[]).map(async id => {
+      const endpoint = '/courses/' + encodeURIComponent(id) + '/tasks?';
+      try {
+        const [all, done] = await Promise.all([
+          request<Page<unknown>>(endpoint + queryString({ size: 1 }), { signal }),
+          request<Page<unknown>>(endpoint + queryString({ size: 1, status: 'DONE' }), { signal }),
+        ]);
+        const counts = Number.isInteger(all.totalElements) && Number.isInteger(done.totalElements)
+          ? { total: all.totalElements, done: done.totalElements } : undefined;
+        return [id, counts] as const;
+      } catch {
+        return [id, undefined] as const;
+      }
+    }),
+  )), [visibleIds, revision]);
+  return result.data;
+}
+
 export function AdminCourses({ businessId, onImport }: { businessId: string; onImport?: () => void }) {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('ALL');
-  const [counts, setCounts] = useState<Record<string, number>>();
+  const [newest, setNewest] = useState(true);
+  const [organization, setOrganization] = useState('');
   const [query, setQuery] = useState('');
-  const [result, setResult] = useState<Page<Course>>();
+  const [result, setResult] = useState<Course[]>();
   const [selected, setSelected] = useState<string>();
   const [detail, setDetail] = useState<Course>();
   const [mode, setMode] = useState<'create' | 'edit'>();
@@ -41,21 +79,20 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
     const controller = new AbortController();
     setError(false);
     setResult(undefined);
-    request<Page<Course>>('/courses?' + queryString({ businessId, q: query, status: status === 'ALL' ? undefined : status, page, size: pageSize }), { signal: controller.signal })
+    loadPages(page => request<Page<Course>>('/courses?' + queryString({ businessId, page, size: 100 }), { signal: controller.signal }))
       .then(data => { if (!controller.signal.aborted) setResult(data); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [businessId, query, status, page, revision]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setCounts(undefined);
-    void Promise.all(statuses.map(async item => {
-      const result = await request<Page<Course>>('/courses?' + queryString({ businessId, status: item.key === 'ALL' ? undefined : item.key, page: 1, size: 1 }), { signal: controller.signal });
-      return [item.key, result.totalElements] as const;
-    })).then(values => { if (!controller.signal.aborted) setCounts(Object.fromEntries(values)); }).catch(() => {});
-    return () => controller.abort();
   }, [businessId, revision]);
+
+  const directory = useLeaderLoad(async signal => {
+    const [organizations, areas, users] = await Promise.all([
+      leaderApi.lookups('org-units', businessId, signal),
+      leaderApi.lookups('areas', businessId, signal),
+      loadPages(page => leaderApi.users({ page, size: 100 }, signal)).catch(() => []),
+    ]);
+    return { organizations: organizations.items, areas: areas.items, users: Object.fromEntries(users.map(user => [user.id, user.name])) };
+  }, [businessId]);
 
   useEffect(() => {
     if (!selected) return;
@@ -119,6 +156,25 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
   listUrl.searchParams.delete('courseId');
   listUrl.searchParams.delete('mode');
 
+  const day = kstDate(new Date());
+  const courses = result ?? [];
+  const courseStatus = (row: Course) => row.startDate > day ? 'UPCOMING' : row.endDate < day ? 'ENDED' : 'ONGOING';
+  const counts = Object.fromEntries(statuses.map(({ key }) => [key, courses.filter(row => key === 'ALL' || courseStatus(row) === key).length]));
+  const assigneeIds = (row: Course) => [...new Set(row.assignees.flatMap(group => group.userIds))];
+  const unassigned = courses.filter(row => !assigneeIds(row).length).length;
+  const keyword = query.trim().toLocaleLowerCase();
+  const filtered = courses.filter(row =>
+    (status === 'ALL' || courseStatus(row) === status) &&
+    (!organization || row.orgUnitId === organization) &&
+    (!keyword || [row.name, row.externalKey].some(value => value.toLocaleLowerCase().includes(keyword))));
+  if (!newest) filtered.reverse();
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const rows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const visibleIds = JSON.stringify(mode ? [] : rows.map(row => row.id));
+  const progress = useCourseProgress(visibleIds, revision);
+  const control = 'inline-flex h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-[13px] font-bold';
+  const secondary = control + ' border-(--ds-border) bg-(--ds-workspaceSurface) text-(--ds-text) hover:bg-(--ds-subtle)';
+
   if (mode) {
     if (lookupError) return <FeedbackState state="error" onRetry={() => reloadLookup(value => value + 1)} />;
     if (!lookup) return <FeedbackState state="loading" />;
@@ -151,46 +207,83 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
       }} />;
   }
 
-  const day = kstDate(new Date());
-  const unassigned = result?.items.filter(row => !row.assignees.some(group => group.userIds.length)).length;
-  return <div className="mx-auto grid max-w-[1624px] gap-5">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="m-0 text-[28px] leading-10 font-bold">과정·담당자 배정 목록</h1><p className="mt-1 text-xs text-(--ds-secondary)">과정 정보와 영역별 담당자 배정을 한곳에서 관리합니다.</p></div>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={onImport} disabled={!onImport} title={onImport ? undefined : "개발 MSW를 켜면 CSV 가져오기를 검증할 수 있습니다."}>CSV로 가져오기</Button>
-        <Button type="primary" onClick={() => { setSelected(undefined); setDetail(undefined); setMode('create'); }}>＋ 과정 등록</Button>
+  return <div className="mx-auto grid max-w-[1664px] gap-6">
+    <header className="flex min-h-[69px] flex-wrap items-center justify-between gap-5">
+      <div><h1 className="m-0 text-[28px] leading-[42px] font-extrabold">과정·담당자 배정 목록</h1><p className="mt-1.5 mb-0 text-[13px] text-(--ds-secondary)">과정 정보와 영역별 담당자 배정을 한곳에서 관리합니다.</p></div>
+      <div className="flex flex-wrap gap-[11px]">
+        <button className={secondary + ' px-3.5'} onClick={onImport} disabled={!onImport}><img src={uploadIcon} alt="" />CSV로 가져오기</button>
+        <button className={control + ' border-(--ds-primary) bg-(--ds-primary) px-3.5 text-(--ds-primaryText) hover:bg-(--ds-primaryHover)'} onClick={() => { setSelected(undefined); setDetail(undefined); setMode('create'); }}><img src={addIcon} alt="" />과정 등록</button>
       </div>
     </header>
-    <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="과정 현황">
+    <section className="grid grid-cols-2 gap-5 lg:grid-cols-4" aria-label="과정 현황">
       {[
-        { title: '전체 과정', value: counts?.ALL, note: '현재 사업', color: '' },
-        { title: '운영 중', value: counts?.ONGOING, note: '교육 진행', color: 'text-(--ds-danger)' },
-        { title: '개강 예정', value: counts?.UPCOMING, note: '시작일 기준', color: 'text-(--ds-brand)' },
-        { title: '담당자 미배정', value: unassigned, note: '현재 페이지', color: '' },
-      ].map(item => <Card key={item.title} className={reportCard}>
-        <p className="m-0 text-xs text-(--ds-secondary)">{item.title}</p>
-        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1"><strong className={'text-[28px] ' + item.color}>{item.value ?? '—'}</strong><span className="text-xs text-(--ds-secondary)">{item.note}</span></div>
-      </Card>)}
+        { title: '전체 과정', value: counts.ALL, note: '현재 사업', color: '' },
+        { title: '운영 중', value: counts.ONGOING, note: '교육 진행', color: 'text-(--ds-danger)' },
+        { title: '개강 예정', value: counts.UPCOMING, note: '개강 준비', color: 'text-(--ds-brand)' },
+        { title: '담당자 미배정', value: unassigned, note: '배정 필요', color: '' },
+      ].map(item => <div key={item.title} className="ds-workspace-surface grid gap-2 rounded-xl px-5 py-4 shadow-(--ds-shadow)">
+        <p className="m-0 text-sm leading-[21px] text-(--ds-secondary)">{item.title}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-1"><strong className={'text-[32px] leading-[48px] ' + item.color}>{result ? item.value : '—'}</strong><span className="text-[13px] text-(--ds-secondary)">{item.note}</span></div>
+      </div>)}
     </section>
     {notice && <Alert showIcon type="success" title={notice} />}
-    <Card title="등록 과정" className={reportCard}>
-      <Tabs activeKey={status} onChange={value => { setStatus(value); setPage(1); }}
-        items={statuses.map(item => ({ key: item.key, label: item.label + (counts ? ' ' + counts[item.key] : '') }))} />
-      <Input.Search aria-label="과정 검색" placeholder="과정명 또는 외부 키 검색" allowClear className="mb-4"
-        onSearch={value => { setQuery(value.trim()); setPage(1); }} />
-      {error ? <FeedbackState state="error" onRetry={() => reload(value => value + 1)} /> :
-        <Table className={reportTable} size="small" rowKey="id" loading={!result} dataSource={result?.items} scroll={{ x: 730 }} pagination={{ current: page, pageSize, total: result?.totalElements, showSizeChanger: false, onChange: setPage }}
-          columns={[
-            { title: '과정명', render: (_, row) => <strong>{row.name}</strong> },
-            { title: '운영 기간', render: (_, row) => row.startDate + ' ~ ' + row.endDate },
-            { title: '외부 키', dataIndex: 'externalKey' },
-            { title: '배정 담당자', render: (_, row) => new Set(row.assignees.flatMap(group => group.userIds)).size + '명' },
-            { title: '상태', render: (_, row) => row.startDate > day ? '개강 예정' : row.endDate < day ? '종료' : <span className="rounded bg-(--ds-primaryBg) px-2 py-1 text-(--ds-brand)">운영 중</span> },
-            { title: '관리', render: (_, row) => <Button type="link" size="small" onClick={() => { setDetail(undefined); setDetailError(false); setSelected(row.id); }}>상세 보기</Button> },
-          ]} />}
-    </Card>
+    <section className="ds-workspace-surface min-h-[683px] min-w-0 rounded-xl border border-(--ds-border) p-6 shadow-(--ds-shadow) max-sm:p-3" aria-label="등록 과정">
+      <h2 className="m-0 mb-2 font-(family-name:--ds-font-heading) text-lg leading-[27px] font-extrabold">등록 과정</h2>
+      <div className="flex min-h-[49px] flex-wrap items-end gap-6 border-b border-(--ds-border) pt-2" aria-label="과정 상태">
+        {statuses.map(item => <button type="button" key={item.key} aria-pressed={item.key === status}
+          className={'min-h-10 border-0 border-b-2 border-solid bg-transparent px-2 text-[13px] font-bold ' + (item.key === status ? 'border-(--ds-brand)' : 'border-transparent text-(--ds-muted)')}
+          onClick={() => { setStatus(item.key); setPage(1); }}>{item.label}{result ? ' ' + counts[item.key] : ''}</button>)}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 py-5">
+        <Input aria-label="과정명 또는 외부 키 검색" placeholder="업무 또는 과정명 검색" allowClear maxLength={200}
+          prefix={<img src={searchIcon} alt="" />} className="h-[38px] min-w-36 flex-1 rounded-md! bg-(--ds-workspaceSurface)!"
+          value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} />
+        <Dropdown trigger={['click']} menu={{
+          selectable: true, selectedKeys: [organization],
+          items: [{ key: '', label: '전체 조직' }, ...(directory.data?.organizations ?? []).map(item => ({ key: item.id, label: item.name }))],
+          onClick: ({ key }) => { setOrganization(key); setPage(1); },
+        }}>
+          <button type="button" className={secondary}>{organization ? directory.data?.organizations.find(item => item.id === organization)?.name : '필터'}<img src={filterIcon} alt="" /></button>
+        </Dropdown>
+        <button type="button" className={secondary} onClick={() => { setNewest(value => !value); setPage(1); }}>{newest ? '최신순' : '오래된순'}<img src={sortIcon} alt="" className={newest ? undefined : 'rotate-180'} /></button>
+      </div>
+      {error ? <FeedbackState state="error" onRetry={() => reload(value => value + 1)} /> : !result ? <FeedbackState state="loading" /> : (
+        <div className="overflow-hidden rounded-lg border border-(--ds-border)">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1020px] table-fixed border-collapse text-left text-[13px] [&_td]:px-6 [&_th]:px-6 max-sm:[&_td]:px-3 max-sm:[&_th]:px-3">
+              <colgroup><col className="w-[22%]" /><col className="w-[23%]" /><col span={5} className="w-[11%]" /></colgroup>
+              <thead className="h-[50px] bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary) [[data-theme=dark]_&]:text-(--ds-text)">
+                <tr>{['과정명', '기간', '외부키', '배정 담당자', '상태', '완료 / 전체', '관리'].map(label => <th key={label} scope="col">{label}</th>)}</tr>
+              </thead>
+              <tbody>
+                {rows.map(row => {
+                  const state = courseStatus(row);
+                  const courseUsers = assigneeIds(row);
+                  const taskCount = progress?.[row.id];
+                  return <tr key={row.id} className="h-[67px] border-t border-(--ds-border)">
+                    <td>
+                      <button type="button" className="border-0 bg-transparent p-0 text-left font-bold text-(--ds-text) hover:underline" aria-label={row.name + ' 과정 정보'} onClick={() => setSelected(row.id)}>{row.name}</button>
+                      <p className="m-0 mt-1 empty:hidden text-[11px] text-(--ds-muted)">{row.assignees.map(group => directory.data?.areas.find(item => item.id === group.areaId)?.name).filter(Boolean).join(' · ')}</p>
+                    </td>
+                    <td className="whitespace-nowrap">{row.startDate.replaceAll('-', '. ')}. ~ {row.endDate.replaceAll('-', '. ')}.</td>
+                    <td className="text-xs text-(--ds-secondary)">{row.externalKey}</td>
+                    <td>{courseUsers.length ? courseUsers.map(id => directory.data?.users[id]).filter(Boolean).join(' · ') || courseUsers.length + '명' : '미배정'}</td>
+                    <td><StatusTag tone={state === 'ONGOING' ? 'progress' : 'neutral'}>{statuses.find(item => item.key === state)?.label}</StatusTag></td>
+                    <td>{taskCount ? taskCount.done + ' / ' + taskCount.total : '—'}</td>
+                    <td><a className="inline-flex items-center whitespace-nowrap text-xs font-bold text-(--ds-brand)! hover:underline" href={paths.workspace + '?' + queryString({ view: 'task-review', courseId: row.id, business: businessId })} aria-label={row.name + ' 상세 보기'}>상세<img src={detailIcon} alt="" /></a></td>
+                  </tr>;
+                })}
+                {!rows.length && <tr><td colSpan={7}><FeedbackState state="empty" title="조건에 맞는 과정이 없습니다." /></td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <Pagination className={leaderUi.pagination + ' flex min-h-[56px] items-center justify-center border-t border-(--ds-border)'}
+            current={currentPage} pageSize={pageSize} total={filtered.length} showSizeChanger={false} onChange={setPage} />
+        </div>
+      )}
+    </section>
     <Modal title="과정 상세" open={Boolean(selected)} onCancel={() => setSelected(undefined)} footer={detail &&
-      <Button type="primary" disabled={detail.id.startsWith("msw-csv-")} onClick={() => setMode('edit')}>과정 정보 수정</Button>}>
+      <Button type="primary" onClick={() => setMode('edit')}>과정 정보 수정</Button>}>
       {detailError ? <FeedbackState state="error" onRetry={() => reloadDetail(value => value + 1)} /> :
         detail ? <Descriptions title={detail.name} column={1} items={[
           { key: 'key', label: '외부 키', children: detail.externalKey },

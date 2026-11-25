@@ -1,7 +1,7 @@
 import { taskUi } from './taskUi.ts';
 import { deadlineAdjustment } from './taskOverview.ts';
 import { formatTaskDate, formatTaskTimestamp } from './taskDates.ts';
-import { isCompleted, taskStatusLabel } from './taskStatus.ts';
+import { isCompleted, isProgressStatus, taskStatusLabel } from './taskStatus.ts';
 import type { Task, TaskMutation } from './types.ts';
 import { useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Input, Modal } from 'antd';
@@ -77,7 +77,7 @@ export function TaskDetailDialog({ task, onClose, onComplete, onCancelComplete, 
     {task && <div className={taskUi.taskDetailContent}>
       <p className={assignee ? 'text-[13px] text-(--ds-secondary)' : taskUi.taskDetailMuted}>{task.course} / {task.area}</p>
       <div className={taskUi.taskDetailStatus}>
-        <StatusTag todayDeadline={task.status === '오늘 마감'} tone={task.tone ?? (task.overdue ? 'danger' : 'warning')}>{taskStatusLabel(task.status)}</StatusTag>
+        <StatusTag lightProgress={isProgressStatus(task.status)} todayDeadline={task.status === '오늘 마감'} tone={task.tone ?? (task.overdue ? 'danger' : 'warning')}>{taskStatusLabel(task.status)}</StatusTag>
         {assignee && <span className="break-all text-(--ds-secondary)">업무 번호&nbsp; {task.id}</span>}
       </div>
       <div className={assignee ? 'grid gap-3 [&_h3]:font-(family-name:--ds-font-body)! [&_h3]:text-[22px] [&_h3]:leading-normal [&_h3]:font-bold' : taskUi.taskDetailHeading}>

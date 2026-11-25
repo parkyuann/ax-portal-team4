@@ -1,28 +1,50 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Form, Input, Modal, Select, Table, Tag } from 'antd';
+import { Alert, Button, Form, Input, Modal, Pagination, Radio, Select } from 'antd';
 import { request } from '../features/auth/authApi.ts';
 import { leaderApi } from '../features/leader/leaderApi.ts';
 import type { Lookup, Page, UserDto } from '../features/leader/leaderApi.ts';
-import { MemberApprovalSummary, MemberDirectoryHeader } from '../features/leader/LeaderMemberViews.tsx';
+import bell from '../features/leader/assets/member-bell.svg';
+import search from '../features/leader/assets/member-search.svg';
+import history from '../features/leader/assets/history.svg';
+import back from '../features/leader/assets/back.svg';
 import { LeaderAvatar } from '../features/leader/leaderView.tsx';
-import { reportCard, reportTable } from './ReportLayout.tsx';
-import { FeedbackState } from '../shared/design-system/index.ts';
+import { FeedbackState, StatusTag } from '../shared/design-system/index.ts';
 
 const labels = { ASSIGNEE: '담당자', LEADER: '리더', ADMIN: '관리자', VIEWER: '열람 전용' };
 type Fields = { orgUnitId: string; areaIds: string[]; role: 'ASSIGNEE' | 'LEADER' };
 const pageSize = 6;
+const panel = 'rounded-xl border border-(--ds-border) bg-(--ds-workspaceSurface) shadow-[0_5px_16px_rgb(124_136_156/0.05)]';
+const iconButton = 'grid size-6 place-items-center border-0 bg-transparent p-0';
+const reviewModalStyles = { container: 'rounded-xl! border border-(--ds-border) p-[23px]!', header: 'mb-0!' };
+const controls = '[&_.ant-btn]:rounded-md! [&_.ant-btn]:shadow-none! [&_.ant-btn-default:not(:disabled)]:bg-(--ds-workspaceSurface)! [&_.ant-input-affix-wrapper]:rounded-md! [&_.ant-input-affix-wrapper]:bg-(--ds-workspaceSurface)! [&_.ant-input]:rounded-md! [&_.ant-select]:rounded-md! [&_.ant-select:not(.ant-select-disabled)]:bg-(--ds-workspaceSurface)!';
+const roleTones = { ASSIGNEE: 'progress', LEADER: 'info', ADMIN: 'success', VIEWER: 'neutral' } as const;
+type DirectoryUser = UserDto & { applicationVersion?: number; requestedRole?: keyof typeof labels; appliedAt?: string };
 
-export function AdminUsers({ businessId, approvals, onNavigate }: { businessId: string; approvals: boolean; onNavigate: (menu: string) => void }) {
+function RoleBadge({ role }: { role: keyof typeof labels }) {
+  return <StatusTag tone={roleTones[role]}>{labels[role]}</StatusTag>;
+}
+
+function MemberSummary({ title, user, detail }: { title: string; user: UserDto; detail: string }) {
+  return <div className='grid gap-4 rounded-xl bg-(--ds-brandTintOnSurface) p-4'>
+    <strong className='text-base'>{title}</strong>
+    <div className='flex items-start gap-1'><LeaderAvatar /><div className='grid min-w-0 gap-2'><strong>{user.name}</strong><span className='text-xs [overflow-wrap:anywhere]'>{detail}</span></div></div>
+  </div>;
+}
+
+export function AdminUsers({ businessId, businessName, approvals, onNavigate }: { businessId: string; businessName: string; approvals: boolean; onNavigate: (menu: string) => void }) {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<keyof typeof labels>();
   const [pendingCount, setPendingCount] = useState<number>();
   const [org, setOrg] = useState<string>();
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<Page<UserDto>>();
+  const [result, setResult] = useState<Page<DirectoryUser>>();
   const [lookups, setLookups] = useState<{ orgs: Lookup[]; areas: Lookup[] }>();
   const [loadError, setLoadError] = useState(false);
   const [revision, reload] = useState(0);
-  const [selected, setSelected] = useState<UserDto>();
+  const [selected, setSelected] = useState<DirectoryUser>();
+  const [rejection, setRejection] = useState<DirectoryUser>();
+  const [reason, setReason] = useState('');
+  const [approved, setApproved] = useState<{ user: UserDto; role: Fields['role'] }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,7 +95,8 @@ export function AdminUsers({ businessId, approvals, onNavigate }: { businessId: 
         });
       }
       setSelected(undefined);
-      setNotice(approvals ? '승인이 완료되었습니다.' : '접근 영역을 저장했습니다.');
+      if (approvals) setApproved({ user: selected, role: fields.role });
+      else setNotice('접근 영역을 저장했습니다.');
       retry();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '저장에 실패했습니다.');
@@ -83,52 +106,188 @@ export function AdminUsers({ businessId, approvals, onNavigate }: { businessId: 
     }
   }
 
+  async function reject() {
+    if (!rejection || rejection.applicationVersion === undefined || !reason.trim() || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await leaderApi.reject(rejection.id, reason, rejection.applicationVersion);
+      setRejection(undefined);
+      setNotice('가입 신청을 거절했습니다.');
+      retry();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '거절 사유를 저장하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const options = (items?: Lookup[]) => items?.filter(item => item.active).map(item => ({ value: item.id, label: item.name })) ?? [];
   const areaName = (id: string) => lookups?.areas.find(item => item.id === id)?.name ?? id;
 
-  const selectedForm = selected && <Form<Fields> key={selected.id} layout="vertical"
+  const orgName = (row: UserDto) => lookups?.orgs.find(item => item.id === row.orgUnitId)?.name ?? '—';
+  const scope = (row: UserDto, role?: keyof typeof labels) => [orgName(row), row.areaIds.map(areaName).join(' · ') || '—', role ? labels[role] : '—'].join(' / ');
+  const selectUser = (row: DirectoryUser) => { setSelected(row); setError(''); setNotice(''); };
+  const closeApproval = () => { if (!busy) setSelected(undefined); };
+
+  const selectedForm = selected && <Form<Fields> key={selected.id} layout="vertical" className={`[&_.ant-form-item]:mb-3 [&_.ant-form-item-label]:pb-1! [&_.ant-form-item-label_label]:text-xs! [&_.ant-form-item-label_label]:font-bold [&_.ant-input]:h-[42px] [&_.ant-select]:min-h-[42px] ${approvals ? controls : ''}`}
     initialValues={{ orgUnitId: selected.orgUnitId, areaIds: selected.areaIds }} onFinish={save} disabled={busy}>
-    <div className="mb-4 grid gap-1 rounded-md bg-(--ds-brandTint) p-3"><strong>{selected.name}</strong><span className="text-xs text-(--ds-secondary)">{selected.email}</span></div>
+    {approvals
+      ? <div className="mb-6 grid gap-6 text-[13px]">
+        <button type="button" className={iconButton} aria-label="가입 승인 검토 닫기" disabled={busy} onClick={closeApproval}><img src={back} alt="" /></button>
+        <div aria-hidden="true"><StatusTag tone="progress">가입 승인 검토</StatusTag></div>
+        <MemberSummary title="신청 내역" user={selected} detail={selected.email} />
+      </div>
+      : <div className="mb-4 grid gap-1 rounded-md bg-(--ds-brandTintOnSurface) p-3"><strong>{selected.name}</strong><span className="text-xs text-(--ds-secondary)">{selected.email}</span></div>}
     {error && <Alert className="mb-4" type="error" title={error} showIcon />}
     {approvals ? <>
-      <Form.Item label="소속 조직" name="orgUnitId" rules={[{ required: true }]}><Select options={options(lookups?.orgs)} /></Form.Item>
-      <Form.Item label="부여 역할" name="role" rules={[{ required: true }]}><Select options={[{ value: 'ASSIGNEE', label: '담당자' }, { value: 'LEADER', label: '리더 · 조직 단위' }]} /></Form.Item>
+      <Form.Item label="소속 조직" name="orgUnitId" rules={[{ required: true }]}><Select disabled options={options(lookups?.orgs)} /></Form.Item>
+      <Form.Item label="부여 역할" name="role" rules={[{ required: true }]}>
+        <Radio.Group options={[{ value: 'ASSIGNEE', label: '담당자' }, { value: 'LEADER', label: '리더 · 조직 단위' }]} />
+      </Form.Item>
     </> : <>
-      <Form.Item label="소속 조직"><Input readOnly value={lookups?.orgs.find(item => item.id === selected.orgUnitId)?.name ?? '—'} /></Form.Item>
-      <Form.Item label="부여 역할">{selected.roles.map(item => <Tag key={item.id}>{labels[item.role]}</Tag>)}</Form.Item>
+      <Form.Item label="사업"><Input readOnly value={businessName} /></Form.Item>
+      <Form.Item label="소속 조직"><Input readOnly value={orgName(selected)} /></Form.Item>
+      <Form.Item label="부여 역할">{<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{Object.entries(labels).map(([role, label]) => {
+        const assigned = selected.roles.some(item => item.role === role);
+        return <span key={role} className={`flex min-h-[44px] items-center gap-2 rounded-md border px-2.5 text-xs ${assigned ? 'border-(--ds-brand) bg-(--ds-brandTintOnSurface) font-bold' : 'border-(--ds-border)'}`}>
+          <input aria-label={label} type="checkbox" checked={assigned} disabled className="accent-(--ds-brand)" />{label}
+        </span>;
+      })}</div>}</Form.Item>
     </>}
-    <Form.Item label="접근 영역" name="areaIds" rules={approvals ? [{ type: 'array', required: true, min: 1 }] : []}><Select mode="multiple" options={options(lookups?.areas)} /></Form.Item>
-    <div className="flex justify-end"><Button type="primary" htmlType="submit" loading={busy}>{approvals ? '승인' : '변경사항 저장'}</Button></div>
+    <Form.Item label="접근 영역" name="areaIds" rules={approvals ? [{ type: 'array', required: true, min: 1 }] : []}><Select disabled={approvals} mode="multiple" options={options(lookups?.areas)} /></Form.Item>
+    <div className={approvals ? 'mt-6' : 'flex justify-end'}>
+      <Button type="primary" htmlType="submit" loading={busy} block={approvals} className={approvals ? 'h-[38px]! font-bold' : undefined}>{approvals ? '승인' : '변경사항 저장'}</Button>
+    </div>
   </Form>;
 
-  return <div className={'mx-auto grid gap-5 ' + (selected && !approvals ? 'max-w-[1640px]' : 'max-w-[1420px]')}>
-    <MemberDirectoryHeader pending={approvals}>
-      <Button type={approvals ? 'default' : 'primary'} onClick={() => onNavigate(approvals ? 'users' : 'approvals')}>{approvals ? '‹ 사용자 권한' : '가입 승인 대기 ' + (pendingCount ?? '—')}</Button>
-    </MemberDirectoryHeader>
-    {approvals && <MemberApprovalSummary count={pendingCount} />}
-    <p className="m-0 rounded-md bg-(--ds-brandTint) p-3 text-[13px]">{approvals ? '신청자의 조직·영역과 부여할 역할을 확인한 뒤 승인하세요.' : '사용자의 역할과 조직·영역 접근 범위를 확인할 수 있습니다.'}</p>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap gap-2">
-        <Input.Search aria-label="사용자 검색" placeholder="이름 또는 이메일 검색" className="w-64 max-w-full" allowClear onSearch={value => { setQuery(value.trim()); setPage(1); }} />
-        {!approvals && <><Select aria-label="조직" placeholder="전체 조직" className="min-w-36" value={org} options={options(lookups?.orgs)} allowClear onChange={value => { setOrg(value); setPage(1); setSelected(undefined); }} /><Select aria-label="역할 필터" title="현재 페이지 내 역할 필터" className="min-w-32" placeholder="역할 전체" allowClear value={roleFilter} onChange={setRoleFilter} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /></>}
+  const rows = result?.items.filter(row => !roleFilter || row.roles.some(item => item.role === roleFilter)) ?? [];
+  const editing = Boolean(selected && !approvals);
+  const columns = approvals ? ['신청자 / 계정', '소속 조직', '소속 영역', '요청 역할', '신청 일시', '처리'] : ['사용자 / 계정', '조직', '영역', '역할'];
+
+  return <div className={`mx-auto grid w-full max-w-[1664px] gap-6 px-4 min-[1200px]:px-0 ${controls}`}>
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div className="grid gap-2">
+        <h1 className="m-0 text-[28px] leading-[42px] font-bold">{approvals ? '가입 승인 대기' : '사용자 권한'}</h1>
+        <p className="m-0 text-[13px] text-(--ds-secondary)">{approvals ? '신청한 사용자의 소속과 역할을 확인하세요.' : '역할과 조직·영역 접근 범위를 함께 관리합니다.'}</p>
       </div>
-    </div>
+      <div className="flex flex-wrap gap-3">
+        {approvals
+          ? <Button className="h-[38px]" onClick={() => onNavigate('users')}>사용자 권한</Button>
+          : <Button type="primary" className="h-[38px]" icon={<img src={bell} alt="" />} onClick={() => onNavigate('approvals')}>가입 승인 대기 {pendingCount ?? '—'}</Button>}
+        <Button className="h-[38px]" icon={<img src={history} alt="" />} onClick={() => onNavigate('audit')}>{approvals ? '처리 이력 보기' : '권한 변경 이력'}</Button>
+      </div>
+    </header>
+
+    {approvals && <div className="mb-2 grid gap-4 sm:grid-cols-3">
+      {[
+        { label: '가입 승인 대기', value: pendingCount, detail: '전체 신청' },
+        { label: '오늘 승인', detail: '집계 데이터 없음' },
+        { label: '오늘 거절', detail: '집계 데이터 없음' },
+      ].map(({ label, value, detail }) => <div className={panel + ' grid gap-2 p-5'} key={label}>
+        <span className="text-xs text-(--ds-secondary)">{label}</span>
+        <div className="flex items-baseline justify-between gap-2">
+          <strong className="text-[32px] leading-[48px]">{value ?? '—'}</strong>
+          <span className="text-xs text-(--ds-secondary)">{detail}</span>
+        </div>
+      </div>)}
+    </div>}
+
+    <form className="flex flex-wrap gap-2" onSubmit={event => {
+      event.preventDefault();
+      setQuery(String(new FormData(event.currentTarget).get('query') ?? '').trim());
+      setPage(1);
+    }}>
+      <Input name="query" aria-label="사용자 검색" placeholder={approvals ? '이름 또는 이메일 검색' : '사용자 검색'} className={'h-[38px] max-w-full ' + (approvals ? 'w-[370px]!' : 'w-[250px]!')}
+        prefix={<img src={search} alt="" />} allowClear onChange={event => { if (!event.target.value) { setQuery(''); setPage(1); } }} />
+      <button type="submit" className="sr-only focus:not-sr-only">검색</button>
+      {!approvals && <>
+        <Select aria-label="조직" placeholder="전체 조직" className="h-[38px] min-w-28" value={org} options={options(lookups?.orgs)} allowClear onChange={value => { setOrg(value); setPage(1); setSelected(undefined); }} />
+        <Select aria-label="역할 필터" title="현재 페이지 내 역할 필터" className="h-[38px] min-w-26" placeholder="역할 전체" allowClear value={roleFilter} onChange={setRoleFilter} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
+      </>}
+    </form>
     {notice && <Alert type="success" title={notice} showIcon />}
-    <div className={selected && !approvals ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : "min-w-0"}>
-    <Card title={approvals ? '가입 승인 대기' : '사용자 목록'} extra={result && '전체 ' + result.totalElements + '명'} className={reportCard}>
-      {loadError ? <FeedbackState state="error" onRetry={retry} /> : <Table className={reportTable + " [&_.ant-table-tbody_td]:h-[84px]"} rowKey="id" loading={!result} dataSource={result?.items.filter(row => !roleFilter || row.roles.some(item => item.role === roleFilter))} rowClassName={row => row.id === selected?.id ? "[&>td]:bg-(--ds-subtle)!" : ""} scroll={{ x: 630 }}
-        pagination={{ current: page, pageSize, total: result?.totalElements, onChange: setPage, showSizeChanger: false }} columns={[
-          { title: approvals ? '신청자 / 계정' : '사용자 / 계정', render: (_, row) => <button type="button" className="flex w-full items-start gap-2 border-0 bg-transparent p-0 text-left text-(--ds-text)" onClick={() => { setSelected(row); setError(''); }}><LeaderAvatar /><span className="grid gap-1"><strong>{row.name}</strong><span className="text-xs text-(--ds-secondary)">{row.email}</span></span></button> },
-          { title: '조직', render: (_, row) => lookups?.orgs.find(item => item.id === row.orgUnitId)?.name ?? '—' },
-          { title: '영역', render: (_, row) => row.areaIds.map(areaName).join(' · ') || '—' },
-          { title: '역할', render: (_, row) => row.roles.map(role => <Tag key={role.id}>{labels[role.role]}</Tag>) },
-          ...(approvals ? [{ title: '신청 일시', render: () => '—' }, { title: '처리', render: (_: unknown, row: UserDto) => <div className="flex gap-2"><Button type="primary" size="small" onClick={() => { setSelected(row); setError(''); setNotice(''); }}>승인</Button><Button danger size="small" disabled title="가입 신청 버전이 제공되면 처리할 수 있습니다.">거절</Button></div> }] : []),
-        ]} />}
-    </Card>
-      {selected && !approvals && <Card className={reportCard} title="권한 편집" extra={<Button size="small" disabled={busy} onClick={() => setSelected(undefined)}>닫기</Button>}>{selectedForm}</Card>}
+
+    <div className={editing ? 'grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,53fr)_minmax(0,46fr)]' : 'min-w-0'}>
+      <section aria-label={approvals ? '가입 승인 대기 목록' : '사용자 목록'} className={panel + (approvals ? ' overflow-hidden' : ' grid min-w-0 gap-5 p-6')}>
+        {!approvals && <div className="flex items-center justify-between gap-3">
+          <h2 className="m-0 text-xl font-bold">사용자 목록</h2>
+          {result && <span className="text-xs text-(--ds-secondary)">전체 {result.totalElements}명</span>}
+        </div>}
+        {loadError ? <FeedbackState state="error" onRetry={retry} /> : <>
+          <div className={approvals ? 'overflow-x-auto' : 'overflow-x-auto rounded-xl border border-(--ds-border)'}>
+            <table className={'w-full table-fixed border-collapse text-[13px] ' + (approvals ? 'min-w-[760px]' : 'min-w-[520px]')}>
+              {approvals && <colgroup><col className="w-[23%]" />{columns.slice(1).map(column => <col key={column} />)}</colgroup>}
+              <thead className="bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary)">
+                <tr>{columns.map((column, index) => <th scope="col" key={column} className={'h-[50px] font-semibold ' + (index === 0 ? 'px-6 text-left' : 'px-2 text-center')}>{column}</th>)}</tr>
+              </thead>
+              <tbody>
+                {rows.map(row => <tr key={row.id} className={`border-t border-(--ds-border) ${editing ? 'h-20' : 'h-[84px]'} ${row.id === selected?.id ? 'bg-(--ds-subtle)' : ''}`}>
+                  <td className="px-6 py-3">
+                    <button type="button" aria-expanded={approvals ? undefined : row.id === selected?.id} className="flex max-w-full items-start gap-2 border-0 bg-transparent p-0 text-left text-inherit [font:inherit]" onClick={() => selectUser(row)}>
+                      <LeaderAvatar /><span className="grid min-w-0 gap-1.5"><strong>{row.name}</strong><span className="truncate text-xs text-(--ds-secondary)" title={row.email}>{row.email}</span></span>
+                    </button>
+                  </td>
+                  <td className="px-2 text-center">{orgName(row)}</td>
+                  <td className="px-2 text-center">{row.areaIds.map(areaName).join(' · ') || '—'}</td>
+                  <td className="px-2 text-center">
+                    <div className="flex flex-wrap justify-center gap-1">{approvals
+                      ? row.requestedRole ? <RoleBadge role={row.requestedRole} /> : '—'
+                      : row.roles.map(role => <RoleBadge key={role.id} role={role.role} />)}</div>
+                  </td>
+                  {approvals && <>
+                    <td className="px-2 text-center text-xs text-(--ds-secondary)">{row.appliedAt ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(row.appliedAt)) : '—'}</td>
+                    <td className="px-2"><div className="flex justify-center gap-2">
+                      <Button type="primary" className="h-[38px]" onClick={() => selectUser(row)}>승인</Button>
+                      <Button danger className="h-[38px]" onClick={() => { setRejection(row); setReason(''); setError(''); setNotice(''); }}>거절</Button>
+                    </div></td>
+                  </>}
+                </tr>)}
+                {!rows.length && <tr className="h-[84px] border-t border-(--ds-border)"><td colSpan={columns.length} className="text-center text-(--ds-secondary)" role="status">{result ? '조회된 사용자가 없습니다.' : '불러오는 중입니다.'}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className={'relative flex flex-wrap items-center justify-center gap-2 ' + (approvals ? 'min-h-16 border-t border-(--ds-border) px-6 py-3' : '')}>
+            {approvals && result && <p className="m-0 text-xs text-(--ds-secondary) lg:absolute lg:left-6">총 {result.totalElements}건 · 승인 전에는 업무 데이터에 접근할 수 없습니다.</p>}
+            {result && <Pagination className="[&_.ant-pagination-item]:min-w-4! [&_.ant-pagination-item]:border-0! [&_.ant-pagination-item]:bg-transparent! [&_.ant-pagination-item]:text-xs [&_.ant-pagination-item-active_a]:text-(--ds-text)!" size="small" current={page} total={result.totalElements} pageSize={pageSize} onChange={setPage} showSizeChanger={false} />}
+          </div>
+        </>}
+      </section>
+      {editing && <section aria-labelledby="admin-user-edit" className={panel + ' grid min-w-0 gap-3 p-6'}>
+        <button type="button" className={iconButton} aria-label="권한 편집 닫기" disabled={busy} onClick={() => setSelected(undefined)}><img src={back} alt="" /></button>
+        <h2 id="admin-user-edit" className="m-0 text-xl font-bold">권한 편집</h2>
+        {selectedForm}
+      </section>}
     </div>
-    <Modal title="가입 승인 검토" open={approvals && Boolean(selected)} width={483} centered footer={null} onCancel={() => { if (!busy) setSelected(undefined); }}>
+
+    <Modal title={<span className="sr-only">가입 승인 검토</span>} open={approvals && Boolean(selected)} destroyOnHidden width={483} centered footer={null} closable={false}
+      classNames={reviewModalStyles} onCancel={closeApproval}>
       {approvals && selectedForm}
+    </Modal>
+    <Modal title={<span className="sr-only">거절 검토</span>} open={Boolean(rejection)} destroyOnHidden width={483} centered footer={null} closable={false}
+      classNames={reviewModalStyles}
+      onCancel={() => { if (!busy) setRejection(undefined); }}>
+      {rejection && <form className={`grid gap-6 text-[13px] ${controls}`} onSubmit={event => { event.preventDefault(); void reject(); }}>
+        <button type="button" className={iconButton} aria-label="거절 검토 닫기" disabled={busy} onClick={() => setRejection(undefined)}><img src={back} alt="" /></button>
+        <div aria-hidden="true"><StatusTag tone="danger">거절 검토</StatusTag></div>
+        <MemberSummary title="거절 내역" user={rejection} detail={scope(rejection, rejection.requestedRole)} />
+        <label className="grid gap-2 font-bold">거절 사유 *
+          <Input className="h-[42px] font-normal" value={reason} onChange={event => setReason(event.target.value)} maxLength={2000} required disabled={busy} />
+        </label>
+        <div className="grid gap-4">
+          <p className="m-0 text-xs text-(--ds-secondary)">거부 사유는 신청자에게 표시됩니다.</p>
+          {rejection.applicationVersion === undefined && <p className="m-0 text-xs text-(--ds-secondary)">신청 버전을 조회할 수 없어 현재 거절 사유를 저장할 수 없습니다.</p>}
+          {error && <Alert type="error" title={error} showIcon />}
+          <Button danger htmlType="submit" className="h-[38px]" loading={busy} disabled={!reason.trim() || rejection.applicationVersion === undefined}>사유 저장</Button>
+        </div>
+      </form>}
+    </Modal>
+    <Modal title="승인이 완료되었습니다." open={Boolean(approved)} destroyOnHidden width={483} centered footer={null} closable={false} onCancel={() => setApproved(undefined)}
+      classNames={{ container: 'rounded-xl! border border-(--ds-border) p-[23px]!', header: 'mb-6!', title: 'text-xl! leading-[30px]! font-extrabold!' }}>
+      {approved && <div className={`grid gap-6 text-[13px] ${controls}`}>
+        <MemberSummary title="승인 내역" user={approved.user} detail={scope(approved.user, approved.role)} />
+        <Button className="h-[38px] font-bold" onClick={() => setApproved(undefined)}>확인</Button>
+      </div>}
     </Modal>
   </div>;
 }

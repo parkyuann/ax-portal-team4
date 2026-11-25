@@ -25,7 +25,7 @@ export function DeadlineAdjustmentTooltip({ task }: { task: Task }) {
       background: 'var(--ds-brandTint)', color: 'var(--ds-text)', borderRadius: 8, padding: 14, boxShadow: 'var(--ds-shadow)',
     } }}
     title={<div className="grid gap-1 text-xs leading-[18px]">
-      <div className="flex items-start gap-1 font-bold text-(--ds-brand)"><img src={tooltipIcon} alt="" />{title}</div>
+      <div className="flex items-start gap-1 font-bold text-(--ds-link)"><img src={tooltipIcon} alt="" />{title}</div>
       <p className="m-0">{description}</p>
     </div>}>
     <button type="button" aria-label={title} className="relative z-10 inline-flex shrink-0 items-center border-0 bg-transparent p-0">

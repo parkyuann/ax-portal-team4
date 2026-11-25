@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-let server, Panel, Layout, Provider, chatApi, authApi, presentAnswer, citationHref, selectedTurn, resolveChatScreen, mockConfig, parseSavedPosition, clampPosition, shouldOpenChatAbove;
+let server, Panel, Layout, Provider, chatApi, authApi, presentAnswer, citationHref, selectedTurn, resolveChatScreen, parseSavedPosition, clampPosition, shouldOpenChatAbove;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ AiChatPanel: Panel, shouldOpenChatAbove } = await server.ssrLoadModule('/src/shared/ai-chat/AiChatPanel.tsx'));
   ({ chatApi, presentAnswer, citationHref, selectedTurn } = await server.ssrLoadModule('/src/shared/ai-chat/chatApi.ts'));
   ({ authApi } = await server.ssrLoadModule('/src/features/auth/authApi.ts'));
   ({ resolveChatScreen } = await server.ssrLoadModule('/src/features/workspace/WorkspacePage.tsx'));
-  mockConfig = await server.ssrLoadModule('/src/mocks/config.ts');
   ({ parseSavedPosition, clampPosition } = await server.ssrLoadModule('/src/shared/layout/AiChatLauncher.tsx'));
   ({ WorkspaceLayout: Layout } = await server.ssrLoadModule('/src/shared/layout/WorkspaceLayout.tsx'));
   ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
@@ -22,13 +21,6 @@ test('AI 초기 화면은 서버 계약과 동일한 1000자 제한과 로그인
   assert.match(html, /0.*1000/);
   assert.match(html, /로그인 후 AI 질문/);
   assert.doesNotMatch(html, /aria-label="예시 질문"/);
-});
-test('개발 MSW 초기화 후에만 예시 질문이 표시된다', () => {
-  mockConfig.markMockAssigneeReady();
-  const html = renderToStaticMarkup(createElement(Provider, null, createElement(Panel, { onClose() {} })));
-  assert.match(html, /aria-label="예시 질문"/);
-  assert.match(html, /문서 화면은 어디에 있나요/);
-  assert.doesNotMatch(html, /비품 신청은 어디서 해요/);
 });
 test('공통 스킵 링크는 실제 본문 대상으로 연결된다', () => {
   const html = renderToStaticMarkup(createElement(Provider, null, createElement(Layout)));
@@ -84,13 +76,13 @@ test('ASK02는 같은 로그에 의도와 조건별 Q&A를 차례로 전송한�
   assert.equal(result.text, '최종 답변');
 });
 
-test('출처는 인용한 파일 세대와 페이지로만 열고 같은 판의 중복만 제거한다', () => {
+test('출처는 파일 세대가 없으면 현재 파일을 열고 같은 판의 중복만 제거한다', () => {
   const source = { documentId: '1', title: '가이드.pdf', page: 2, excerpt: '관련 규정' };
   const pinned = { ...source, fileVersion: 3, fileUrl: '/api/documents/1/file?fileVersion=3#page=2' };
   assert.match(citationHref(pinned), /\/api\/documents\/1\/file\?fileVersion=3#page=2$/);
   assert.equal(citationHref({ ...source, fileVersion: 3 }), citationHref(pinned));
   assert.equal(citationHref({ ...source, fileUrl: pinned.fileUrl }), citationHref(pinned));
-  assert.equal(citationHref(source), undefined);
+  assert.match(citationHref(source), /\/api\/documents\/1\/file#page=2$/);
   assert.equal(citationHref({ ...pinned, fileVersion: 4 }), undefined);
   assert.equal(citationHref({ ...pinned, fileUrl: '//other.test' + pinned.fileUrl }), undefined);
   assert.equal(citationHref({ ...source, fileUrl: '/api/documents/2/file?fileVersion=3#page=2' }), undefined);

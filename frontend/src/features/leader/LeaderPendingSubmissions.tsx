@@ -49,7 +49,7 @@ export function LeaderPendingSubmissions({ tasks, onReview, onViewAll, showFilte
         options={[...new Set(tasks.map(task => task.course))].map(value => ({ label: value, value }))} />
     </div>}
     {visible.length ? <>
-      <StatusTag tone="warning">리더 확인 대기 {pending.length}건</StatusTag>
+      <StatusTag tone="warning" lightProgress>리더 확인 대기 {pending.length}건</StatusTag>
       {showFilters && <span className="leader-pending-result ds-muted ms-2 text-xs" role="status">{visible.length}건 표시</span>}
       <ul className="leader-pending-list mt-3 mb-0 list-none p-0 [&_li]:grid [&_li]:gap-2 [&_li]:border-0 [&_li]:border-t [&_li]:border-solid [&_li]:border-(--ds-border) [&_li]:py-3 [&_time]:ms-2 [&_time]:text-xs [&_time]:text-(--ds-secondary) [&_.ant-btn-link]:px-0 [&_p]:m-0">
         {visible.map(({ task, submission }) => <li key={task.id}>
