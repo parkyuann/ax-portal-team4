@@ -272,11 +272,12 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
                   {answer.screenPath && <button type="button" className={smallButton} onClick={() => {
                     if (!onOpenScreen?.(answer.screenPath)) setNotice('화면을 찾을 수 없습니다.');
                   }}>업무 화면 열기</button>}
-                  {answer.logId && current.handled !== 'selected' && !answer.qaChoices.length && <button type="button" className={smallButton} disabled={busy || Boolean(current.handled)}
+                  {answer.logId && !answer.qaChoices.length && <button type="button" className={smallButton} disabled={busy || current.handled === 'reported'}
                     onClick={() => void run(async signal => {
                       await chatApi.report(answer.logId, signal);
                       if (!signal.aborted) saveTurn({ ...current, handled: 'reported' });
-                    })}>{current.handled === 'reported' ? '답 없음 기록됨' : '원하는 답이 없어요'}</button>}
+                    })}>{current.handled === 'reported' ? '답 없음 기록됨'
+                      : answer.text && !options.length ? '답변으로 해결되지 않았어요' : '원하는 답이 없어요'}</button>}
                 </div>
               </article>
               {!!options.length && <div className="grid gap-1.5">

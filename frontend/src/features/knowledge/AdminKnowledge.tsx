@@ -6,9 +6,10 @@ import type { LeaderDocument } from '../leader/leaderDocuments.ts';
 import { allPages, knowledgeApi, knowledgeErrorMessage, screenPathSuggestions, targetTypeLabels } from './knowledgeApi.ts';
 import type { Intent, IntentExample, IntentTargetType, QaItem } from './knowledgeApi.ts';
 import { knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
+import { QuestionEvaluation } from './QuestionEvaluation.tsx';
 
 const pageSize = 20;
-type Tab = 'intents' | 'qa';
+type Tab = 'intents' | 'qa' | 'evaluation';
 
 function ActiveTag({ active }: { active: boolean }) {
   return <StatusTag tone={active ? 'success' : 'neutral'}>{active ? '사용' : '사용 안 함'}</StatusTag>;
@@ -50,6 +51,7 @@ export function AdminKnowledge({ businessId, onNavigate }: { businessId: string;
     <Tabs className="min-w-0 [&_.ant-tabs-body-holder]:min-w-0 [&_.ant-tabs-content]:min-w-0 [&_.ant-tabs-tabpane]:min-w-0" activeKey={tab} onChange={key => setTab(key as Tab)} destroyOnHidden items={[
       { key: 'intents', label: '의도 · 예시 질문', children: <IntentPanel businessId={businessId} onNotice={setNotice} /> },
       { key: 'qa', label: '등록 Q&A', children: <QaPanel businessId={businessId} onNotice={setNotice} /> },
+      { key: 'evaluation', label: '평가', children: <QuestionEvaluation businessId={businessId} /> },
     ]} />
   </section>;
 }

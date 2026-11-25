@@ -1,7 +1,9 @@
 package com.axportal.ask;
 
+import com.axportal.document.DocumentEditions;
 import com.axportal.document.domain.Document;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -18,13 +20,33 @@ import org.springframework.data.repository.query.Param;
  */
 public interface SearchableDocumentRepository extends Repository<Document, Long> {
 
-    @Query("""
-            SELECT d.id FROM Document d
-            WHERE d.businessId = :businessId
-              AND d.active = true
-              AND d.sourceType = com.axportal.document.domain.SourceType.FILE
-              AND d.currentIndexVersionId IS NOT NULL
+    @Query(value = """
+            SELECT d.id FROM documents d
+            WHERE d.business_id = :businessId
+              AND d.active = true AND d.source_type = 'FILE'
+              AND d.file_removed_at IS NULL AND d.current_index_version_id IS NOT NULL
+              AND
+            """ + DocumentEditions.CURRENT + """
             ORDER BY d.id ASC
-            """)
+            """, nativeQuery = true)
     List<Long> findSearchableIds(@Param("businessId") Long businessId);
+
+    @Query(value = """
+            SELECT c.excerpt
+            FROM document_chunks c
+            JOIN documents d ON d.id = c.document_id
+            JOIN document_index_versions v ON v.id = c.index_version_id
+            WHERE c.document_id = :documentId AND c.index_version_id = :indexVersionId
+              AND c.page_no = :page AND c.chunk_no = :chunkNo
+              AND d.business_id = :businessId AND d.active = true
+              AND d.source_type = 'FILE' AND d.file_removed_at IS NULL
+              AND d.current_index_version_id = v.id
+              AND v.file_version = d.file_version AND v.completed_at IS NOT NULL
+              AND
+            """ + DocumentEditions.CURRENT, nativeQuery = true)
+    Optional<String> findCurrentExcerpt(@Param("businessId") Long businessId,
+                                        @Param("documentId") long documentId,
+                                        @Param("indexVersionId") long indexVersionId,
+                                        @Param("page") int page,
+                                        @Param("chunkNo") int chunkNo);
 }

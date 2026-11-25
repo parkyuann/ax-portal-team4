@@ -8,7 +8,7 @@
 --     시연 중에 생긴 것까지 함께 지운다
 --   - 템플릿·Q&A·의도: 사업과 키와 이름이 모두 시드와 같은 것만. 의도의 예시 질문은 함께 지운다
 --   - 문서: 시드 사업의 시드 제목이면서 저장 경로가 seed/ 아래이거나 시드 링크인 것만.
---     문서의 색인 버전과 조각은 문서와 함께 지워진다(ON DELETE CASCADE)
+--     예시 문서만으로 구성한 판 묶음도 지운다. 문서 색인 버전과 조각은 문서와 함께 지워진다(ON DELETE CASCADE)
 --   - 질문 기록: model_version과 content_version이 둘 다 seed인 기록과 그 후보만
 --   - 공휴일·설정: 날짜·이름·출처, 키·값이 시드와 모두 같은 행만. 운영에서도 쓰는 표라 다른 행은 건드리지 않는다.
 --     같은 공휴일을 API가 받아 둔 행도 값이 같으면 함께 지워지며, 다음 갱신 때 다시 들어온다
@@ -147,6 +147,16 @@ WHERE d.title IN ('사내 생활 안내서 (예시)', '출장 및 경비 처리 
                   '운영 업무 안내서 (예시)', '외부 참고 링크 (예시)')
   AND (d.storage_path LIKE 'seed/%' OR d.url = 'https://example.com/guide');
 
+-- 예시 사업의 판 묶음 중 예시 외 문서가 포함된 묶음은 보존한다.
+CREATE TEMP TABLE seed_document_families ON COMMIT DROP AS
+SELECT family.id FROM document_families family
+                      JOIN seed_businesses business ON business.id = family.business_id
+WHERE NOT EXISTS (
+    SELECT 1 FROM document_family_members member
+    WHERE member.family_id = family.id
+      AND NOT EXISTS (SELECT 1 FROM seed_documents document WHERE document.id = member.document_id)
+);
+
 -- 질문 기록. 시드가 만든 기록은 두 버전 칸이 모두 seed다
 CREATE TEMP TABLE seed_question_logs ON COMMIT DROP AS
 SELECT l.id FROM question_logs l
@@ -171,7 +181,9 @@ DELETE FROM task_templates   WHERE id        IN (SELECT id FROM seed_templates);
 DELETE FROM intent_examples WHERE intent_id IN (SELECT id FROM seed_intents);
 DELETE FROM intents         WHERE id        IN (SELECT id FROM seed_intents);
 DELETE FROM qa_items        WHERE id        IN (SELECT id FROM seed_qa);
--- 문서는 할 일 템플릿·할 일·Q&A·의도가 가리키므로 위가 끝난 뒤에 지운다
+DELETE FROM document_family_members WHERE family_id IN (SELECT id FROM seed_document_families);
+DELETE FROM document_families       WHERE id        IN (SELECT id FROM seed_document_families);
+-- 문서는 할 일 템플릿·할 일·Q&A·의도·판 묶음 구성원이 가리키므로 위가 끝난 뒤에 지운다
 DELETE FROM documents       WHERE id        IN (SELECT id FROM seed_documents);
 
 DELETE FROM holidays

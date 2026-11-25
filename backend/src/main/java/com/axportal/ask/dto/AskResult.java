@@ -24,6 +24,7 @@ public record AskResult(
     public record Candidate(String intentId, String name, double score) {
     }
 
-    public record Citation(String documentId, String title, int page, String excerpt) {
+    public record Citation(String documentId, String title, int page, String excerpt,
+                           Integer fileVersion) {
     }
 }

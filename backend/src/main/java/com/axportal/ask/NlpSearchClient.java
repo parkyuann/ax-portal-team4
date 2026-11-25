@@ -51,7 +51,11 @@ public interface NlpSearchClient {
     record IntentHit(Long intentId, double score) {
     }
 
-    record PassageHit(Long documentId, int page, String excerpt, double score) {
+    record PassageHit(Long documentId, int page, String excerpt, double score,
+                      Long indexVersionId, Integer chunkNo) {
+        public PassageHit(Long documentId, int page, String excerpt, double score) {
+            this(documentId, page, excerpt, score, null, null);
+        }
     }
 
     class NlpSearchException extends RuntimeException {

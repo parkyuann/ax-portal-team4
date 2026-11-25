@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 관리자가 NLP05·NLP08 등 기존 API로 직접 하며, 여기서는 연결한 의도(linkedIntentId)만
  * 기록한다. 자동으로 학습 데이터에 넣지 않는다(명세 NLP11).
  *
- * 개인정보가 걸린 질문은 애초에 저장하지 않으므로 원문 처리를 따로 하지 않는다.
+ * 개인정보가 걸린 질문은 가려진 문장만 기록된다.
  */
 @Service
 @RequiredArgsConstructor
@@ -46,7 +46,7 @@ public class QuestionLogAdminService {
     /** NLP10 목록. 최신순이다. */
     @Transactional(readOnly = true)
     public PageResponse<QuestionLogResponse> list(Long actorId, String businessId,
-                                                  String noAnswer, String status,
+                                                  String noAnswer, boolean unansweredOnly, String status,
                                                   int page, int size) {
         adminGuard.require(actorId);
         if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
@@ -56,7 +56,8 @@ public class QuestionLogAdminService {
         businessAccessGuard.require(actorId, id);
 
         Page<QuestionLog> found = questionLogRepository.search(
-                id, queryBoolean(noAnswer), queryStatus(status),
+                id, queryBoolean(noAnswer), unansweredOnly, AskResultType.NO_ANSWER.dbValue(),
+                queryStatus(status),
                 PageRequest.of(page - 1, size));
 
         return PageResponse.of(found, found.getContent().stream()
@@ -193,7 +194,8 @@ public class QuestionLogAdminService {
                 l.getResolution(),
                 idOrNull(l.getLinkedIntentId()),
                 l.getCreatedAt(),
-                l.getVersion());
+                l.getVersion(),
+                l.getFeedbackKind());
     }
 
     private String idOrNull(Long id) {

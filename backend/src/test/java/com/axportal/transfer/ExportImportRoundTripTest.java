@@ -2,8 +2,10 @@ package com.axportal.transfer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.axportal.holiday.Holiday;
@@ -168,4 +170,95 @@ class ExportImportRoundTripTest {
             assertThat(after).as(kind).isEqualTo(before);
         }
     }
+    @Test
+    void 동일한_PDF를_다른_ID로_등록하면_QA와_DOC를_다시_연결한다() throws Exception {
+        Long business = jdbc.queryForObject("SELECT id FROM businesses WHERE code = 'TBIZ'", Long.class);
+        String hash = "a".repeat(64);
+        Long source = insertFile(business, "원본", hash, 5);
+        qaItemRepository.saveAndFlush(QaItem.create(business, "QA-PDF", "PDF 질문", "PDF 답", source, 3, true));
+        Long intent = intentRepository.saveAndFlush(Intent.create(business, "IN-PDF", "PDF 의도",
+                IntentTargetType.DOC, null, source, null, true)).getId();
+        exampleRepository.saveAndFlush(IntentExample.create(intent, "PDF에 무엇이 있나요"));
+        String qaFile = export("qa");
+        String intentsFile = export("intents");
+
+        jdbc.update("UPDATE documents SET file_hash = ?, version = version + 1 WHERE id = ?",
+                "b".repeat(64), source);
+        Long target = insertFile(business, "대상", hash, 5);
+        Long other = jdbc.queryForObject("INSERT INTO businesses (code, name) VALUES ('OTHER', '다른 사업') RETURNING id",
+                Long.class);
+        insertFile(other, "다른 사업 PDF", hash, 5);
+        em.clear();
+
+        MockHttpSession admin = loginAsAdmin();
+        String qa = preview(admin, "qa", qaFile);
+        String intents = preview(admin, "intents", intentsFile);
+        assertThat((Integer) JsonPath.read(qa, "$.counts.changed")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(intents, "$.counts.changed")).isEqualTo(1);
+        apply(admin, qa, "restore-qa-pdf");
+        apply(admin, intents, "restore-doc-intent");
+        em.flush();
+        em.clear();
+        assertThat(jdbc.queryForObject("SELECT document_id FROM qa_items WHERE qa_key = 'QA-PDF'", Long.class))
+                .isEqualTo(target);
+        assertThat(jdbc.queryForObject("SELECT page_no FROM qa_items WHERE qa_key = 'QA-PDF'", Integer.class))
+                .isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT target_document_id FROM intents WHERE id = ?", Long.class, intent))
+                .isEqualTo(target);
+        assertThat((Integer) JsonPath.read(preview(admin, "qa", qaFile), "$.counts.unchanged")).isEqualTo(3);
+    }
+
+    @Test
+    void 중복_누락_쪽_범위와_미리보기_이후_PDF_변경을_거절한다() throws Exception {
+        Long business = jdbc.queryForObject("SELECT id FROM businesses WHERE code = 'TBIZ'", Long.class);
+        String hash = "c".repeat(64);
+        Long stable = insertFile(business, "PDF", hash, 3);
+        MockHttpSession admin = loginAsAdmin();
+        String file = """
+                {"formatVersion":1,"kind":"qa","exportedAt":"2026-11-25T00:00:00Z","records":[
+                  {"businessCode":"TBIZ","key":"QA-PDF","question":"질문","answer":"답","documentSha256":"%s","page":2}
+                ]}
+                """.formatted(hash);
+        String before = preview(admin, "qa", file);
+        assertThat((Integer) JsonPath.read(before, "$.counts.added")).isEqualTo(1);
+        assertPreviewError(admin, file.replace("page\":2", "page\":4"), "PAGE_OUT_OF_RANGE");
+        assertPreviewError(admin, file.replace(hash, "d".repeat(64)), "DOCUMENT_NOT_FOUND");
+        insertFile(business, "같은 PDF", hash, 3);
+        assertPreviewError(admin, file, "AMBIGUOUS_DOCUMENT");
+
+        jdbc.update("UPDATE documents SET file_hash = ?, version = version + 1 WHERE id = ?", "e".repeat(64), stable);
+        em.clear();
+        mockMvc.perform(post("/api/admin/imports/{id}/apply", (String) JsonPath.read(before, "$.id"))
+                        .session(admin).with(csrf()).header("Idempotency-Key", "stale-pdf-reference")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"skipErrorRows":false,"previewRevision":"%s"}
+                                """.formatted((String) JsonPath.read(before, "$.previewRevision"))))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM qa_items WHERE qa_key = 'QA-PDF'", Integer.class))
+                .isZero();
+    }
+
+    private void assertPreviewError(MockHttpSession admin, String file, String code) throws Exception {
+        String preview = preview(admin, "qa", file);
+        assertThat((Integer) JsonPath.read(preview, "$.counts.error")).isEqualTo(1);
+        mockMvc.perform(get("/api/admin/imports/{id}", (String) JsonPath.read(preview, "$.id")).session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows.items[0].errors[0].code").value(code));
+    }
+
+    private Long insertFile(Long businessId, String title, String hash, int pages) {
+        Long type = jdbc.queryForObject("""
+                INSERT INTO document_types (business_id, code, name, display_order, active)
+                VALUES (?, ?, '지침', 1, true) RETURNING id
+                """, Long.class, businessId, "T-" + title);
+        return jdbc.queryForObject("""
+                INSERT INTO documents
+                    (business_id, title, document_type_id, effective_date, source_type, storage_path,
+                     file_name, file_size, index_status, page_count, file_hash, active, created_by)
+                VALUES (?, ?, ?, DATE '2026-11-01', 'FILE', ?, 'sample.pdf', 1024, 'READY', ?, ?, true, ?)
+                RETURNING id
+                """, Long.class, businessId, title, type, "docs/" + title + ".pdf", pages, hash, adminId());
+    }
+
 }

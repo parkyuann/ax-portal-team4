@@ -28,11 +28,14 @@ public interface QuestionLogRepository extends JpaRepository<QuestionLog, Long> 
             SELECT l FROM QuestionLog l
              WHERE l.businessId = :businessId
                AND (:noAnswer IS NULL OR l.noAnswer = :noAnswer)
+               AND (:unansweredOnly = false OR l.noAnswer = true OR l.resultType = :unansweredType)
                AND (:status IS NULL OR l.status = :status)
              ORDER BY l.createdAt DESC, l.id DESC
             """)
     Page<QuestionLog> search(@Param("businessId") Long businessId,
                              @Param("noAnswer") Boolean noAnswer,
+                             @Param("unansweredOnly") boolean unansweredOnly,
+                             @Param("unansweredType") String unansweredType,
                              @Param("status") String status,
                              Pageable pageable);
 }

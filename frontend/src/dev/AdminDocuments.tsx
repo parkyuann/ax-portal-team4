@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, Input } from 'antd';
 import { ApiError, request } from '../features/auth/authApi.ts';
 import { DocumentUploadDialog } from '../features/leader/DocumentUploadDialog.tsx';
+import { DocumentEditionManager } from '../features/leader/DocumentEditionManager.tsx';
 import type { DocumentUploadFields } from '../features/leader/DocumentUploadDialog.tsx';
 import { DocumentReader } from '../features/leader/LeaderDocuments.tsx';
 import { leaderApi } from '../features/leader/leaderApi.ts';
 import type { Page, Lookup } from '../features/leader/leaderApi.ts';
 import type { LeaderDataSource } from '../features/leader/leaderData.ts';
-import { leaderDocumentApi } from '../features/leader/leaderDocuments.ts';
+import { editionLabels, leaderDocumentApi } from '../features/leader/leaderDocuments.ts';
 import type { LeaderDocument } from '../features/leader/leaderDocuments.ts';
 import uploadIcon from './admin-home-assets/guideline-upload.svg';
 import searchIcon from './admin-home-assets/guideline-search.svg';
@@ -141,8 +142,11 @@ export function AdminDocuments({ source, businessId, onNavigate }: { source: Lea
           <h1 id="guideline-title" className="m-0 text-[28px] leading-10 font-bold">가이드라인 PDF 문서 목록</h1>
           <p className="mt-1.5 text-[13px] leading-5 text-(--ds-secondary)">업무 가이드라인의 문서 버전과 갱신 정보를 관리하고 웹앱 뷰어로 확인합니다.</p>
         </div>
-        <Button type="primary" className="h-9.5! rounded-md! px-3.5!" icon={<img src={uploadIcon} alt="" />}
-          disabled={!businessId} onClick={() => { setError(''); setUpload(true); }}>PDF 업로드</Button>
+        <div className="flex flex-wrap gap-2">
+          {businessId && <DocumentEditionManager businessId={businessId} onChanged={() => reload(value => value + 1)} />}
+          <Button type="primary" className="h-9.5! rounded-md! px-3.5!" icon={<img src={uploadIcon} alt="" />}
+            disabled={!businessId} onClick={() => { setError(''); setUpload(true); }}>PDF 업로드</Button>
+        </div>
       </header>
       {error && !upload && <Alert type="error" title={error} showIcon />}
       <section aria-labelledby="guideline-list-title" className="grid min-w-0 gap-5 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) p-6 max-[640px]:p-4">
@@ -192,6 +196,7 @@ export function AdminDocuments({ source, businessId, onNavigate }: { source: Lea
                   </td>
                   <td className="wrap-anywhere">
                     <strong>{row.title}</strong>
+                    {row.editionState && <span className="text-xs text-(--ds-secondary)">{editionLabels[row.editionState]}</span>}
                     <div className="text-xs text-(--ds-secondary)">{documentFileSummary(row)}</div>
                   </td>
                   <td>v{row.version}</td>

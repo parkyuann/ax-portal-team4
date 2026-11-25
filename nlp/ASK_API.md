@@ -77,3 +77,13 @@ FastAPI/uvicorn이 있는 기존 NLP 실행 환경에서는 `PYTHONPATH=. python
 `tests/verify_ask_http_contract.py`는 FastAPI/uvicorn 등 NLP 런타임 의존성이 필요한 수동 검사다. 표준 라이브러리만 사용하는 CI의 `unittest discover`에는 포함하지 않는다. 검사 이름 변경이나 공통 CI 의존성 추가는 하지 않는다.
 
 `tools/compare_current_intent_methods.py`, `compare_example_augmentation.py`, `measure_ask_scope_scores.py`는 명시한 검수DB/평가 입력을 사용하는 진단 도구다. 입력/DB 예시를 수정하지 않는다. `measure_spring_ask.py`는 demo 인증의 검수 질문 로그를 생성하며 운영 Mac을 실제 사용하지 않으면 운영 성능으로 부르지 않는다. 더미 원본·보호 평가·모델·개인 실행 자료는 PR에 넣지 않는다.
+
+### 포털 실제 응답과 바로 답 검수
+
+`tools/replay_portal_evaluation.py collect`는 루프백의 격리 데모 서버에서 `question,expected_intent` 평가 CSV를 실제 ASK01로 재생한다. `--url`, `--business`, `--email`, `--name`, `--input`, `--output`, `--setting`을 지정한다. `--review-output`을 추가하면 바로 응답한 문항의 검수 CSV를 만든다. 개발용 합성 질문만 사용한다. 요청은 검수 DB에 질문 로그를 생성한다.
+
+동일 입력을 기준값 설정별로 실행하고 결과의 `inputSha256`이 일치하는지 확인한다. `autoIntentCases / regularCases`는 바로 응답한 비율이다. `autoQaAnswers`는 그중 등록 Q&A로 응답한 수다. `autoIntentMatches`는 제공 의도 라벨과의 일치 수다. 실제 답변 검수는 관측 JSON의 답변·구절·쪽을 확인해 생성된 CSV의 `correct` 열에 `YES`, `NO` 또는 빈 칸을 기입한다. `score --observation … --review …`는 검수 완료 건과 미검수 건을 포함한 분모를 반환한다.
+
+관리자 물어보기 관리의 평가 탭은 `POST /api/admin/ask-evaluation`에 질문을 순차 요청한다. 응답에는 상위 의도와 점수, 가장 높은 문서 구절 점수, 현재 설정값이 있다. 평가 요청은 질문 로그를 생성하지 않는다. 화면에서 바꾼 값은 수집 결과의 응답 유형을 비교하는 데 쓰고, 배포 시 바로 답 기준은 `ASK_ANSWER_THRESHOLD` 환경변수에서 설정한다.
+
+후보 선택은 질문 당시의 구절 좌표를 다시 확인한다. 현재 색인에 남아 있는 구절에는 PDF 파일 세대가 함께 반환된다. 문서 판 묶음에서 검색 범위는 시행일이 도래한 가장 최근 판을 기준으로 정한다. 해당 판이 비활성이거나 색인되지 않은 경우 이전 판으로 자동 전환하지 않는다.

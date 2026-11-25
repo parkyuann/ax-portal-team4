@@ -16,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * settings 가져오기. 내보내기(IMP05)가 담는 회사 휴무일(MANUAL)만 다룬다.
+ * settings 가져오기. 회사 휴무일(MANUAL)과 이전 가능한 공통 설정을 다룬다.
  *
  * 키는 날짜다. 날짜가 비어 있으면 추가, 같은 날짜의 직접 입력 휴무일이 이름까지 같으면 그대로,
  * 이름만 다르면 변경이다. API 공휴일만 있는 날짜는 서비스(addManual)가 거절하는 것과 같이 오류다.
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class HolidayImportHandler implements SettingsKindHandler {
+public class SettingsValueImportHandler implements SettingsKindHandler {
 
     private static final Set<String> FIELDS = Set.of("date", "name", "source");
     // 명세 OPS01의 연도 범위. HolidayService와 같다
@@ -34,6 +34,7 @@ public class HolidayImportHandler implements SettingsKindHandler {
 
     private final HolidayRepository holidayRepository;
     private final HolidayService holidayService;
+    private final PortableSettings portableSettings;
 
     @Override
     public ImportKind kind() {
@@ -43,12 +44,17 @@ public class HolidayImportHandler implements SettingsKindHandler {
     @Override
     public SettingsImportPlan plan(Long actorId, List<Map<String, Object>> records) {
         int size = records.size();
+        Map<Integer, SettingsImportPlan.Row> settings = portableSettings.planRows(records);
         LocalDate[] dates = new LocalDate[size];
         String[] names = new String[size];
         List<List<ImportDtos.Issue>> issues = new ArrayList<>(size);
         Map<LocalDate, Integer> occurrences = new HashMap<>();
 
         for (int i = 0; i < size; i++) {
+            if (settings.containsKey(i)) {
+                issues.add(List.of());
+                continue;
+            }
             Map<String, Object> record = records.get(i);
             List<ImportDtos.Issue> found = new ArrayList<>();
             for (String field : record.keySet()) {
@@ -78,7 +84,8 @@ public class HolidayImportHandler implements SettingsKindHandler {
         Map<LocalDate, List<Holiday>> existing = existingByDate(occurrences.keySet());
         List<SettingsImportPlan.Row> rows = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
-            rows.add(row(i + 2, dates[i], names[i], issues.get(i), existing));
+            var setting = settings.get(i);
+            rows.add(setting == null ? row(i + 2, dates[i], names[i], issues.get(i), existing) : setting);
         }
         return SettingsImportPlan.of(rows);
     }
@@ -88,16 +95,28 @@ public class HolidayImportHandler implements SettingsKindHandler {
         int added = 0;
         int changed = 0;
         for (SettingsImportPlan.Row row : plan.rows()) {
-            String name = (String) row.values().get("name");
             if (row.status() == ImportRowStatus.ADD) {
-                holidayService.addManual(actorId, LocalDate.parse((String) row.values().get("date")), name);
+                applyRow(actorId, row);
                 added++;
             } else if (row.status() == ImportRowStatus.CHANGE && !keepKeys.contains(row.key())) {
-                holidayService.renameManual(actorId, row.existingId(), name);
+                applyRow(actorId, row);
                 changed++;
             }
         }
         return new Applied(added, changed);
+    }
+
+    private void applyRow(Long actorId, SettingsImportPlan.Row row) {
+        if (portableSettings.owns(row)) {
+            portableSettings.apply(actorId, row);
+            return;
+        }
+        String name = (String) row.values().get("name");
+        if (row.status() == ImportRowStatus.ADD) {
+            holidayService.addManual(actorId, LocalDate.parse((String) row.values().get("date")), name);
+        } else {
+            holidayService.renameManual(actorId, row.existingId(), name);
+        }
     }
 
     private SettingsImportPlan.Row row(int rowNumber, LocalDate date, String name,

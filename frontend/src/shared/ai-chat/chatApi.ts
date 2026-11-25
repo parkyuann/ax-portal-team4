@@ -58,7 +58,12 @@ export function presentAnswer(result: AskResult) {
       if (typeof result.answer?.text === 'string' && result.answer.text.trim()) return { ...base, citations, text: result.answer.text.trim() };
       break;
     case 'DOCUMENTS':
-      if (citations.length) return { ...base, citations, documentOnly: true, text: '관련 문서에서 찾은 내용이에요.' };
+      if (citations.length) {
+        const text = citations.some(source => source.excerpt)
+          ? '관련 문서에서 찾은 내용이에요.'
+          : '관련 문서를 확인해 주세요.';
+        return { ...base, citations, documentOnly: true, text };
+      }
       break;
     case 'CANDIDATES':
       if (qaChoices.length) return { ...base, qaChoices, text: '어떤 내용을 찾고 계신가요?' };

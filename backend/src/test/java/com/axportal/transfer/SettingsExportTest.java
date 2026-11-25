@@ -239,7 +239,7 @@ class SettingsExportTest {
     }
 
     @Test
-    @DisplayName("settings는 직접 입력한 휴무일만 담고 API 공휴일은 뺀다")
+    @DisplayName("settings는 직접 입력한 휴무일을 담고 API 공휴일은 뺀다")
     void 휴무일을_내보낸다() throws Exception {
         holiday("2026-12-31", "EXP-휴무일", "MANUAL");
         holiday("2026-12-25", "EXP-공휴일", "API");
@@ -248,6 +248,21 @@ class SettingsExportTest {
                 .andExpect(jsonPath("$.records[?(@.name=='EXP-휴무일')].date").value("2026-12-31"))
                 .andExpect(jsonPath("$.records[?(@.name=='EXP-휴무일')].source").value("MANUAL"))
                 .andExpect(jsonPath("$.records[?(@.name=='EXP-공휴일')]").isEmpty());
+    }
+
+    @Test
+    void 명세의_설정값을_내보내고_예약_실행_상태는_제외한다() throws Exception {
+        jdbc.update("""
+                INSERT INTO settings (setting_key, setting_value)
+                VALUES ('confidence_threshold', '0.8'), ('due_soon_days', '5'),
+                       ('alert_last_run_date', '2026-11-25'), ('ask_answer_threshold', '0.92')
+                """);
+
+        export(admin(), "kind=settings")
+                .andExpect(jsonPath("$.records[?(@.settingKey=='confidence_threshold')].settingValue").value("0.8"))
+                .andExpect(jsonPath("$.records[?(@.settingKey=='due_soon_days')].settingValue").value("5"))
+                .andExpect(jsonPath("$.records[?(@.settingKey=='ask_answer_threshold')].settingValue").value("0.92"))
+                .andExpect(jsonPath("$.records[?(@.settingKey=='alert_last_run_date')]").isEmpty());
     }
 
     // =====================================================
@@ -292,10 +307,12 @@ class SettingsExportTest {
     }
 
     @Test
-    @DisplayName("문서 대상(DOC) 의도는 내보내지 않고 문서가 연결된 Q&A는 문서 참조만 뺀다")
-    void 문서_대상_의도는_제외한다() throws Exception {
+    @DisplayName("문서 대상 의도와 Q&A 근거는 내부 ID 없이 PDF 해시와 쪽으로 내보낸다")
+    void 문서_대상_의도와_QA_근거를_내보낸다() throws Exception {
         Long biz = businessId();
         Long docId = document(biz, "EXP-문서");
+        String hash = "a".repeat(64);
+        jdbc.update("UPDATE documents SET file_hash = ? WHERE id = ?", hash, docId);
         intentToDoc(biz, "EXP-I-DOC", docId);
         intentToScreen(biz, "EXP-I-SCR", "/schedule");
         jdbc.update("""
@@ -304,11 +321,12 @@ class SettingsExportTest {
         MockHttpSession session = admin();
 
         export(session, "kind=intents&businessId=" + biz)
-                .andExpect(jsonPath("$.records[?(@.code=='EXP-I-DOC')]").isEmpty())
+                .andExpect(jsonPath("$.records[?(@.code=='EXP-I-DOC')].targetDocumentSha256").value(hash))
                 .andExpect(jsonPath("$.records[?(@.code=='EXP-I-SCR')]").isNotEmpty());
         export(session, "kind=qa&businessId=" + biz)
                 .andExpect(jsonPath("$.records[?(@.key=='EXP-Q-DOC')].answer").value("문서 답변"))
                 .andExpect(jsonPath("$.records[?(@.key=='EXP-Q-DOC')].documentId").isEmpty())
-                .andExpect(jsonPath("$.records[?(@.key=='EXP-Q-DOC')].pageNo").isEmpty());
+                .andExpect(jsonPath("$.records[?(@.key=='EXP-Q-DOC')].documentSha256").value(hash))
+                .andExpect(jsonPath("$.records[?(@.key=='EXP-Q-DOC')].page").value(3));
     }
 }

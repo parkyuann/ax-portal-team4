@@ -112,6 +112,7 @@ infra/test/run-all.sh backend         # 고른 것만 (backend, frontend, nlp)
 | `NLP_INDEX_DATABASE_URL` | NLP를 compose 밖에서 직접 실행할 때 | 색인용 V3 PostgreSQL 접속 정보 (compose는 `POSTGRES_*` 사용) | (비밀값, 각자 설정) |
 | `ASK_NLP_ENABLED`     | 아니요 | 물어보기 검색과 예시 준비를 NLP 서버로 보낼지 여부. `true` 또는 `false`. 다른 값이면 기동 실패. `false`면 검색 결과가 비고 예시 준비를 건너뜀(모든 질문이 "답 없음") | `true` (compose 기준, 앱 단독 실행은 `false`) |
 | `ASK_DIRECT_ANSWERS_ENABLED` | 아니요 | `true`면 점수가 높은 첫 결과를 바로 답변으로 보냄. `false`면 항상 후보 선택으로 보냄 | `false`             |
+| `ASK_ANSWER_THRESHOLD` | 아니요 | 바로 답하기가 켜졌을 때 사용하는 최소 의도 점수. 관리자가 기준값을 저장하면 저장값을 사용 | `0.8` |
 | `ASK_CANDIDATE_THRESHOLD` | 아니요 | 후보로 올리는 최소 점수 | `0.4`               |
 | `ASK_PASSAGE_THRESHOLD` | 아니요 | 문서 근거로 쓰는 최소 점수 | `0.4`               |
 | `NLP_READ_TIMEOUT`    | 아니요 | NLP 서버 응답 대기 시간. 첫 임베딩이 느리면 늘림 | `10s`               |

@@ -69,6 +69,7 @@ public class DocumentAdminService {
     private final BusinessAccessGuard businessAccessGuard;
     private final AdminGuard adminGuard;
     private final DocumentReferenceRepository documentReferenceRepository;
+    private final DocumentEditions documentEditions;
 
     public DocumentResponse create(Long actorId, String businessId, String title, String typeId,
                                    String effectiveDate, String sourceType,
@@ -114,7 +115,9 @@ public class DocumentAdminService {
             document.changeType(requireTypeOfBusiness(request.typeId(), document.getBusinessId()));
         }
         if (request.effectiveDate() != null) {
-            document.changeEffectiveDate(requireDate(request.effectiveDate()));
+            LocalDate date = requireDate(request.effectiveDate());
+            documentEditions.validateDate(document.getId(), date);
+            document.changeEffectiveDate(date);
         }
         if (request.active() != null) {
             document.changeActive(request.active());
@@ -236,6 +239,9 @@ public class DocumentAdminService {
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         businessAccessGuard.require(actorId, document.getBusinessId());
         requireNoReference(document.getId());
+        if (documentEditions.linked(document.getId())) {
+            throw new ApiException(ErrorCode.DOCUMENT_IN_USE);
+        }
 
         Long id = document.getId();
         String path = document.getStoragePath();

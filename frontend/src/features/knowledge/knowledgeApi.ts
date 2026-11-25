@@ -7,12 +7,14 @@ import type { LeaderDocument } from '../leader/leaderDocuments.ts';
 export type IntentTargetType = 'QA' | 'DOC' | 'SCREEN';
 export type AskResultType = 'ANSWER' | 'CANDIDATES' | 'DOCUMENTS' | 'SCREEN' | 'NO_ANSWER';
 export type QuestionLogStatus = 'OPEN' | 'RESOLVED';
+export type QuestionFeedbackKind = 'NO_SUITABLE_CANDIDATE' | 'ANSWER_NOT_HELPFUL' | 'PRIVACY_REDACTED';
 
 export interface Intent { id: string; businessId: string; key: string; name: string; targetType: IntentTargetType; targetKey: string; active: boolean; version: number }
 export interface IntentExample { id: string; intentId: string; question: string; active: boolean; version: number }
 export interface QaItem { id: string; businessId: string; key: string; question: string; answer: string; documentId: string | null; page: number | null; active: boolean; version: number }
 export interface QuestionLog {
   id: string; businessId: string; question: string; resultType: AskResultType; intentId: string | null; noAnswer: boolean;
+  feedbackKind?: QuestionFeedbackKind | null;
   selectedIntentId: string | null; status: QuestionLogStatus; resolution: string | null; linkedIntentId: string | null; createdAt: string; version: number;
 }
 

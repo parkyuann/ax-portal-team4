@@ -110,43 +110,18 @@ NLP 색인 접수·폴링과 V3 저장, 서버가 허용한 문서의 현재 색
 운영 Mac의 지연·재현율과 ASK01·DOC03·파일 교체의 전체 동작은 후속 검수 대상이다.
 팀 리뷰와 이 변경분의 원격 CI 결과는 PR에서 확인한다.
 
-### 선택 검수 실행
+### 현재 포털 자동 색인 검수
 
-별도 V3 개발 DB에 팀 마이그레이션과 `seed/dev-seed.sql`을 적용하고,
-아래 환경 변수를 실행할 셸에 설정한다. 비밀값은 로컬에서 관리한다.
+1. 격리 개발 환경에서 Spring과 NLP에 같은 업로드 디렉터리를 연결하고, Spring의 `NLP_BASE_URL`을 NLP 서비스로 설정한다.
+2. 관리자로 로그인해 문서 관리 화면에서 텍스트가 포함된 테스트 PDF를 등록한다.
+3. 해당 문서에서 색인이 대기(`QUEUED`) 후 완료(`READY`)되는지 확인한다. API로 확인할 경우 등록 응답의 문서 ID로 인증된 `GET /api/documents/{id}`의 `indexStatus`를 조회한다.
+4. 색인이 완료되면 문서 구절을 검색해 문서명과 쪽이 응답에 포함되며 해당 PDF가 열리는지 확인한다.
 
-- `NLP_TEST_DATABASE_URL`은 검수 DB 접속 정보다.
-- `NLP_TEST_UPLOAD_ROOT`는 Spring과 NLP가 함께 읽는 테스트 업로드 폴더다.
-- `NLP_TEST_MODEL_CACHE`는 고정 E5 모델 캐시 폴더다.
-- `NLP_TEST_SAMPLE_PDF`는 텍스트가 있는 2쪽 이상 테스트 PDF의 실제 경로다.
-- `NLP_TEST_PORTAL_URL`은 관리자 로그인과 수동 트리거를 사용할 포털 주소다.
-- `NLP_TEST_PORT`의 기본값은18000이다. 컨테이너의 `NLP_BASE_URL`을
-  `http://host.docker.internal:18000`으로 맞추고 `NLP_MANUAL_TRIGGER=true`로 실행한다.
+접수 요청이 NLP에 닿지 않으면 Spring은 `색인 요청을 보내지 못했다` 경고를 남긴다.
+문서 상태와 실패 횟수를 유지한 채 다음 스케줄러 회차에 다시 접수한다.
 
-위 여섯 변수는 통합 검수 스크립트에서 사용하는 값이다. 실행할 셸에서 설정한다.
-
-```dotenv
-NLP_TEST_DATABASE_URL=
-NLP_TEST_UPLOAD_ROOT=
-NLP_TEST_MODEL_CACHE=
-NLP_TEST_SAMPLE_PDF=
-NLP_TEST_PORTAL_URL=http://localhost:18080
-NLP_TEST_PORT=18000
-```
-
-저장소의 `nlp/`에서 필요한 패키지를 설치하고 실행한다.
-
-```bash
-python -m pip install -r requirements-index-api.txt
-PYTHONPATH=. python tests/verify_postgres_search.py --output search-result.json
-PYTHONPATH=. python tests/verify_spring_index.py --output spring-result.json
-```
-
-PowerShell에서는 `$env:PYTHONPATH = (Get-Location).Path`를 설정하고 같은 Python 명령을 실행한다.
-Spring 검수 스크립트는 루프백에 NLP 서버를 띄웠다가 종료한다. 검수용 문서와 PDF는
-결과 대조를 위해 남기고, 실패 주입용 DB 제약은 종료 시 제거한다.
-타임아웃 재현은 백엔드 읽기 제한10초에 맞춰12초 지연을 주입한다.
-검수 스크립트는 기본 단위 테스트 탐색과 별도로 실행한다.
+`tests/verify_spring_index.py`는 과거 임시 Spring 수동 연동 환경의 검수 기록에
+사용한 스크립트다. 현재 포털 연동은 위 자동 색인 절차로 확인한다.
 
 ## 2026-11-13 리뷰 반영 후 검수
 

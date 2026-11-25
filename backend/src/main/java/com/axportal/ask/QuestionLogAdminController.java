@@ -29,11 +29,12 @@ public class QuestionLogAdminController {
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam String businessId,
             @RequestParam(required = false) String noAnswer,
+            @RequestParam(defaultValue = "false") boolean unansweredOnly,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return questionLogAdminService.list(
-                principal.userId(), businessId, noAnswer, status, page, size);
+                principal.userId(), businessId, noAnswer, unansweredOnly, status, page, size);
     }
 
     /** NLP11. 보내지 않은 resolution과 linkedIntentId는 그대로 둔다. */

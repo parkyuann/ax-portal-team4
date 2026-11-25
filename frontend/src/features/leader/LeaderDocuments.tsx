@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Pagination } from 'antd';
 import { FeedbackState, useDesignSystem } from '../../shared/design-system/index.ts';
 import type { LeaderDataSource } from './leaderData.ts';
-import { documentExternalUrl } from './leaderDocuments.ts';
+import { documentExternalUrl, editionLabels } from './leaderDocuments.ts';
 import type { DocumentPreviewPage } from './leaderDocuments.ts';
 import { LeaderLoadState, useLeaderLoad } from './leaderView.tsx';
 import { leaderUi as ui } from './leaderUi.ts';
@@ -52,7 +52,7 @@ export function LeaderDocuments({ source, allowUpload = true, assignee = false }
     {result.data && (activeDocuments.length ? <div className="grid grid-cols-3 gap-6 max-[1100px]:grid-cols-2 max-[650px]:grid-cols-1 max-sm:gap-3">{activeDocuments.map((doc, index) => {
       const presentation = source.presentation?.documents?.[doc.id];
       return <button type="button" key={doc.id} className={`${ui.card} flex min-h-[116px] w-full items-start gap-3 border-0 text-left text-(--ds-text) hover:outline-1 hover:outline-(--ds-border)`} onClick={() => open(doc.id)}>
-        <DocumentIcon index={presentation?.icon ?? index % 5} /><span className="grid min-w-0 flex-1 gap-1"><strong className="text-[15px] font-bold leading-[23px]">{doc.title}</strong><span className="text-[13px] leading-5">{presentation?.description ?? `시행일 ${doc.effectiveDate}`}</span><span className="text-[11px] leading-[17px] text-(--ds-muted)">{doc.sourceType === 'LINK' ? '외부 링크' : 'PDF'} · {doc.pageCount ? `총 ${doc.pageCount}쪽` : '쪽수 정보 없음'}</span></span><img src={next} alt="" />
+        <DocumentIcon index={presentation?.icon ?? index % 5} /><span className="grid min-w-0 flex-1 gap-1"><strong className="text-[15px] font-bold leading-[23px]">{doc.title}</strong>{doc.editionState && <span className="text-xs text-(--ds-secondary)">{editionLabels[doc.editionState]}</span>}<span className="text-[13px] leading-5">{presentation?.description ?? `시행일 ${doc.effectiveDate}`}</span><span className="text-[11px] leading-[17px] text-(--ds-muted)">{doc.sourceType === 'LINK' ? '외부 링크' : 'PDF'} · {doc.pageCount ? `총 ${doc.pageCount}쪽` : '쪽수 정보 없음'}</span></span><img src={next} alt="" />
       </button>;
     })}</div> : <FeedbackState state="empty" title="조건에 맞는 문서가 없습니다." />)}
     {result.data && result.data.totalPages > 1 && <Pagination className={`${ui.pagination} flex justify-center`} current={page} pageSize={6} total={result.data.totalElements} showSizeChanger={false} onChange={setPage} />}
@@ -95,7 +95,7 @@ export function DocumentReader({ source, id, onClose, assignee = false, admin = 
     {downloadError && <Alert type="error" title={downloadError} closable onClose={() => setDownloadError('')} />}
     {doc && !doc.active && <FeedbackState state="error" title="열람할 수 없는 문서입니다." />}
     {doc?.active && <>
-      <header className={wideReader ? "flex min-h-[93px] min-w-0 flex-wrap items-end justify-between gap-3 rounded-lg bg-(--ds-workspaceSurface) p-6 shadow-(--ds-shadow)" : `${ui.card} flex min-h-[93px] flex-wrap items-center justify-between gap-4`}><div className="flex items-center gap-3"><DocumentIcon small index={wideReader ? 0 : preview?.icon} /><h1 className="m-0 text-2xl font-bold">{doc.title}</h1></div><span className="self-end text-xs text-(--ds-muted)">{admin ? "v" + doc.version : "시행일 " + doc.effectiveDate} · {doc.pageCount ? `총 ${doc.pageCount}쪽` : '쪽수 정보 없음'}</span></header>
+      <header className={wideReader ? "flex min-h-[93px] min-w-0 flex-wrap items-end justify-between gap-3 rounded-lg bg-(--ds-workspaceSurface) p-6 shadow-(--ds-shadow)" : `${ui.card} flex min-h-[93px] flex-wrap items-center justify-between gap-4`}><div className="flex items-center gap-3"><DocumentIcon small index={wideReader ? 0 : preview?.icon} /><h1 className="m-0 text-2xl font-bold">{doc.title}</h1></div><span className="self-end text-xs text-(--ds-muted)">{doc.editionState ? editionLabels[doc.editionState] + " · 시행일 " + doc.effectiveDate : admin ? "v" + doc.version : "시행일 " + doc.effectiveDate} · {doc.pageCount ? `총 ${doc.pageCount}쪽` : '쪽수 정보 없음'}</span></header>
       {doc.sourceType === 'LINK' ? external ? <a className={ui.button} href={external} target="_blank" rel="noopener noreferrer">외부 문서 열기</a> : <FeedbackState state="error" title="안전한 문서 링크를 확인할 수 없습니다." /> : doc.fileRemovedAt ? <FeedbackState state="error" title="문서 파일이 제거되었습니다." /> : <>
         <LeaderLoadState {...file} />
         {(preview || objectUrl) && <div className={`grid min-w-0 items-start gap-5 max-[800px]:grid-cols-[88px_minmax(0,1fr)] max-sm:h-auto max-sm:grid-cols-1 ${admin ? "grid-cols-[195px_minmax(0,1fr)]" : "grid-cols-[152px_minmax(0,1fr)]"} ${wideReader ? "max-[800px]:gap-2" : "h-[704px]"}`}>

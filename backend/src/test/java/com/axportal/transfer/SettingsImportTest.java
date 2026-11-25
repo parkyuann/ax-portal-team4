@@ -78,6 +78,56 @@ class SettingsImportTest {
         return "{\"date\":\"" + date + "\",\"name\":\"" + name + "\",\"source\":\"MANUAL\"}";
     }
 
+    @Test
+    void 공통_설정과_수동_휴무일을_같은_파일에서_복원한다() throws Exception {
+        jdbc.update("INSERT INTO settings (setting_key, setting_value) VALUES ('confidence_threshold', '0.6')");
+        String body = previewOk(bundle("settings",
+                """
+                {"settingKey":"confidence_threshold","settingValue":"0.91"}
+                """,
+                holiday("2027-12-30", "복원 휴무일"),
+                """
+                {"settingKey":"ask_answer_threshold","settingValue":"0.92"}
+                """));
+        assertThat((Integer) JsonPath.read(body, "$.counts.added")).isEqualTo(2);
+        assertThat((Integer) JsonPath.read(body, "$.counts.changed")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(body, "$.counts.error")).isZero();
+
+        apply(loginAsAdmin(), jobId(body), "portable-settings-apply", false, revision(body), "[]")
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("""
+                SELECT setting_value FROM settings WHERE setting_key = 'confidence_threshold'
+                """, String.class)).isEqualTo("0.91");
+        assertThat(jdbc.queryForObject("""
+                SELECT version FROM settings WHERE setting_key = 'confidence_threshold'
+                """, Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT setting_value FROM settings WHERE setting_key = 'ask_answer_threshold'
+                """, String.class)).isEqualTo("0.92");
+        assertThat(holidayName("2027-12-30")).isEqualTo("복원 휴무일");
+    }
+
+    @Test
+    void 이전_대상이_아닌_설정과_중복_설정은_오류로_처리한다() throws Exception {
+        String body = previewOk(bundle("settings",
+                """
+                {"settingKey":"alert_last_run_date","settingValue":"2026-11-25"}
+                """,
+                """
+                {"settingKey":"due_soon_days","settingValue":"5"}
+                """,
+                """
+                {"settingKey":"due_soon_days","settingValue":"3"}
+                """,
+                """
+                {"settingKey":"ask_answer_threshold","settingValue":"1.01"}
+                """));
+        assertThat((Integer) JsonPath.read(body, "$.counts.error")).isEqualTo(4);
+        apply(loginAsAdmin(), jobId(body), "portable-settings-reject", false, revision(body), "[]")
+                .andExpect(status().is(422));
+        assertThat(count("SELECT count(*) FROM settings WHERE setting_key = 'due_soon_days'")).isZero();
+    }
+
     private void insertHoliday(String date, String name, Holiday.Source source) {
         holidayRepository.saveAndFlush(new Holiday(LocalDate.parse(date), name, source));
     }

@@ -111,7 +111,9 @@ public class HttpNlpSearchClient implements NlpSearchClient {
             List<PassageHit> passages = body.passages() == null ? List.of()
                     : body.passages().stream()
                       .map(p -> new PassageHit(Long.parseLong(p.documentId().trim()),
-                              p.page(), p.excerpt(), p.score()))
+                              p.page(), p.excerpt(), p.score(),
+                              p.indexVersionId() == null ? null : Long.valueOf(p.indexVersionId()),
+                              p.chunkNo()))
                       .toList();
             return new SearchResult(intents, passages, body.modelVersion(), body.contentVersion());
         } catch (NumberFormatException | NullPointerException e) {
@@ -137,6 +139,7 @@ public class HttpNlpSearchClient implements NlpSearchClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record NlpPassage(String documentId, int page, String excerpt, double score) {
+    record NlpPassage(String documentId, int page, String excerpt, double score,
+                      String indexVersionId, Integer chunkNo) {
     }
 }

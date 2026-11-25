@@ -3,11 +3,16 @@ import { Alert, Button, Checkbox, Drawer, Form, Input, Radio, Select, Table } fr
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 import type { Page } from '../leader/leaderApi.ts';
 import { allPages, knowledgeApi, knowledgeErrorMessage, resultTypeLabels } from './knowledgeApi.ts';
-import type { Intent, QuestionLog, QuestionLogStatus } from './knowledgeApi.ts';
+import type { Intent, QuestionFeedbackKind, QuestionLog, QuestionLogStatus } from './knowledgeApi.ts';
 import { formatKst, knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
 
 const pageSize = 20;
 const statusLabels: Record<QuestionLogStatus, string> = { OPEN: '미처리', RESOLVED: '처리 완료' };
+const feedbackLabels: Record<QuestionFeedbackKind, string> = {
+  NO_SUITABLE_CANDIDATE: '맞는 후보 없음',
+  ANSWER_NOT_HELPFUL: '답변으로 해결되지 않음',
+  PRIVACY_REDACTED: '개인정보 가림 기록',
+};
 type Scope = 'no-answer' | 'all';
 type StatusFilter = QuestionLogStatus | 'ALL';
 
@@ -74,7 +79,10 @@ export function AdminQuestionLogs({ businessId, onNavigate }: { businessId: stri
           columns={[
             { title: '질문 일시', width: 140, render: (_, row) => <span className="tabular-nums">{formatKst(row.createdAt)}</span> },
             { title: '질문', render: (_, row) => <span className="[overflow-wrap:anywhere]">{row.question}</span> },
-            { title: '결과', width: 96, render: (_, row) => <StatusTag tone={row.resultType === 'NO_ANSWER' ? 'warning' : 'neutral'}>{resultTypeLabels[row.resultType]}</StatusTag> },
+            { title: '결과', width: 150, render: (_, row) => <div className="grid justify-items-start gap-1">
+              <StatusTag tone={row.resultType === 'NO_ANSWER' ? 'warning' : 'neutral'}>{resultTypeLabels[row.resultType]}</StatusTag>
+              {row.feedbackKind && <span className="text-xs text-(--ds-secondary)">{feedbackLabels[row.feedbackKind]}</span>}
+            </div> },
             { title: '상태', width: 96, render: (_, row) => <StatusTag tone={row.status === 'RESOLVED' ? 'success' : 'progress'}>{statusLabels[row.status]}</StatusTag> },
             { title: '연결 의도', width: 150, render: (_, row) => intentName(row.linkedIntentId) },
             { title: '처리', width: 80, render: (_, row) => <Button size="small" onClick={() => setSelected(row)}>처리</Button> },

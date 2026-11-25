@@ -57,7 +57,8 @@ class HttpNlpSearchClientTest {
                 .andExpect(jsonPath("$.allowedDocumentIds[1]").value("15"))
                 .andRespond(withSuccess("""
                         {"intents":[{"intentId":"3","score":0.82}],
-                         "passages":[{"documentId":"12","page":3,"excerpt":"원문","score":0.71}],
+                         "passages":[{"documentId":"12","indexVersionId":"41","page":3,
+                                      "chunkNo":2,"excerpt":"원문","score":0.71}],
                          "modelVersion":"e5","contentVersion":"c1"}
                         """, MediaType.APPLICATION_JSON));
 
@@ -69,6 +70,8 @@ class HttpNlpSearchClientTest {
         assertThat(result.intents().get(0).score()).isEqualTo(0.82);
         assertThat(result.passages().get(0).documentId()).isEqualTo(12L);
         assertThat(result.passages().get(0).page()).isEqualTo(3);
+        assertThat(result.passages().get(0).indexVersionId()).isEqualTo(41L);
+        assertThat(result.passages().get(0).chunkNo()).isEqualTo(2);
         assertThat(result.passages().get(0).excerpt()).isEqualTo("원문");
         assertThat(result.modelVersion()).isEqualTo("e5");
         assertThat(result.contentVersion()).isEqualTo("c1");

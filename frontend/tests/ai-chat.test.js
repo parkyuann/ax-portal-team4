@@ -33,6 +33,8 @@ test('실제 계약의 응답 유형에 따라 표시할 필드를 고른다', (
   const base = { logId: '10', citations: [source], candidates: [], screenPath: null, answer: null };
   assert.equal(presentAnswer({ ...base, resultType: 'ANSWER', answer: { text: ' 답변 ' } }).text, '답변');
   assert.deepEqual(presentAnswer({ ...base, resultType: 'DOCUMENTS' }).citations, [source]);
+  assert.equal(presentAnswer({ ...base, resultType: 'DOCUMENTS', citations: [{ ...source, excerpt: '' }] }).text,
+    '관련 문서를 확인해 주세요.');
   assert.equal(presentAnswer({ ...base, resultType: 'DOCUMENTS', citations: [] }).text, '');
   assert.equal(presentAnswer({ ...base, resultType: 'SCREEN', screenPath: '/tasks' }).screenPath, '/tasks');
   assert.equal(presentAnswer({ ...base, resultType: 'SCREEN', screenPath: '/templates' }).screenPath, '/templates');

@@ -1,5 +1,6 @@
 package com.axportal.document.dto;
 
+import com.axportal.document.DocumentEditions;
 import com.axportal.document.domain.IndexStatus;
 import com.axportal.document.domain.SourceType;
 import java.time.LocalDate;
@@ -27,5 +28,6 @@ public record DocumentResponse(
         OffsetDateTime fileRemovedAt,
         boolean active,
         int version,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        DocumentEditions.State editionState) {
 }

@@ -228,6 +228,58 @@ class QuestionLogAdminTest {
     }
 
     @Test
+    void 답_없음_모아보기는_자동_답_없음과_답_없음_기록을_함께_포함한다() throws Exception {
+        Long business = businessId();
+        insertLog(business, "자동 답 없음", "NO_EVIDENCE", false, "OPEN", null, null, 4);
+        insertLog(business, "후보가 맞지 않음", "CANDIDATES", true, "OPEN", null, null, 3);
+        insertLog(business, "일반 답변", "QA_ANSWER", false, "OPEN", null, null, 2);
+        insertLog(business, "이미 처리", "NO_EVIDENCE", true, "RESOLVED", null, null, 1);
+
+        list(admin(), "businessId=" + business + "&unansweredOnly=true&status=OPEN")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].question").value("후보가 맞지 않음"))
+                .andExpect(jsonPath("$.items[1].question").value("자동 답 없음"));
+    }
+
+    @Test
+    void 질문_통계는_사업과_한국시간_기간_안에서_응답과_선택을_집계한다() throws Exception {
+        Long business = businessId();
+        Long otherBusiness = insertOtherBusiness();
+        Long intent = insertIntent(business, "STATS-INTENT", true);
+        Long candidate = insertLog(business, "후보 선택", "CANDIDATES", false, "OPEN", null, null, 0);
+        Long direct = insertLog(business, "바로 답", "QA_ANSWER", false, "OPEN", null, null, 0);
+        Long autoUnanswered = insertLog(business, "등록된 자료 없음", "NO_EVIDENCE", false, "OPEN", null, null, 0);
+        Long reported = insertLog(business, "신고할 질문", "CANDIDATES", true, "OPEN", null, null, 0);
+        Long nextDay = insertLog(business, "다음 날", "NO_EVIDENCE", false, "OPEN", null, null, 0);
+        Long other = insertLog(otherBusiness, "다른 사업 질문", "NO_EVIDENCE", false, "OPEN", null, null, 0);
+        jdbc.update("UPDATE question_logs SET selected_intent_id = ? WHERE id = ?", intent, candidate);
+        jdbc.update("UPDATE question_logs SET intent_id = ? WHERE id = ?", intent, direct);
+        jdbc.update("UPDATE question_logs SET question = '등록된 자료 없음' WHERE id = ?", reported);
+        jdbc.update("""
+                UPDATE question_logs SET created_at = TIMESTAMPTZ '2026-11-24 15:00:00+00'
+                WHERE id IN (?, ?, ?, ?, ?)
+                """, candidate, direct, autoUnanswered, reported, other);
+        jdbc.update("""
+                UPDATE question_logs SET created_at = TIMESTAMPTZ '2026-11-25 15:00:00+00' WHERE id = ?
+                """, nextDay);
+        String url = "/api/admin/question-statistics?businessId=" + business
+                + "&from=2026-11-25&to=2026-11-25";
+
+        mockMvc.perform(get(url).session(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions").value(4))
+                .andExpect(jsonPath("$.unanswered").value(2))
+                .andExpect(jsonPath("$.candidatesShown").value(2))
+                .andExpect(jsonPath("$.candidatesSelected").value(1))
+                .andExpect(jsonPath("$.frequentIntents[0].intentId").value(String.valueOf(intent)))
+                .andExpect(jsonPath("$.frequentIntents[0].questions").value(2))
+                .andExpect(jsonPath("$.frequentUnanswered[0].question").value("등록된 자료 없음"))
+                .andExpect(jsonPath("$.frequentUnanswered[0].questions").value(2));
+        mockMvc.perform(get(url).session(assignee())).andExpect(status().isForbidden());
+    }
+
+    @Test
     @DisplayName("다른 사업의 기록은 나오지 않는다")
     void 사업_안의_기록만_준다() throws Exception {
         Long other = insertOtherBusiness();

@@ -2,6 +2,7 @@ package com.axportal.transfer;
 
 import com.axportal.common.error.ApiException;
 import com.axportal.common.error.ErrorCode;
+import com.axportal.document.domain.Document;
 import com.axportal.knowledge.IntentAdminService;
 import com.axportal.knowledge.IntentExampleAdminService;
 import com.axportal.knowledge.IntentExampleRepository;
@@ -33,9 +34,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * intents 가져오기. 내보내기(IMP05)의 레코드는 businessCode, code, name, targetType,
- * targetQaKey 또는 targetScreenPath, active, examples([{question, active}])다.
+ * targetQaKey, targetScreenPath 또는 targetDocumentSha256, active, examples([{question, active}])다.
  *
- * 사업코드와 코드로 기존 의도를 찾는다. 문서 대상(DOC)은 내보내기에서 빠지므로 가져올 수 없다.
+ * 사업코드와 코드로 기존 의도를 찾는다. 문서 대상(DOC)은 같은 사업의 고유 PDF 해시로 다시 연결한다.
  * 예시 질문은 질문 문장으로 기존 예시와 견준다. 파일에 없는 예시와 의도는 건드리지 않는다.
  * 행 키는 사업마다 같은 코드가 있을 수 있어 "사업코드/코드"다.
  */
@@ -44,7 +45,7 @@ import org.springframework.stereotype.Component;
 public class IntentImportHandler implements SettingsKindHandler {
 
     private static final Set<String> FIELDS = Set.of("businessCode", "code", "name", "targetType",
-            "targetQaKey", "targetScreenPath", "active", "examples");
+            "targetQaKey", "targetScreenPath", "targetDocumentSha256", "active", "examples");
     private static final Set<String> EXAMPLE_FIELDS = Set.of("question", "active");
     private static final int MAX_CODE = 100;
     private static final int MAX_NAME = 200;
@@ -57,6 +58,7 @@ public class IntentImportHandler implements SettingsKindHandler {
     private final QaItemRepository qaItemRepository;
     private final IntentAdminService intentAdminService;
     private final IntentExampleAdminService exampleAdminService;
+    private final TransferDocumentReference documentReferences;
 
     private record ExampleIn(String question, boolean active) {
     }
@@ -66,7 +68,8 @@ public class IntentImportHandler implements SettingsKindHandler {
     }
 
     private record Context(Map<String, Intent> intents, Map<Long, List<IntentExample>> examples,
-                           Map<String, QaItem> qaByKey, Map<Long, String> qaKeyById) {
+                           Map<String, QaItem> qaByKey, Map<Long, String> qaKeyById,
+                           Map<String, List<Document>> documentsByHash) {
     }
 
     @Override
@@ -120,11 +123,18 @@ public class IntentImportHandler implements SettingsKindHandler {
         }
 
         Intent intent = context.intents().get(p.code());
-        // 기존 의도의 대상이 그대로면 서비스처럼 다시 검사하지 않는다
+        Document document = p.type() == IntentTargetType.DOC
+                ? documentReferences.resolve(context.documentsByHash(), p.targetKey(), "targetDocumentSha256", issues)
+                : null;
+        if (!issues.isEmpty()) {
+            return error(rowNumber, key, issues);
+        }
+        String targetKey = document == null ? p.targetKey() : String.valueOf(document.getId());
+        // 기존 의도의 대상이 그대로면 서비스처럼 활성 여부를 다시 검사하지 않는다
         boolean sameTarget = intent != null && intent.getTargetType() == p.type()
-                && p.targetKey().equals(targetKeyOf(intent, context));
+                && targetKey.equals(targetKeyOf(intent, context));
         if (!sameTarget) {
-            List<ImportDtos.Issue> targetIssues = checkTarget(p, context);
+            List<ImportDtos.Issue> targetIssues = checkTarget(p, context, document);
             if (!targetIssues.isEmpty()) {
                 return error(rowNumber, key, targetIssues);
             }
@@ -137,10 +147,16 @@ public class IntentImportHandler implements SettingsKindHandler {
         values.put("code", p.code());
         values.put("name", p.name());
         values.put("targetType", p.type().name());
-        values.put("targetKey", p.targetKey());
+        values.put("targetKey", targetKey);
+        TransferDocumentReference.addResolvedValues(values, document);
         values.put("active", p.active());
         values.put("examples", fileExamples);
-        String targetField = p.type() == IntentTargetType.QA ? "targetQaKey" : "targetScreenPath";
+        String targetField = switch (p.type()) {
+            case QA -> "targetQaKey";
+            case SCREEN -> "targetScreenPath";
+            case DOC -> "targetDocumentId";
+        };
+        String documentFingerprint = TransferDocumentReference.fingerprint(document);
 
         if (intent == null) {
             if (!p.business().isActive()) {
@@ -151,10 +167,10 @@ public class IntentImportHandler implements SettingsKindHandler {
                     List.of(new ImportDtos.Change("code", null, p.code()),
                             new ImportDtos.Change("name", null, p.name()),
                             new ImportDtos.Change("targetType", null, p.type().name()),
-                            new ImportDtos.Change(targetField, null, p.targetKey()),
+                            new ImportDtos.Change(targetField, null, targetKey),
                             new ImportDtos.Change("active", null, p.active() == null || p.active()),
                             new ImportDtos.Change("examples", null, fileExamples)),
-                    List.of(), List.of(), values, null, "add|" + p.business().getId());
+                    List.of(), List.of(), values, null, "add|" + p.business().getId() + documentFingerprint);
         }
 
         List<IntentExample> existing = context.examples().getOrDefault(intent.getId(), List.of());
@@ -196,7 +212,7 @@ public class IntentImportHandler implements SettingsKindHandler {
             changes.add(new ImportDtos.Change("targetType", intent.getTargetType().name(), p.type().name()));
         }
         if (!sameTarget) {
-            changes.add(new ImportDtos.Change(targetField, targetKeyOf(intent, context), p.targetKey()));
+            changes.add(new ImportDtos.Change(targetField, targetKeyOf(intent, context), targetKey));
         }
         if (p.active() != null && p.active() != intent.isActive()) {
             changes.add(new ImportDtos.Change("active", intent.isActive(), p.active()));
@@ -207,7 +223,7 @@ public class IntentImportHandler implements SettingsKindHandler {
 
         String fingerprint = intent.getId() + "|" + intent.getVersion() + "|" + existing.stream()
                 .map(e -> e.getId() + ":" + e.getVersion() + ":" + e.isActive())
-                .collect(Collectors.joining(","));
+                .collect(Collectors.joining(",")) + documentFingerprint;
         if (changes.isEmpty()) {
             return new SettingsImportPlan.Row(rowNumber, ImportRowStatus.UNCHANGED, key,
                     List.of(), List.of(), List.of(), values, intent.getId(), "same|" + fingerprint);
@@ -216,7 +232,11 @@ public class IntentImportHandler implements SettingsKindHandler {
                 List.of(), List.of(), values, intent.getId(), "change|" + fingerprint);
     }
 
-    private List<ImportDtos.Issue> checkTarget(Parsed p, Context context) {
+    private List<ImportDtos.Issue> checkTarget(Parsed p, Context context, Document document) {
+        if (document != null) {
+            return document.isActive() ? List.of() : List.of(new ImportDtos.Issue(
+                    "targetDocumentSha256", "INACTIVE_DOCUMENT", "사용하지 않는 문서입니다."));
+        }
         if (p.type() == IntentTargetType.QA) {
             QaItem qa = context.qaByKey().get(p.targetKey());
             if (qa == null) {
@@ -242,7 +262,7 @@ public class IntentImportHandler implements SettingsKindHandler {
         return switch (intent.getTargetType()) {
             case QA -> context.qaKeyById().get(intent.getTargetQaId());
             case SCREEN -> intent.getTargetScreenPath();
-            case DOC -> null;
+            case DOC -> String.valueOf(intent.getTargetDocumentId());
         };
     }
 
@@ -258,7 +278,7 @@ public class IntentImportHandler implements SettingsKindHandler {
                 .collect(Collectors.toMap(QaItem::getQaKey, q -> q, (a, b) -> a));
         Map<Long, String> qaKeyById = qaItems.stream()
                 .collect(Collectors.toMap(QaItem::getId, QaItem::getQaKey, (a, b) -> a));
-        return new Context(intents, examples, qaByKey, qaKeyById);
+        return new Context(intents, examples, qaByKey, qaKeyById, documentReferences.byHash(businessId));
     }
 
     private static String rowKey(Parsed p) {
@@ -308,6 +328,11 @@ public class IntentImportHandler implements SettingsKindHandler {
         String targetKey = null;
         Object qaKey = record.get("targetQaKey");
         Object path = record.get("targetScreenPath");
+        Object documentHash = record.get("targetDocumentSha256");
+        if (documentHash != null && (type == IntentTargetType.QA || type == IntentTargetType.SCREEN)) {
+            issues.add(new ImportDtos.Issue("targetDocumentSha256", "NOT_APPLICABLE",
+                    "문서 대상 의도에만 쓸 수 있습니다."));
+        }
         if (type == IntentTargetType.QA) {
             targetKey = text(qaKey, "targetQaKey", MAX_CODE, issues);
             if (targetKey != null) {
@@ -322,6 +347,12 @@ public class IntentImportHandler implements SettingsKindHandler {
             if (qaKey != null) {
                 issues.add(new ImportDtos.Issue("targetQaKey", "NOT_APPLICABLE",
                         "화면 대상 의도에는 쓸 수 없습니다."));
+            }
+        } else if (type == IntentTargetType.DOC) {
+            targetKey = text(documentHash, "targetDocumentSha256", 64, issues);
+            if (qaKey != null || path != null) {
+                issues.add(new ImportDtos.Issue("targetType", "NOT_APPLICABLE",
+                        "문서 대상 의도에는 Q&A나 화면 대상을 지정할 수 없습니다."));
             }
         }
 
@@ -342,9 +373,7 @@ public class IntentImportHandler implements SettingsKindHandler {
             return null;
         }
         if ("DOC".equals(text)) {
-            issues.add(new ImportDtos.Issue("targetType", "NOT_APPLICABLE",
-                    "문서 대상 의도는 가져올 수 없습니다."));
-            return null;
+            return IntentTargetType.DOC;
         }
         if ("QA".equals(text)) {
             return IntentTargetType.QA;
@@ -352,7 +381,7 @@ public class IntentImportHandler implements SettingsKindHandler {
         if ("SCREEN".equals(text)) {
             return IntentTargetType.SCREEN;
         }
-        issues.add(new ImportDtos.Issue("targetType", "INVALID", "targetType은 QA 또는 SCREEN이어야 합니다."));
+        issues.add(new ImportDtos.Issue("targetType", "INVALID", "targetType은 QA, SCREEN 또는 DOC이어야 합니다."));
         return null;
     }
 
@@ -416,9 +445,11 @@ public class IntentImportHandler implements SettingsKindHandler {
         int changed = 0;
         for (SettingsImportPlan.Row row : plan.rows()) {
             if (row.status() == ImportRowStatus.ADD) {
+                documentReferences.lockReference(row.values());
                 add(actorId, row.values());
                 added++;
             } else if (row.status() == ImportRowStatus.CHANGE && !keepKeys.contains(row.key())) {
+                documentReferences.lockReference(row.values());
                 change(actorId, row);
                 changed++;
             }

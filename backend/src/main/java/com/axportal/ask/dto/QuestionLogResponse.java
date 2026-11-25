@@ -1,5 +1,6 @@
 package com.axportal.ask.dto;
 
+import com.axportal.ask.domain.QuestionLog.FeedbackKind;
 import java.time.OffsetDateTime;
 
 /**
@@ -18,5 +19,6 @@ public record QuestionLogResponse(
         String resolution,
         String linkedIntentId,
         OffsetDateTime createdAt,
-        int version) {
+        int version,
+        FeedbackKind feedbackKind) {
 }

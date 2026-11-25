@@ -29,8 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,19 +39,16 @@ import org.springframework.transaction.annotation.Transactional;
  * 다른 환경으로 옮길 수 있게 id 대신 코드와 키로 서로를 가리킨다. 모든 레코드에 사업 코드가
  * 들어가고(사업 자신은 code), id, version, 생성·수정 시각은 뺀다.
  *
- * 문서는 파일이라 함께 옮겨지지 않고 문서 id는 환경마다 다르다. 그래서 문서 참조(템플릿과
- * Q&A의 연결 문서와 쪽, 의도의 DOC 대상)는 내보내지 않고, 문서가 필수인 DOC 대상 의도는
- * 통째로 뺀다.
+ * PDF 파일은 별도로 이전한다. Q&A와 DOC 의도는 문서 ID 대신 PDF 해시를 담고,
+ * Q&A 쪽은 함께 담는다. 템플릿의 문서 연결은 기존 계약에 따라 제외한다.
  *
- * settings는 휴무일 중 직접 입력한 것(MANUAL)만이다. API 공휴일은 갱신 작업이 다시 받는다.
- * businessId를 주지 않으면 모든 사업을 담는다. 휴무일은 사업과 무관해 항상 전체다.
+ * settings는 직접 등록한 휴무일과 이전 가능한 설정값을 담는다. API 공휴일은 갱신 작업이 다시 받는다.
+ * businessId를 주지 않으면 모든 사업을 담는다. settings는 사업과 무관해 항상 공통값을 사용한다.
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SettingsExportService {
-
-    private static final Logger log = LoggerFactory.getLogger(SettingsExportService.class);
 
     private static final int FORMAT_VERSION = 1;
     private static final List<String> KINDS =
@@ -65,8 +60,10 @@ public class SettingsExportService {
     private final TaskTemplateRepository templateRepository;
     private final HolidayRepository holidayRepository;
     private final QaItemRepository qaItemRepository;
+    private final TransferDocumentReference documentReferences;
     private final IntentRepository intentRepository;
     private final IntentExampleRepository exampleRepository;
+    private final PortableSettings portableSettings;
     private final AdminGuard adminGuard;
     private final BusinessAccessGuard businessAccessGuard;
     private final Clock clock;
@@ -86,7 +83,7 @@ public class SettingsExportService {
         List<Map<String, Object>> records = switch (kind) {
             case "templates" -> templates(businesses);
             case "lists" -> lists(businesses);
-            case "settings" -> holidays();
+            case "settings" -> settings();
             case "intents" -> intents(businesses);
             default -> qa(businesses);
         };
@@ -167,7 +164,7 @@ public class SettingsExportService {
         return out;
     }
 
-    private List<Map<String, Object>> holidays() {
+    private List<Map<String, Object>> settings() {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Holiday h : holidayRepository.findBySourceOrderByDateAscIdAsc(Holiday.Source.MANUAL)) {
             Map<String, Object> r = new LinkedHashMap<>();
@@ -176,12 +173,14 @@ public class SettingsExportService {
             r.put("source", h.getSource().name());
             out.add(r);
         }
+        out.addAll(portableSettings.exportRecords());
         return out;
     }
 
     private List<Map<String, Object>> qa(List<Business> businesses) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Business b : businesses) {
+            Map<Long, String> hashes = documentReferences.exportHashes(b.getId());
             for (QaItem q : qaItemRepository.findByBusinessIdOrderByIdAsc(b.getId())) {
                 Map<String, Object> r = new LinkedHashMap<>();
                 r.put("businessCode", b.getCode());
@@ -189,6 +188,9 @@ public class SettingsExportService {
                 r.put("question", q.getQuestion());
                 r.put("answer", q.getAnswer());
                 r.put("active", q.isActive());
+                r.put("documentSha256", q.getDocumentId() == null ? null
+                        : hashes.getOrDefault(q.getDocumentId(), ""));
+                r.put("page", q.getPageNo());
                 out.add(r);
             }
         }
@@ -197,15 +199,11 @@ public class SettingsExportService {
 
     private List<Map<String, Object>> intents(List<Business> businesses) {
         List<Map<String, Object>> out = new ArrayList<>();
-        int skipped = 0;
         for (Business b : businesses) {
             Map<Long, String> qaKeys = qaItemRepository.findByBusinessIdOrderByIdAsc(b.getId()).stream()
                     .collect(Collectors.toMap(QaItem::getId, QaItem::getQaKey));
-            List<Intent> all = intentRepository.findByBusinessIdOrderByIdAsc(b.getId());
-            List<Intent> exported = all.stream()
-                    .filter(i -> i.getTargetType() != IntentTargetType.DOC)
-                    .toList();
-            skipped += all.size() - exported.size();
+            List<Intent> exported = intentRepository.findByBusinessIdOrderByIdAsc(b.getId());
+            Map<Long, String> hashes = documentReferences.exportHashes(b.getId());
 
             Map<Long, List<IntentExample>> examples = exported.isEmpty()
                     ? Map.of()
@@ -222,8 +220,10 @@ public class SettingsExportService {
                 r.put("targetType", i.getTargetType().name());
                 if (i.getTargetType() == IntentTargetType.QA) {
                     r.put("targetQaKey", qaKeys.get(i.getTargetQaId()));
-                } else {
+                } else if (i.getTargetType() == IntentTargetType.SCREEN) {
                     r.put("targetScreenPath", i.getTargetScreenPath());
+                } else {
+                    r.put("targetDocumentSha256", hashes.getOrDefault(i.getTargetDocumentId(), ""));
                 }
                 r.put("active", i.isActive());
                 r.put("examples", examples.getOrDefault(i.getId(), List.of()).stream()
@@ -236,9 +236,6 @@ public class SettingsExportService {
                         .toList());
                 out.add(r);
             }
-        }
-        if (skipped > 0) {
-            log.info("의도 내보내기에서 문서 대상(DOC) {}건을 제외했습니다", skipped);
         }
         return out;
     }

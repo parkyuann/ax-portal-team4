@@ -71,8 +71,12 @@ public class DocumentController {
     @GetMapping("/{documentId}/file")
     public ResponseEntity<?> file(@AuthenticationPrincipal UserPrincipal principal,
                                   @PathVariable String documentId,
+                                  @RequestParam(required = false) Integer fileVersion,
                                   @RequestHeader HttpHeaders requestHeaders) throws IOException {
         Document document = documentQueryService.requireFile(principal.userId(), documentId);
+        if (fileVersion != null && fileVersion != document.getFileVersion()) {
+            throw new ApiException(ErrorCode.VERSION_CONFLICT);
+        }
 
         Resource resource = new FileSystemResource(
                 documentStorage.resolve(document.getStoragePath()));

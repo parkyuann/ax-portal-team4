@@ -189,7 +189,8 @@ class IntentImportTest {
                 .andExpect(jsonPath("$.rows.items[2].changes[0].field").value("name"))
                 .andExpect(jsonPath("$.rows.items[2].changes[1].field").value("examples"))
                 .andExpect(jsonPath("$.rows.items[3].errors[0].code").value("NOT_FOUND"))
-                .andExpect(jsonPath("$.rows.items[4].errors[0].code").value("NOT_APPLICABLE"))
+                .andExpect(jsonPath("$.rows.items[4].errors[0].field").value("targetDocumentSha256"))
+                .andExpect(jsonPath("$.rows.items[4].errors[0].code").value("REQUIRED"))
                 .andExpect(jsonPath("$.rows.items[5].errors[0].code").value("INVALID"))
                 .andExpect(jsonPath("$.rows.items[6].errors[0].code").value("DUPLICATE"))
                 .andExpect(jsonPath("$.rows.items[7].errors[0].code").value("DUPLICATE"));
