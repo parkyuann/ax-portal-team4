@@ -41,6 +41,10 @@ public class User {
     @Column(name = "org_unit_id")
     private Long orgUnitId;
 
+    /** 읽기 전용 계정. 조회만 되고 쓰기 요청은 막는다. 열람용 데모 계정에 쓴다. */
+    @Column(name = "read_only", nullable = false)
+    private boolean readOnly;
+
     @Version
     @Column(nullable = false)
     private int version = 1;

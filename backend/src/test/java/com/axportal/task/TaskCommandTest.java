@@ -582,4 +582,30 @@ class TaskCommandTest {
                 {"version":%d}""".formatted(versionOf(taskId)))
                 .andExpect(status().isForbidden());
     }
+
+    // =====================================================
+    // 읽기 전용 계정
+    // =====================================================
+
+    @Test
+    @DisplayName("읽기 전용 계정은 쓰기 요청이 403이고, 같은 요청을 일반 계정이 하면 성공한다")
+    void 읽기_전용_계정은_쓰기가_막힌다() throws Exception {
+        Long taskId = completedTask("C-0001");
+
+        jdbc.update("UPDATE users SET read_only = true WHERE email = 't-lead1@example.com'");
+        reload();
+
+        act(leader1(), taskId, "cancel", """
+                {"memo":"읽기 전용입니다","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("READ_ONLY_ACCOUNT"));
+        assertThat(logCount(taskId, "CANCEL")).isZero();
+
+        jdbc.update("UPDATE users SET read_only = false WHERE email = 't-lead1@example.com'");
+        reload();
+
+        act(leader1(), taskId, "cancel", """
+                {"memo":"일반 계정입니다","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isOk());
+    }
 }

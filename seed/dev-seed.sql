@@ -75,9 +75,15 @@ FROM (VALUES
           ('변누리', 'user12@example.com',   'ACTIVE',   'ORG3'),
           ('서이든', 'user13@example.com',   'ACTIVE',   'ORG1'),
           ('손지안', 'user14@example.com',   'INACTIVE', 'ORG2'),
+          ('열람 리더',   'viewlead01@example.com', 'ACTIVE', NULL),
+          ('열람 담당자', 'viewuser01@example.com', 'ACTIVE', 'ORG1'),
           ('서이든', 'new01@example.com',    'PENDING',  'ORG1'),
           ('배하람', 'new02@example.com',    'PENDING',  'ORG2')
      ) AS v(name, email, status, org_code);
+
+-- 열람용 데모 계정은 조회만 되고 쓰기 요청은 막힌다
+UPDATE users SET read_only = true
+WHERE email IN ('viewlead01@example.com', 'viewuser01@example.com');
 
 -- =========================================================
 -- 5. 담당 영역
@@ -103,6 +109,7 @@ FROM (VALUES
           ('user13@example.com', 'area1'),
           ('user13@example.com', 'area3'),
           ('user14@example.com', 'area1'),
+          ('viewuser01@example.com', 'area1'),
           ('new01@example.com',  'area1'),
           ('new02@example.com',  'area2')
      ) AS v(email, area_code);
@@ -140,8 +147,20 @@ FROM (VALUES
           ('user11@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
           ('user12@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG3', NULL),
           ('user13@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
+          ('viewuser01@example.com', 'ASSIGNEE', 'ORG_UNIT', 'ORG1', NULL),
           ('user14@example.com',   'ASSIGNEE', 'ORG_UNIT', 'ORG2', NULL)
      ) AS v(email, role, scope_type, org_code, area_code);
+
+-- 열람 리더는 모든 조직과 모든 영역의 리더 화면을 본다 (폐쇄 조직 포함)
+INSERT INTO user_roles (user_id, role, scope_type, scope_org_unit_id, scope_area_id)
+SELECT u.id, 'LEADER', 'ORG_UNIT', o.id, NULL
+FROM users u CROSS JOIN org_units o
+WHERE u.email = 'viewlead01@example.com';
+
+INSERT INTO user_roles (user_id, role, scope_type, scope_org_unit_id, scope_area_id)
+SELECT u.id, 'LEADER', 'AREA', NULL, a.id
+FROM users u CROSS JOIN areas a
+WHERE u.email = 'viewlead01@example.com';
 
 -- =========================================================
 -- 7.가입 신청
@@ -718,3 +737,16 @@ COMMIT;
 -- 확인용
 --   SELECT status, count(*) FROM users GROUP BY status;
 --   SELECT c.external_key, t.status, count(*) FROM tasks t JOIN courses c ON c.id = t.course_id GROUP BY 1, 2 ORDER BY 1, 2;
+
+-- =========================================================
+-- 열람 담당자의 배정. user01의 과정·할 일 배정을 그대로 복사한다.
+-- =========================================================
+INSERT INTO course_assignees (course_id, area_id, user_id)
+SELECT course_id, area_id, (SELECT id FROM users WHERE email = 'viewuser01@example.com')
+FROM course_assignees
+WHERE user_id = (SELECT id FROM users WHERE email = 'user01@example.com');
+
+INSERT INTO task_assignees (task_id, user_id)
+SELECT task_id, (SELECT id FROM users WHERE email = 'viewuser01@example.com')
+FROM task_assignees
+WHERE user_id = (SELECT id FROM users WHERE email = 'user01@example.com');

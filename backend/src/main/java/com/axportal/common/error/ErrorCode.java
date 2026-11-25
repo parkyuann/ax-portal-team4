@@ -20,6 +20,7 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     APPROVAL_REQUIRED(HttpStatus.FORBIDDEN, "승인 대기 중인 계정입니다."),
     USER_INACTIVE(HttpStatus.FORBIDDEN, "비활성 계정입니다."),
+    READ_ONLY_ACCOUNT(HttpStatus.FORBIDDEN, "읽기 전용 계정은 변경할 수 없습니다."),
     CSRF_INVALID(HttpStatus.FORBIDDEN, "요청을 다시 시도해 주세요."),
 
     NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없습니다."),

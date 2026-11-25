@@ -18,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * 요청마다 사용자 상태를 DB에서 확인한다.
  * 세션에 상태를 담아두면 승인이나 비활성화가 다음 로그인까지 반영되지 않으므로,
  * 매번 현재 값을 읽어 판단한다.
+ * 읽기 전용 계정의 쓰기 요청도 같은 사용자 조회로 여기서 막는다.
  */
 @RequiredArgsConstructor
 public class UserStatusFilter extends OncePerRequestFilter {
@@ -30,6 +31,8 @@ public class UserStatusFilter extends OncePerRequestFilter {
             "/api/me",
             "/api/me/application",
             "/api/me/application/reapply");
+
+    private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
     private final UserRepository userRepository;
 
@@ -53,8 +56,21 @@ public class UserStatusFilter extends OncePerRequestFilter {
                 case INACTIVE -> throw new StatusAccessDeniedException(ErrorCode.USER_INACTIVE);
                 case ACTIVE -> { /* 통과 */ }
             }
+
+            if (user.isReadOnly() && isWrite(request) && !isAskPath(path)) {
+                throw new StatusAccessDeniedException(ErrorCode.READ_ONLY_ACCOUNT);
+            }
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static boolean isWrite(HttpServletRequest request) {
+        return !SAFE_METHODS.contains(request.getMethod());
+    }
+
+    /** 질문하기는 기록이 남지만, 열람 계정도 검색 기능을 써 볼 수 있어야 해서 연다. */
+    private static boolean isAskPath(String path) {
+        return path.equals("/api/ask") || path.startsWith("/api/ask/");
     }
 }
