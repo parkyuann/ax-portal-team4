@@ -12,5 +12,6 @@ public record UserContextResponse(
         List<BusinessResponse> availableBusinesses,
         String activeBusinessId,
         String activeRoleAssignmentId,
-        List<String> permissions) {
+        List<String> permissions,
+        boolean readOnly) {
 }

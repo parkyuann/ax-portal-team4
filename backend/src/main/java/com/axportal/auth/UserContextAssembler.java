@@ -80,7 +80,8 @@ public class UserContextAssembler {
                 businesses,
                 active.businessId(),
                 active.roleAssignmentId(),
-                Permissions.of(roles));
+                Permissions.of(roles),
+                user.isReadOnly());
     }
 
     /** 사용자 한 건을 명세 15절 User 모양으로 만든다. 승인 응답에서도 쓴다. */

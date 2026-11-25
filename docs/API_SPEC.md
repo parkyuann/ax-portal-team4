@@ -92,7 +92,7 @@
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | 400     | INVALID_QUERY, INVALID_CURSOR                                                                                                                                                                                                                                                                                                      | 검색/요청 조건 수정                                                               |
 | 401     | UNAUTHENTICATED, SESSION_EXPIRED, TOKEN_REVOKED, WRONG_AUTH_TYPE, EMPLOYEE_NOT_FOUND                                                                                                                                                                                                                                               | 세션 재로그인 또는 서비스 토큰 교체. EMPLOYEE_NOT_FOUND는 사전등록 정보 없음 안내 |
-| 403     | FORBIDDEN, APPROVAL_REQUIRED, USER_INACTIVE, CSRF_INVALID                                                                                                                                                                                                                                                                          | 권한/승인 안내; 재시도 반복 금지                                                  |
+| 403     | FORBIDDEN, APPROVAL_REQUIRED, USER_INACTIVE, READ_ONLY_ACCOUNT, CSRF_INVALID                                                                                                                                                                                                                                                       | 권한/승인 안내; 재시도 반복 금지                                                  |
 | 404     | NOT_FOUND, APPLICATION_NOT_FOUND                                                                                                                                                                                                                                                                                                   | 삭제/접근 불가 안내                                                               |
 | 409     | VERSION_CONFLICT, ALREADY_COMPLETED, ALREADY_APPROVED, ALREADY_REVIEWED, INVALID_TASK_STATE, INVALID_USER_STATE, INVALID_APPLICATION_STATE, NOT_FILE_DOCUMENT, DOCUMENT_IN_USE, EXTERNAL_KEY_EXISTS, PREVIEW_STALE, IMPORT_STATE_CONFLICT, IDEMPOTENCY_KEY_REUSED, REQUEST_IN_PROGRESS, HOLIDAY_ALREADY_EXISTS, HOLIDAY_NOT_MANUAL | 최신값 재조회 후 재확인                                                           |
 | 413     | FILE_TOO_LARGE                                                                                                                                                                                                                                                                                                                     | 파일 제한 안내                                                                    |
@@ -1233,9 +1233,12 @@ user:User
  activeBusinessId:ID|null
  activeRoleAssignmentId:ID|null
  permissions:string[]
+ readOnly:boolean
 ```
 
 permissions 예: course:read, task:complete, task:review, user:approve. FE 표시용이며 서버 권한 대체 아님.
+
+readOnly가 true이면 조회만 되고, 쓰기 요청(POST·PUT·PATCH·DELETE)은 403 READ_ONLY_ACCOUNT입니다. 질문하기(ASK01~03)와 로그인·로그아웃은 예외입니다. FE는 이 값으로 쓰기 버튼을 숨깁니다.
 
 ### Course
 

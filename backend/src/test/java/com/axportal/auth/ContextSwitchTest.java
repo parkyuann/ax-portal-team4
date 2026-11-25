@@ -85,6 +85,28 @@ class ContextSwitchTest {
     }
 
     @Test
+    @DisplayName("일반 계정은 /me의 readOnly가 false다")
+    void 일반_계정은_읽기_전용이_아니다() throws Exception {
+        MockHttpSession session = login("t-lead1@example.com", "테스트리더1");
+
+        mockMvc.perform(get("/api/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readOnly").value(false));
+    }
+
+    @Test
+    @DisplayName("읽기 전용 계정은 /me의 readOnly가 true다")
+    void 읽기_전용_계정은_표시가_내려온다() throws Exception {
+        // 로그인이 사용자를 읽어 가기 전에 바꿔야 영속성 컨텍스트에 옛 값이 남지 않는다
+        jdbc.update("UPDATE users SET read_only = true WHERE email = 't-lead1@example.com'");
+        MockHttpSession session = login("t-lead1@example.com", "테스트리더1");
+
+        mockMvc.perform(get("/api/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readOnly").value(true));
+    }
+
+    @Test
     @DisplayName("역할 응답에 businessId가 담긴다")
     void 역할에_사업이_담긴다() throws Exception {
         MockHttpSession session = login("t-lead1@example.com", "테스트리더1");
