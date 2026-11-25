@@ -365,9 +365,12 @@ class AskTest {
         assertThat((Object) JsonPath.read(body, "$")).asString()
                 .contains("intentId", "answer", "screenPath");
         flush();
-        assertThat(jdbc.queryForObject("""
-                SELECT result_type FROM question_logs WHERE id = ?""", String.class,
-                Long.valueOf(JsonPath.<String>read(body, "$.logId")))).isEqualTo("NO_EVIDENCE");
+        var row = jdbc.queryForMap(
+                "SELECT result_type, no_answer, status FROM question_logs WHERE id = ?",
+                Long.valueOf(JsonPath.<String>read(body, "$.logId")));
+        assertThat(row.get("result_type")).isEqualTo("NO_EVIDENCE");
+        assertThat(row.get("no_answer")).isEqualTo(true);
+        assertThat(row.get("status")).isEqualTo("OPEN");
     }
 
     @Test

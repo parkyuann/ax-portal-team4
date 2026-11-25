@@ -217,9 +217,11 @@ public class AskService {
                     null, null, List.of(), citations, null);
         }
 
-        QuestionLog log = logRepository.save(QuestionLog.create(
+        QuestionLog log = QuestionLog.create(
                 businessId, actorId, question, AskResultType.NO_ANSWER.dbValue(),
-                null, model, content));
+                null, model, content);
+        log.markNoAnswer();
+        logRepository.save(log);
         return new AskResult(String.valueOf(log.getId()), AskResultType.NO_ANSWER,
                 0, null, null, List.of(), List.of(), null);
     }
@@ -234,16 +236,17 @@ public class AskService {
         businessAccessGuard.require(actorId, log.getBusinessId());
         Long intentId = bodyId(request.intentId());
 
-        // 이미 "답 없음"으로 닫은 질문은 다시 고를 수 없다
-        if (log.isNoAnswer()) {
-            throw new ApiException(ErrorCode.ASK_ALREADY_HANDLED);
-        }
         QuestionLogCandidate chosen = candidateRepository
                 .findByQuestionLogIdOrderByRankNoAsc(log.getId()).stream()
                 .filter(c -> c.getIntentId().equals(intentId))
                 .findFirst()
                 .orElseThrow(() -> fieldError("intentId", "NOT_A_CANDIDATE",
                         "이 질문에 제시한 후보가 아닙니다."));
+        // 후보를 보여 준 뒤 "답 없음"으로 닫은 질문은 다시 고를 수 없다.
+        // 후보가 없는 질문은 위에서 먼저 거절하므로 이 검사는 후보 확인 뒤에 둔다
+        if (log.isNoAnswer()) {
+            throw new ApiException(ErrorCode.ASK_ALREADY_HANDLED);
+        }
         // 같은 후보를 다시 고르는 것은 같은 결과다. 다른 후보로 바꿀 수는 없다
         if (log.getSelectedIntentId() != null && !log.getSelectedIntentId().equals(intentId)) {
             throw new ApiException(ErrorCode.ASK_ALREADY_HANDLED);
