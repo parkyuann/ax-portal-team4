@@ -1165,7 +1165,7 @@ API 및 수동 출처 표시.
 | 요청      | query businessId:ID,from?:RFC3339,cursor?:string,limit?:int(1~100)    |
 | 성공 응답 | 200 {items:IntegrationSummary[],nextCursor:string\|null,asOf:RFC3339} |
 
-from은 lastActivityAt 변경 시각 포함 기준, 안정적(lastActivityAt,id) 커서. 서비스 토큰은 일반 API 접근 거부401 WRONG_AUTH_TYPE. 구체 경로 /summary를 동적 경로보다 먼저 등록.
+from은 lastActivityAt 변경 시각 포함 기준, 안정적(lastActivityAt,id) 커서. 서비스 토큰은 일반 API 접근 거부401 WRONG_AUTH_TYPE. 구체 경로 /summary를 동적 경로보다 먼저 등록. limit 기본값은 20이고, 형식이 틀린 businessId·from·cursor·limit는 INVALID_QUERY입니다.
 
 ## 15. 공통 모델
 
