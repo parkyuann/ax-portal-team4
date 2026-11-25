@@ -3,7 +3,7 @@
 -- 실제 운영 데이터가 아니며 개발·시연 환경에서만 사용한다.
 --
 -- 전제
---   - V1__init.sql ~ V5(문서 색인, tasks.base_type, DOC06 교체)까지 적용된 빈 DB
+--   - V1__init.sql ~ V8(알림함 포함)까지 적용된 빈 DB
 --   - 조직·영역의 사업 배정 정보가 원본에 없어 전부 '사업 1' 로 넣었다
 --   - businesses/org_units의 code는 원본에 없어 생성했다
 --   - areas.delegation_enabled는 대응 컬럼이 없어 넣지 않았다
@@ -485,6 +485,31 @@ WHERE t.status = 'TODO' AND t.due_date IS NOT NULL
                      WHERE extract(dow FROM d) NOT IN (0, 6)
                        AND NOT EXISTS (SELECT 1 FROM holidays h WHERE h.holiday_date = d::date)
                      ORDER BY d LIMIT 1 OFFSET 2);
+
+-- 알림함 (포털 알림함 NTF01)
+--   APPROVED: 리더가 확인한 완료 할 일 중 담당자별 최근 2건. 최신 1건은 읽지 않음, 그 이전 건은 읽음.
+--             관리자가 대신 처리한 건(담당자가 아닌 사람이 완료)과 본인이 확인한 건은 알림을 만들지 않는다.
+--   ASSIGNED: 시작이 가까운 과정 3개의 담당자에게 배정 알림 1건씩(읽지 않음).
+--   알림을 누르면 이동할 할 일·과정은 위에서 만든 실제 행이다.
+INSERT INTO notifications (user_id, business_id, kind, title, description, target_type, target_id, created_at, read_at)
+SELECT x.completed_by, x.business_id, 'APPROVED', x.title, c.name || ' · 리더가 확인했습니다.',
+       'TASK', x.id, x.reviewed_at,
+       CASE WHEN x.rn = 2 THEN x.reviewed_at + interval '1 day' END
+FROM (SELECT t.id, t.business_id, t.course_id, t.title, t.completed_by, t.reviewed_at,
+             row_number() OVER (PARTITION BY t.completed_by ORDER BY t.reviewed_at DESC, t.id DESC) AS rn
+      FROM tasks t
+      WHERE t.reviewed_at IS NOT NULL
+        AND t.completed_by <> t.reviewed_by
+        AND EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = t.completed_by AND ur.role = 'ASSIGNEE')) x
+         JOIN courses c ON c.id = x.course_id
+WHERE x.rn <= 2;
+
+INSERT INTO notifications (user_id, business_id, kind, title, description, target_type, target_id, created_at)
+SELECT DISTINCT ca.user_id, c.business_id, 'ASSIGNED', c.name, '담당으로 배정되었습니다.',
+       'COURSE', c.id, now() - interval '2 days'
+FROM course_assignees ca
+         JOIN courses c ON c.id = ca.course_id
+WHERE c.external_key IN ('C-0001~4', 'C-0007~1', 'C-0019~1');
 
 -- =========================================================
 -- 14. 설정 (운영팀 settings.json 중 DB 키로 옮긴 것). 웹훅 URL·테스트 비밀번호는 환경변수라 넣지 않는다.

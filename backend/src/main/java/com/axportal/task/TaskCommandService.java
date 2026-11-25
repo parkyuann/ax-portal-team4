@@ -9,6 +9,7 @@ import com.axportal.course.domain.Course;
 import com.axportal.holiday.HolidayRepository;
 import com.axportal.lookup.OrgUnitRepository;
 import com.axportal.lookup.domain.OrgUnit;
+import com.axportal.notification.NotificationService;
 import com.axportal.task.TaskGenerator.CourseSchedule;
 import com.axportal.task.TaskGenerator.DateRange;
 import com.axportal.task.domain.CompletionLog;
@@ -50,6 +51,7 @@ public class TaskCommandService {
     private final CourseScopeResolver scopeResolver;
     private final OrgUnitRepository orgUnitRepository;
     private final TaskQueryService taskQueryService;
+    private final NotificationService notificationService;
 
     /**
      * TSK04. 미완료에서만 완료로 간다.
@@ -130,6 +132,7 @@ public class TaskCommandService {
 
         Task reviewed = find(taskId);
         log(reviewed, CompletionLog.Action.REVIEW, actorId, null);
+        notificationService.notifyApproved(reviewed, actorId);
         return taskQueryService.describe(actorId, reviewed);
     }
 

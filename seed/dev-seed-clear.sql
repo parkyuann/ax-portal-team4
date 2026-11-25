@@ -157,6 +157,9 @@ WHERE l.business_id IN (SELECT id FROM seed_businesses)
 DELETE FROM question_log_candidates WHERE question_log_id IN (SELECT id FROM seed_question_logs);
 DELETE FROM question_logs           WHERE id              IN (SELECT id FROM seed_question_logs);
 
+-- 예시 사용자의 알림과 예시 사업의 알림(users·businesses 외래키보다 먼저)
+DELETE FROM notifications WHERE user_id IN (SELECT id FROM seed_users)
+                            OR business_id IN (SELECT id FROM seed_businesses);
 DELETE FROM alerts           WHERE task_id   IN (SELECT id FROM seed_tasks);
 DELETE FROM completion_logs  WHERE task_id   IN (SELECT id FROM seed_tasks);
 DELETE FROM task_assignees   WHERE task_id   IN (SELECT id FROM seed_tasks);

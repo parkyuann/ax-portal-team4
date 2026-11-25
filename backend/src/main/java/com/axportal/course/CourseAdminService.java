@@ -20,6 +20,7 @@ import com.axportal.lookup.OrgUnitRepository;
 import com.axportal.lookup.domain.Area;
 import com.axportal.lookup.domain.Business;
 import com.axportal.lookup.domain.OrgUnit;
+import com.axportal.notification.NotificationService;
 import com.axportal.task.TaskAssigneeRepository;
 import com.axportal.task.TaskGenerator;
 import com.axportal.task.TaskGenerator.CourseSchedule;
@@ -78,6 +79,7 @@ public class CourseAdminService {
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
     private final AuditLogRepository auditLogRepository;
+    private final NotificationService notificationService;
     private final AdminGuard adminGuard;
 
     /** CRS03. */
@@ -103,6 +105,7 @@ public class CourseAdminService {
         }
 
         saveAssignees(course.getId(), assignees);
+        notificationService.notifyAssigned(course, userIdsOf(assignees), actorId);
         int generatedTaskCount = generateTasks(course, assignees);
 
         audit("COURSE_CREATE", course.getBusinessId(), course.getId(), actorId);
@@ -149,8 +152,13 @@ public class CourseAdminService {
         if (request.assignees() == null) {
             assignees = currentAssignees(course.getId());
         } else {
+            Set<Long> previous = userIdsOf(currentAssignees(course.getId()));
             assignees = resolveAssignees(request.assignees(), course.getBusinessId());
             replaceAssignees(course.getId(), assignees);
+            // 새로 담당이 된 사람에게만 알린다. 기존 담당자에게 다시 알리지 않는다
+            Set<Long> added = userIdsOf(assignees);
+            added.removeAll(previous);
+            notificationService.notifyAssigned(course, added, actorId);
         }
 
         TaskRescheduler.Result result = scheduleChanged
@@ -252,6 +260,12 @@ public class CourseAdminService {
             }
         }
         taskAssigneeRepository.saveAll(rows);
+    }
+
+    private static Set<Long> userIdsOf(Map<Long, List<Long>> assignees) {
+        Set<Long> ids = new LinkedHashSet<>();
+        assignees.values().forEach(ids::addAll);
+        return ids;
     }
 
     private Map<Long, List<Long>> currentAssignees(Long courseId) {

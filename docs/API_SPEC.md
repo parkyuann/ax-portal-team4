@@ -1583,3 +1583,61 @@ retryable:boolean
 | 제한값      | 문자열 길이, PDF 20MB, CSV **10M**B·1만 행, 미리보기·멱등 결과 24시간은 잠정값입니다.                                                                                                                                                                                                                                      |
 | 오류·토큰   | 접근 불가 리소스의 404 적용 범위, 요청 속도 제한 및 서비스 토큰 만료 정책은 환경별로 확인해야 합니다.                                                                                                                                                                                                                  |
 | 검색        | 분류 임계값과 SCREEN 허용 경로는 설정에 따릅니다. 후보는 최대 3개이며 검색 점수는 정답 확률이 아닙니다.                                                                                                                                                                                                                |
+
+## 18. 알림함 Notifications
+
+### GET /api/me/notifications
+
+- **API ID:** NTF01
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 로그인 사용자(PENDING 제외). 본인 알림만 |
+| 요청 | query `businessId?`, `unreadOnly?:boolean`(기본 false), `page?`(1부터, 기본 1), `size?`(기본 20, 최대 100) |
+| 성공 응답 | 200 `NotificationPage` |
+| 오류 | 400 `INVALID_QUERY`(page·size 범위, businessId 형식) |
+
+- 정렬은 `createdAt:desc`, 같은 값은 id 내림차순입니다.
+- `businessId`가 없으면 본인의 모든 알림을 반환합니다. 사업이 없는 알림도 이때만 포함됩니다.
+- `unreadCount`는 `unreadOnly`와 무관하게 해당 범위(`businessId`)의 전체 안 읽은 건수입니다. 헤더 배지에 씁니다.
+
+### POST /api/me/notifications/read
+
+- **API ID:** NTF02
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 로그인 사용자(PENDING 제외) + CSRF. 본인 알림만 |
+| 요청 | `{ids:ID[]}`(1~100개) 또는 `{all:true, businessId?:ID}` 중 하나 |
+| 성공 응답 | 200 `{readCount:int}` |
+| 오류 | 422 `VALIDATION_ERROR`(ids와 all을 둘 다 보냈거나 둘 다 없음, ids 개수·형식 오류) |
+
+- 남의 id나 없는 id는 오류 없이 `readCount`에서 제외합니다(존재 여부를 숨깁니다).
+- 이미 읽은 알림은 건너뜁니다. 같은 요청을 다시 보내면 `readCount`가 0이며 `Idempotency-Key`는 필요하지 않습니다.
+- `all:true`에 `businessId`를 함께 보내면 그 사업의 안 읽은 알림만 처리합니다.
+
+### 모델
+
+```text
+Notification
+id:ID
+businessId:ID|null
+kind:APPROVED|ANNOUNCEMENT|DELEGATE|ASSIGNED
+title:string
+description:string|null
+createdAt:RFC3339
+read:boolean
+target:{type:TASK|COURSE|DELEGATION, id:ID}|null
+
+NotificationPage = Page<Notification> + unreadCount:int
+```
+
+### 알림이 만들어지는 시점
+
+| kind | 생성 시점 | 받는 사람 | target |
+| --- | --- | --- | --- |
+| APPROVED | 리더가 완료된 할 일을 확인함(TSK06, HOM04 일괄 확인 포함) | 그 할 일을 완료한 사람. 본인이 확인한 경우는 제외 | TASK |
+| ASSIGNED | 과정 등록·수정·가져오기로 과정 담당에 새로 배정됨 | 새 담당자. 과정 단위로 한 사람에 한 건이며, 배정한 본인은 제외 | COURSE |
+| ANNOUNCEMENT, DELEGATE | 아직 만들어지지 않습니다. 기간 공지(F30)와 부재 대리(F31)가 구현될 때 사용합니다 | - | - |
+
+- 마감 알림(`alerts`, 웹훅)은 별개 기능이며 알림함에 나타나지 않습니다.
