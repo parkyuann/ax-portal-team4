@@ -1,5 +1,5 @@
 import { LeaderIcon } from './LeaderIcon.tsx';
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Alert, Modal, Pagination } from "antd";
 import { ApiError } from "../auth/authApi.ts";
 import {
@@ -37,6 +37,8 @@ type AdminReviewOptions = {
   courses: { id: string; name: string; orgUnitId?: string | null }[];
   counts?: Partial<Record<ReviewTab, number>>;
   cancel: (id: string, version: number, memo: string, key: string) => Promise<unknown>;
+  /** 머리글 아래에 보일 선택 과정 요약(관리자 업무 확인). */
+  summary?: ReactNode;
 };
 
 const tabs = [
@@ -224,6 +226,7 @@ export function LeaderReviews({
           {admin ? "과정별 담당자, 리더의 완료 내역과 제출 메모를 확인합니다." : "담당자의 완료 내역과 제출 메모를 확인합니다."}
         </p>
       </header>
+      {admin?.summary}
       {!admin && <p className="flex items-center min-h-5 gap-2 px-3.5 text-[13px] leading-[19.5px]">
         <img src={infoIcon} alt="" />
         <span>

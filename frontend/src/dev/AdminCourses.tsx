@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Dropdown, Input, Modal, Pagination } from 'antd';
+import { Alert, Dropdown, Input, Pagination } from 'antd';
 import { paths, request } from '../features/auth/authApi.ts';
 import { previewCourseSchedule } from '../features/courses/courseSchedulePreview.ts';
 import { CourseForm } from '../features/courses/CourseForm.tsx';
+import { courseDurationDays, courseLengthLabel, courseLengthOf } from '../features/courses/courseLength.ts';
 import type { CourseFields } from '../features/courses/courseWrite.ts';
 import { leaderApi, queryString } from '../features/leader/leaderApi.ts';
 import type { Page } from '../features/leader/leaderApi.ts';
@@ -63,9 +64,15 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
   const [organization, setOrganization] = useState('');
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<Course[]>();
-  const [selected, setSelected] = useState<string>();
+  // 업무 확인 화면의 '과정 정보 수정'은 courseId·mode=edit·returnTo=task-review 주소로 들어와 바로 수정 화면을 연다.
+  const [entry] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    const courseId = params.get('mode') === 'edit' ? params.get('courseId') ?? undefined : undefined;
+    return { courseId, fromReview: Boolean(courseId) && params.get('returnTo') === 'task-review' };
+  });
+  const [selected, setSelected] = useState<string | undefined>(entry.courseId);
   const [detail, setDetail] = useState<Course>();
-  const [mode, setMode] = useState<'create' | 'edit'>();
+  const [mode, setMode] = useState<'create' | 'edit' | undefined>(entry.courseId ? 'edit' : undefined);
   const [lookup, setLookup] = useState<Lookup>();
   const [error, setError] = useState(false);
   const [detailError, setDetailError] = useState(false);
@@ -175,11 +182,15 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
   const control = 'inline-flex h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-[13px] font-bold';
   const secondary = control + ' border-(--ds-border) bg-(--ds-workspaceSurface) text-(--ds-text) hover:bg-(--ds-subtle)';
 
+  const reviewHref = selected ? paths.workspace + '?' + queryString({ view: 'task-review', courseId: selected, business: businessId }) : listUrl.href;
+  // 업무 확인 화면에서 들어온 수정은 취소·저장 후 그 화면으로 돌아간다.
+  const leaveForm = () => { if (entry.fromReview && mode === 'edit') location.assign(reviewHref); else setMode(undefined); };
+
   if (mode) {
-    if (lookupError) return <FeedbackState state="error" onRetry={() => reloadLookup(value => value + 1)} />;
-    if (!lookup) return <FeedbackState state="loading" />;
-    return <CourseForm key={mode + (activeCourse?.id ?? '')} lookup={lookup} listHref={listUrl.href} cancelHref={listUrl.href}
-      onBack={() => setMode(undefined)} onCheckKey={checkExternalKey} onPreview={onPreview}
+    if (lookupError || (mode === 'edit' && detailError)) return <FeedbackState state="error" onRetry={() => { reloadLookup(value => value + 1); reloadDetail(value => value + 1); }} />;
+    if (!lookup || (mode === 'edit' && !detail)) return <FeedbackState state="loading" />;
+    return <CourseForm key={mode + (activeCourse?.id ?? '')} lookup={lookup} listHref={entry.fromReview ? reviewHref : listUrl.href} cancelHref={entry.fromReview ? reviewHref : listUrl.href}
+      onBack={leaveForm} onCheckKey={checkExternalKey} onPreview={onPreview}
       initial={activeCourse && { ...activeCourse, assignments: Object.fromEntries(activeCourse.assignees.map(group => [group.areaId, group.userIds])) }}
       onSave={async ({ externalKey, ...fields }) => {
         try {
@@ -189,7 +200,7 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
               { method: 'PATCH', body: { ...fields, version: activeCourse.version } });
             setNotice('과정 수정 완료 · 마감 재계산 ' + update.recalculatedCount + '건 · 완료 유지 ' + update.preservedCompletedCount + '건');
             reloadDetail(value => value + 1);
-            setMode(undefined);
+            leaveForm();
             reload(value => value + 1);
             return { status: 200, ...update };
           }
@@ -197,7 +208,6 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
             method: 'POST', body: { ...fields, externalKey, businessId },
           });
           setNotice('과정 등록 완료 · 자동 생성 ' + created.generatedTaskCount + '건');
-          setSelected(created.course.id);
           setMode(undefined);
           reload(value => value + 1);
           return { status: 201, ...created };
@@ -260,13 +270,17 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
                   const state = courseStatus(row);
                   const courseUsers = assigneeIds(row);
                   const taskCount = progress?.[row.id];
+                  // 유형은 서버 응답값을 우선하고, 없으면 같은 규칙(courseLengthOf)으로 기간에서 판정한다.
+                  const lengthType = row.lengthType ?? courseLengthOf(row.startDate, row.endDate);
+                  const days = courseDurationDays(row.startDate, row.endDate);
                   return <tr key={row.id} className="h-16.75 border-t border-(--ds-border)">
                     <td>
-                      <button type="button" className="border-0 bg-transparent p-0 text-left font-bold text-(--ds-text) hover:underline" aria-label={row.name + ' 과정 정보'} onClick={() => setSelected(row.id)}>{row.name}</button>
+                      <strong className="font-bold text-(--ds-text)">{row.name}</strong>
                       <p className="m-0 mt-1 hidden text-[11px] text-(--ds-secondary) max-[1100px]:block">{row.externalKey}</p>
                       <p className="m-0 mt-1 empty:hidden text-[11px] text-(--ds-muted)">{row.assignees.map(group => directory.data?.areas.find(item => item.id === group.areaId)?.name).filter(Boolean).join(' · ')}</p>
                     </td>
-                    <td className="xl:whitespace-nowrap"><span className="whitespace-nowrap">{row.startDate.replaceAll('-', '. ')}. ~</span> <span className="whitespace-nowrap">{row.endDate.replaceAll('-', '. ')}.</span></td>
+                    <td className="xl:whitespace-nowrap"><span className="whitespace-nowrap">{row.startDate.replaceAll('-', '. ')}. ~</span> <span className="whitespace-nowrap">{row.endDate.replaceAll('-', '. ')}.</span>
+                      {lengthType && days !== undefined && <p className="m-0 mt-1 text-[11px] text-(--ds-muted)">{courseLengthLabel(lengthType) + ' · ' + days + '일'}</p>}</td>
                     <td className="text-xs text-(--ds-secondary) max-[1100px]:hidden">{row.externalKey}</td>
                     <td>{courseUsers.length ? courseUsers.map(id => directory.data?.users[id]).filter(Boolean).join(' · ') || courseUsers.length + '명' : '미배정'}</td>
                     <td><StatusTag tone={state === 'ONGOING' ? 'progress' : 'neutral'}>{statuses.find(item => item.key === state)?.label}</StatusTag></td>
@@ -283,15 +297,5 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
         </div>
       )}
     </section>
-    <Modal title="과정 상세" open={Boolean(selected)} onCancel={() => setSelected(undefined)} footer={detail &&
-      <Button type="primary" onClick={() => setMode('edit')}>과정 정보 수정</Button>}>
-      {detailError ? <FeedbackState state="error" onRetry={() => reloadDetail(value => value + 1)} /> :
-        detail ? <Descriptions title={detail.name} column={1} items={[
-          { key: 'key', label: '외부 키', children: detail.externalKey },
-          { key: 'period', label: '운영 기간', children: detail.startDate + ' ~ ' + detail.endDate },
-          { key: 'capacity', label: '정원', children: detail.capacity },
-          { key: 'assignment', label: '담당자 배정', children: new Set(detail.assignees.flatMap(group => group.userIds)).size + '명' },
-        ]} /> : <FeedbackState state="loading" />}
-    </Modal>
   </div>;
 }

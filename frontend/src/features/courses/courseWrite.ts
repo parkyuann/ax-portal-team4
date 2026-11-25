@@ -8,7 +8,8 @@ export interface CourseFields {
   startDate: string;
   endDate: string;
   capacity: number;
-  lengthType: 'LONG' | 'SHORT';
+  /** 서버가 기간으로 정하므로 보내지 않는다(보내도 무시된다). */
+  lengthType?: 'LONG' | 'SHORT';
   orgUnitId: string;
   assignees: AssigneeGroup[];
 }

@@ -4,6 +4,7 @@ import type { PreviewCourse } from '../../dev/coursePreviewStore.ts';
 import type { CourseTask, OneOffInput } from '../../dev/courseDetailTasks.ts';
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 import type { CourseListRow } from './CourseList.tsx';
+import { courseLengthDetail } from './courseLength.ts';
 
 export type CourseDetailRecord = CourseListRow & {
   capacity: number;
@@ -12,7 +13,7 @@ export type CourseDetailRecord = CourseListRow & {
   oneOffTasks?: CourseTask[];
 };
 
-type CourseDetailResult = { status: 200; course: CourseDetailRecord } | { status: 403 | 404 };
+type CourseDetailResult = {status: 200; course: CourseDetailRecord } | { status: 403 | 404 };
 
 export function CourseDetail({ result, listHref, editHref, state = 'ready', onRetry, onSave }: {
   result: CourseDetailResult;
@@ -43,7 +44,7 @@ export function CourseDetail({ result, listHref, editHref, state = 'ready', onRe
       { key: 'end', label: '종료일', children: course.endDate },
       { key: 'progress', label: '완료 / 전체', children: course.completedTasks + ' / ' + course.totalTasks },
       { key: 'capacity', label: '정원', children: course.capacity },
-      { key: 'length', label: '과정 유형', children: course.lengthType === 'LONG' ? '장기' : '단기' },
+      { key: 'length', label: '과정 유형', children: courseLengthDetail(course) },
       { key: 'assignees', label: '영역별 담당자', span: 'filled', children: course.assignmentGroups.length
         ? <ul>{course.assignmentGroups.map(group => <li key={group.areaName}>{group.areaName}: {group.names.join(' · ')}</li>)}</ul>
         : '미배정' },

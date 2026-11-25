@@ -4,12 +4,13 @@ import { CalendarDatePicker } from '../../shared/design-system/index.ts';
 import { useRef, useState } from 'react';
 import { CourseCreationConfirmation } from './CourseCreationConfirmation.tsx';
 import type { SchedulePreview } from './courseSchedulePreview.ts';
+import { courseDurationSummary, LONG_COURSE_DAYS } from './courseLength.ts';
 import {
   areas as previewAreas, organizations as previewOrganizations, users as previewUsers, type CourseFields, type CourseSaveResult,
 } from './courseWrite.ts';
 import backIcon from './course-form-back.svg';
 
-type FormValues = Omit<CourseFields, 'assignees'> & {
+type FormValues = Omit<CourseFields, 'assignees' | 'lengthType'> & {
   externalKey: string;
   assignments?: Record<string, string[]>;
 };
@@ -46,6 +47,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
   const endDate = Form.useWatch('endDate', form);
   const orgUnitId = Form.useWatch('orgUnitId', form);
   const externalKey = Form.useWatch('externalKey', form);
+  const durationSummary = courseDurationSummary(startDate, endDate);
   const periodChanged = initial && ((startDate ?? initial.startDate) !== initial.startDate || (endDate ?? initial.endDate) !== initial.endDate);
 
   async function checkKey() {
@@ -67,7 +69,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
       const result = await onSave(fields);
       setPending(undefined);
       if ('code' in result) {
-        if (result.field && result.field !== 'assignees' && result.field !== 'businessId') {
+        if (result.field && result.field !== 'assignees' && result.field !== 'businessId' && result.field !== 'lengthType') {
           form.setFields([{ name: result.field, errors: [result.message] }]);
           form.scrollToField(result.field, { focus: true });
         } else setError(result.message);
@@ -81,7 +83,9 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
     }
   }
 
-  function submit({ assignments, ...fields }: FormValues) {
+  function submit(values: FormValues) {
+    // 길이 구분은 서버가 기간으로 정하므로 보내지 않는다(수정 화면 초기값에 남아 있어도 뺀다).
+    const { assignments, lengthType: _ignored, ...fields } = values as FormValues & Pick<CourseFields, 'lengthType'>;
     const input: CourseInput = {
       ...fields, name: fields.name.trim(), externalKey: fields.externalKey.trim(),
       assignees: Object.entries(assignments ?? {}).flatMap(([areaId, userIds]) => userIds?.length ? [{ areaId, userIds }] : []),
@@ -129,8 +133,8 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
             <Form.Item name="capacity" label="정원" rules={[...required, {
               type: 'integer', min: 0, message: '정원은 0 이상의 정수여야 합니다.',
             }]}><InputNumber className="w-full" controls={false} /></Form.Item>
-            <Form.Item name="lengthType" label="과정 유형" rules={required}>
-              <Select options={[{ value: 'LONG', label: '장기' }, { value: 'SHORT', label: '단기' }]} />
+            <Form.Item label="과정 유형" extra={`기간(시작일·종료일 포함)이 ${LONG_COURSE_DAYS}일 이상이면 장기, 미만이면 단기로 자동 판정됩니다.`}>
+              <Input readOnly aria-live="polite" value={durationSummary ?? ''} placeholder="시작일과 종료일을 선택하면 표시됩니다." />
             </Form.Item>
           </div>
         </Card>

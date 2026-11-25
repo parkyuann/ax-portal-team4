@@ -6,6 +6,7 @@ import {
   type CourseSaveResult, type CourseSaveSummary,
 } from '../features/courses/courseWrite.ts';
 import { resolveCourse } from './coursePreview.ts';
+import { courseLengthOf } from '../features/courses/courseLength.ts';
 
 export interface PreviewCourse extends CourseDetailRecord {
   businessId: string;
@@ -67,8 +68,6 @@ function validate(fields: CourseWrite): CourseSaveResult | undefined {
     return invalid('endDate', '종료일은 시작일과 같거나 이후여야 합니다.');
   if (!Number.isSafeInteger(fields.capacity) || fields.capacity < 0)
     return invalid('capacity', '정원은 0 이상의 정수여야 합니다.');
-  if (fields.lengthType !== 'LONG' && fields.lengthType !== 'SHORT')
-    return invalid('lengthType', '과정 유형을 선택해 주세요.');
   if (!organizations.some(org => org.value === fields.orgUnitId))
     return invalid('orgUnitId', '조직 단위를 선택해 주세요.');
   const areaIds = new Set(fields.assignees.map(group => group.areaId));
@@ -98,7 +97,6 @@ export function savePreviewCourse(storage: Storage, request: SaveRequest): Cours
         startDate: patch.startDate ?? previous.startDate,
         endDate: patch.endDate ?? previous.endDate,
         capacity: patch.capacity ?? previous.capacity,
-        lengthType: patch.lengthType ?? previous.lengthType,
         orgUnitId: patch.orgUnitId ?? previous.orgUnitId,
         assignees: patch.assignees ?? previous.assignments,
       };
@@ -108,7 +106,8 @@ export function savePreviewCourse(storage: Storage, request: SaveRequest): Cours
 
     const validation = validate(fields);
     if (validation) return validation;
-    const { assignees: assignments, ...info } = fields;
+    // 실제 서버와 같이 길이 구분은 요청값을 무시하고 기간으로 정한다.
+    const { assignees: assignments, ...info } = { ...fields, lengthType: courseLengthOf(fields.startDate, fields.endDate)! };
     const externalKey = info.externalKey.trim();
     if (rows.some(row => row.id !== previous?.id && row.businessId === info.businessId && row.externalKey === externalKey))
       return { status: 409, code: 'EXTERNAL_KEY_EXISTS', field: 'externalKey', message: '이 사업에 이미 등록된 외부 키입니다.' };

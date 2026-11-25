@@ -47,7 +47,7 @@ export function CourseListPreview({ businessId }: { businessId: string }) {
     return <CourseForm listHref={href()} cancelHref={href(course?.id)}
       initial={course && {
         name: course.name, externalKey: course.externalKey, startDate: course.startDate, endDate: course.endDate,
-        capacity: course.capacity, lengthType: course.lengthType, orgUnitId: course.orgUnitId,
+        capacity: course.capacity, orgUnitId: course.orgUnitId,
         assignments: Object.fromEntries(course.assignments.map(group => [group.areaId, group.userIds])),
       }}
       onSave={async ({ externalKey, ...fields }) => {

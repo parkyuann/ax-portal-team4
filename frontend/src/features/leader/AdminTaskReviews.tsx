@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { request } from '../auth/authApi.ts';
 import { LeaderReviews } from './LeaderReviewViews.tsx';
+import { CourseSummaryCard } from '../courses/CourseSummaryCard.tsx';
 import { leaderApi, queryString } from './leaderApi.ts';
 import type { Page } from './leaderApi.ts';
 import { completionLogQuery } from './leaderData.ts';
@@ -37,6 +38,7 @@ export function AdminTaskReviews({ businessId, source, initialCourseId }: { busi
   return <LabelContext.Provider value={labels.data ?? { areas: [], organizations: [] }}>
     {courses.error && <LeaderLoadState {...courses} />}
     <LeaderReviews source={source} onChanged={counts.retry}
-      admin={{ course, setCourse: changeCourse, courses: courses.data ?? [], counts: counts.data, cancel: leaderApi.cancel }} />
+      admin={{ course, setCourse: changeCourse, courses: courses.data ?? [], counts: counts.data, cancel: leaderApi.cancel,
+        summary: course ? <CourseSummaryCard key={course} businessId={businessId} courseId={course} /> : undefined }} />
   </LabelContext.Provider>;
 }
