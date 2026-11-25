@@ -18,7 +18,7 @@
 | --- | --- |
 | 운영 장비 | 사내 iMac 1대(Apple M1, 메모리 8GB) + Colima(Mac에서 Docker 컨테이너를 돌리는 무료 프로그램). CI 잡은 포털과 분리된 환경에서 돌립니다(운영 측 계획, 2026-11-11) |
 | 다른 장비 | Linux에서도 같은 명령으로 실행됩니다. linux/arm64는 CI(운영 측 공용 ARM64 러너)가 `main`으로 올리는 PR마다 이미지를 빌드해 확인합니다. linux/amd64는 베이스 이미지가 지원하고 로컬(Windows x86_64) 빌드로 확인했지만 CI에서는 검증하지 않습니다. |
-| 메모리 | 포털 몫 최소 약 3.2GB(1.1절). Colima VM 크기는 운영 측이 정합니다. 서비스별 상한은 `.env`에서 조정 |
+| 메모리 | 포털 몫 최소 약 3.4GB(1.1절). Colima VM 크기는 운영 측이 정합니다. 서비스별 상한은 `.env`에서 조정 |
 | 데이터 위치 | DB는 `./data/postgres`, 업로드 파일은 `./data/uploads`. bind mount(컨테이너 밖 장비의 일반 폴더를 연결하는 방식)라 컨테이너를 지워도 남습니다. |
 | 외부 접속 | 운영 구성은 장비 포트를 하나도 열지 않습니다. 사내 도메인·HTTPS 접속은 접속 프록시(`compose.proxy.yaml`, 2.5절)로 붙입니다. |
 
@@ -30,13 +30,13 @@
 
 | 대상 | 권장값 | 설정 | 근거 (실측) |
 | --- | --- | --- | --- |
-| Colima VM (포털 몫) | 최소 약 3.2GB (제안 4GB) | 운영 측이 정함 (2.1절 예시) | 아래 컨테이너 상한 합계 약 2.7GB + VM 자체(리눅스 커널, Docker) 약 0.5GB(추정, 실측 아님). |
+| Colima VM (포털 몫) | 최소 약 3.4GB (제안 4GB) | 운영 측이 정함 (2.1절 예시) | 아래 컨테이너 상한 합계 약 2.9GB + VM 자체(리눅스 커널, Docker) 약 0.5GB(추정, 실측 아님). |
 | `db` | `512m` | `DB_MEM_LIMIT` | 부하 중 최대 45MiB. 데이터가 늘어날 것(연 30만~50만 행)과 쿼리·정리 작업 여유를 둠 |
-| `backend` | `768m` | `BACKEND_MEM_LIMIT` | 힙은 상한의 75%(Dockerfile `MaxRAMPercentage=75`). 상한 512m에서 부하 중 최대 410MiB로 80%까지 차서, 데이터가 많은 목록 API를 생각해 한 단계 올림 |
+| `backend` | `1g` | `BACKEND_MEM_LIMIT` | 힙은 상한의 75%(Dockerfile `MaxRAMPercentage=75`), 나머지 25%가 힙 밖(metaspace·스레드 등) 몫. 768m에서는 힙 밖 몫이 192MiB뿐이라 Spring Boot의 힙 밖 사용량(보통 150~200MiB)에 여유가 거의 없었고, 물어보기를 켠 상태에서 625MiB(81%)까지 올라가 1g로 올림(힙 768MiB, 힙 밖 256MiB). JVM은 힙을 상한 가까이 채운 뒤 정리하므로 사용률(%)보다 OOMKilled 여부로 판단 |
 | `frontend` | `64m` | `FRONTEND_MEM_LIMIT` | nginx 정적 파일과 API 전달. 부하 중 최대 약 17MiB |
 | `nlp` (문서 색인, 임베딩) | `1280m` | `NLP_MEM_LIMIT` | 같은 구성(sentence-transformers 6.2.0 + PyTorch CPU, `multilingual-e5-small`, 스레드 4)을 컨테이너에서 실행: 라이브러리 로드 약 420MiB, 모델 로드 후 약 790MiB, 색인 중 최대 약 1,010MiB. 상한 1g에서는 98%까지 차서 여유가 없음. 명세 상한은 2GB |
 | `cloudflared` (접속 프록시, 2.5절) | `128m` | `CLOUDFLARED_MEM_LIMIT` | 터널 연결만 유지하는 단일 프로그램. 따로 재지 않았고 #49 리허설 때 잽니다 |
-| 합계 | 약 2.7GB | | 위 5개(2,752MiB). Colima VM에 이 합계와 VM 자체 몫이 들어가야 합니다 |
+| 합계 | 약 2.9GB | | 위 5개(3,008MiB). 상한은 최대치이고 실제 사용량은 이보다 적음(M5 리허설 최대 합계 약 1.6GB). Colima VM에 이 합계와 VM 자체 몫이 들어가야 합니다 |
 
 - 측정 방법: 로컬(Windows x86_64, Docker Desktop)에서 예시 데이터를 넣고, 로그인 세션 하나로 조회 API를 동시 20개씩 약 50초 동안 반복 호출하면서 `docker stats`로 1초마다 기록했습니다(2026-11-10). 권장값(512m·768m·64m)에서 `backend` 최대 398MiB, `db` 45MiB, `frontend` 17MiB였고, 더 낮춘 상한(`db` 256m, `backend` 512m)에서도 OOM(메모리 초과로 강제 종료)이나 재시작은 없었습니다.
 - 예전 `.env`(`1g`, `128m`)를 그대로 쓰면 그 값이 기본값보다 우선합니다. 운영 장비의 `.env`는 위 권장값으로 바꿉니다.
@@ -51,13 +51,13 @@
 ```bash
 brew install colima docker docker-compose
 # VM 자원은 운영 장비 기준. 옵션 이름은 Colima 버전에 따라 다를 수 있어 공식 문서 확인 필요
-colima start --cpu 4 --memory 4 --disk 60 --vm-type vz   # 운영 Mac(8GB) 권장값. 근거는 아래와 1.1절
+colima start --cpu 4 --memory 4 --disk 60 --vm-type vz   # 운영 Mac(8GB) 제안값. VM 크기는 운영 측이 정함. 근거는 아래와 1.1절
 docker info --format '{{.Architecture}}'   # aarch64 이면 Apple Silicon 네이티브로 실행 중
 ```
 
 `docker compose` 명령이 없다고 나오면 Homebrew의 `docker-compose` 설치 안내(플러그인 경로 설정)를 따릅니다.
 
-- **운영 Mac(메모리 8GB)은 `--memory 4`로 시작합니다.** 포털 몫은 최소 약 3.2GB입니다(1.1절: 컨테이너 상한 합계 약 2.7GB + VM 자체 약 0.5GB, 추정). 4GB면 포털에 약 0.8GB 여유가 남고 macOS에도 약 4GB가 남습니다. 운영 Mac에서 잰 값이 아니므로 첫 설치 때 2.6절 목록대로 `docker stats`로 다시 확인합니다.
+- **VM 메모리는 운영 측이 정합니다. 운영 Mac(메모리 8GB)에는 `--memory 4`를 제안합니다.** 포털 몫은 최소 약 3.4GB입니다(1.1절: 컨테이너 상한 합계 약 2.9GB + VM 자체 약 0.5GB, 추정). 4GB면 포털에 약 0.6GB 여유가 남고 macOS에도 약 4GB가 남습니다. 운영 Mac에서 잰 값이 아니므로 첫 설치 때 2.6절 목록대로 `docker stats`로 다시 확인합니다.
 - 메모리를 바꾸려면 `colima stop` 뒤 `colima start --memory <GB>`로 다시 시작합니다. 컨테이너는 Colima가 뜨면 다시 뜹니다(3절).
 
 - **`docker`는 반드시 Homebrew로 설치합니다.** Docker Desktop이 함께 깔린 장비에서 Docker Desktop의 `docker`를 쓰면, 재부팅 후 Colima 자동 시작(3절)이 `docker not found`로 실패합니다. 그 경로가 launchd 서비스의 PATH 밖에 있기 때문입니다(M5 리허설). `which docker`가 `/opt/homebrew/bin/docker`인지 확인합니다.
