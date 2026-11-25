@@ -32,7 +32,7 @@ public enum ErrorCode {
     ALREADY_APPROVED(HttpStatus.CONFLICT, "이미 승인된 사용자입니다."),
     INVALID_APPLICATION_STATE(HttpStatus.CONFLICT, "현재 신청 상태에서는 처리할 수 없습니다."),
     INVALID_USER_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다."),
-    // 같은 사업 안에서 외부 키는 하나뿐이다. 가져오기는 이 키로 기존 과정을 찾아 고친다
+    // 외부 키는 시스템 전체에서 하나뿐이다. 가져오기는 같은 사업의 이 키로 기존 과정을 찾아 고친다
     EXTERNAL_KEY_EXISTS(HttpStatus.CONFLICT, "이미 등록된 외부 키입니다."),
     // 가져오기 미리보기 뒤에 데이터나 설정이 바뀌어 그대로 적용할 수 없다. 미리보기를 다시 만든다
     PREVIEW_STALE(HttpStatus.CONFLICT, "미리보기 이후 데이터가 바뀌었습니다. 다시 검증해 주세요."),

@@ -13,11 +13,14 @@ import org.springframework.data.repository.query.Param;
 
 public interface CourseRepository extends JpaRepository<Course, Long> {
 
-    /** 등록 전 외부 키 중복 확인. 유일 제약과 같은 범위다. */
-    boolean existsByBusinessIdAndExternalKey(Long businessId, String externalKey);
+    /** 등록 전 외부 키 중복 확인. 유일 제약과 같은 범위(시스템 전체)다. */
+    boolean existsByExternalKey(String externalKey);
 
     /** 가져오기가 같은 키를 다시 받았을 때 고칠 행을 찾는다. */
     Optional<Course> findByBusinessIdAndExternalKey(Long businessId, String externalKey);
+
+    /** 가져오기가 파일의 외부 키를 쓰는 과정을 사업과 관계없이 한 번에 찾는다. */
+    List<Course> findByExternalKeyIn(Collection<String> externalKeys);
 
     /** 가져오기가 사업의 기존 과정을 한 번에 읽는다. 보관한 과정도 포함한다. */
     List<Course> findByBusinessId(Long businessId);

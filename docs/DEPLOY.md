@@ -234,6 +234,11 @@ docker compose -f compose.yaml ps
 ```
 
 - 스키마 변경은 백엔드가 뜰 때 Flyway가 자동으로 적용합니다. 이미 적용된 변경은 다시 돌지 않습니다.
+- 과정 외부 키를 시스템 전체에서 고유하게 바꾸는 변경(V7)이 들어 있는 버전으로 올리기 전에, 사업 사이에 같은 외부 키가 없는지 확인합니다. 같은 키가 있으면 마이그레이션이 실패해 백엔드가 뜨지 못합니다(8절). 아래 명령에서 행이 나오면 그 키를 정리한 뒤에 올립니다.
+
+  ```bash
+  docker compose -f compose.yaml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT external_key, count(*) FROM courses GROUP BY external_key HAVING count(*) > 1"'
+  ```
 - `BACKUP_COPY_DIR`을 설정했다면 백업 스크립트가 장비 밖 폴더로 암호화해 함께 복사합니다(4.3절).
 
 ### 4.2 되돌리기 (최소 복구 명령)

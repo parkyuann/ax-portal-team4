@@ -408,7 +408,7 @@ PENDING은 reviewedAt/rejectionReason=null. REJECTED는 둘 다 필수. 적용 �
 | 요청      | query businessId:ID,q?,orgUnitId?,areaId?,status?:UPCOMING\|ONGOING\|ENDED,page?,size?,sort? |
 | 성공 응답 | 200 `Page<Course>`                                                                           |
 
-권한 범위 내 과정; 외부 키는 businessId 내 유일.
+권한 범위 내 과정; 외부 키는 시스템 전체에서 고유.
 
 ### GET /api/courses/{courseId}
 
@@ -1152,7 +1152,7 @@ API 및 수동 출처 표시.
 | 요청      | query businessId:ID (필수) |
 | 성공 응답 | 200 IntegrationSummary     |
 
-외부 키는 URL encode, 사업 내 유일하므로 businessId 필수. 사람 세션은401 WRONG_AUTH_TYPE, 토큰 없음·틀림은401 UNAUTHENTICATED, 폐기한 토큰은401 TOKEN_REVOKED. 토큰 허용 사업이 아니면 과정 존재 여부와 관계없이403, 허용 사업에 없는 과정은404. 이름/메모 제외. 호출마다 api_call_logs에 경로(쿼리 제외)와 응답 코드를 남기고 lastUsedAt을 갱신합니다(폐기한 토큰의401 포함, 없는 토큰은 대상이 없어 남기지 않음).
+외부 키는 URL encode, 시스템 전체에서 고유하며 businessId는 토큰 허용 사업 확인용으로 필수. 사람 세션은401 WRONG_AUTH_TYPE, 토큰 없음·틀림은401 UNAUTHENTICATED, 폐기한 토큰은401 TOKEN_REVOKED. 토큰 허용 사업이 아니면 과정 존재 여부와 관계없이403, 허용 사업에 없는 과정은404. 이름/메모 제외. 호출마다 api_call_logs에 경로(쿼리 제외)와 응답 코드를 남기고 lastUsedAt을 갱신합니다(폐기한 토큰의401 포함, 없는 토큰은 대상이 없어 남기지 않음).
 
 ### GET /api/integration/courses/summary
 

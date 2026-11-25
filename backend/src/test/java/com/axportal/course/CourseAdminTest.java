@@ -287,6 +287,28 @@ class CourseAdminTest {
     }
 
     @Test
+    @DisplayName("다른 사업이 쓰는 외부 키도 409다")
+    void 다른_사업의_외부_키도_거부한다() throws Exception {
+        MockHttpSession session = loginAsAdmin();
+        insertUserOfOtherBusiness("other-key-owner@example.com");
+        jdbc.update("""
+                INSERT INTO courses (business_id, external_key, name, start_date, end_date,
+                                     capacity, length_type, org_unit_id)
+                VALUES ((SELECT id FROM businesses WHERE code = 'OBIZ'), 'C-0001',
+                        '다른 사업 과정', '2026-01-05', '2026-02-27', 20, 'SHORT',
+                        (SELECT id FROM org_units WHERE code = 'OORG'))
+                """);
+
+        mockMvc.perform(post("/api/admin/courses")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(courseBody("C-0001", START, END, "[]"))
+                        .with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("EXTERNAL_KEY_EXISTS"));
+    }
+
+    @Test
     @DisplayName("종료일이 시작일보다 빠르면 422다")
     void 뒤집힌_기간은_거부한다() throws Exception {
         MockHttpSession session = loginAsAdmin();

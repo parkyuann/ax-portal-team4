@@ -115,6 +115,19 @@ class ImportTest {
                 """, key, name);
     }
 
+    /** 다른 사업과 그 사업의 조직을 넣는다. 외부 키가 시스템 전체에서 고유한지 보기 위해서다. */
+    private void insertOtherBusiness() {
+        jdbc.update("""
+                INSERT INTO businesses (code, name, display_order, active)
+                VALUES ('OBIZ', '다른 사업', 9, true)
+                """);
+        jdbc.update("""
+                INSERT INTO org_units (business_id, code, name, display_order, active, is_public)
+                VALUES ((SELECT id FROM businesses WHERE code = 'OBIZ'),
+                        'OORG', '다른 조직', 9, true, false)
+                """);
+    }
+
     private void assign(String courseKey, String areaCode, String email) {
         jdbc.update("""
                 INSERT INTO course_assignees (course_id, area_id, user_id)
@@ -338,6 +351,43 @@ class ImportTest {
                 .andExpect(jsonPath("$.rows.items[4].errors[0].field").value("org_unit"))
                 .andExpect(jsonPath("$.rows.items[4].errors[0].code").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.rows.items[5].errors[0].code").value("ARCHIVED_COURSE"));
+    }
+
+    @Test
+    @DisplayName("다른 사업이 쓰는 외부 키는 행 오류다")
+    void 다른_사업의_외부_키는_행_오류다() throws Exception {
+        insertOtherBusiness();
+        jdbc.update("""
+                INSERT INTO courses (business_id, external_key, name, start_date, end_date,
+                                     capacity, length_type, org_unit_id)
+                VALUES ((SELECT id FROM businesses WHERE code = 'OBIZ'), 'X-OTHER', '다른 사업 과정',
+                        DATE '2026-03-02', DATE '2026-06-30', 30, 'SHORT',
+                        (SELECT id FROM org_units WHERE code = 'OORG'))
+                """);
+
+        String body = previewOk(csv(line("X-OTHER", BIZ, "이름", ORG1, "", "")));
+
+        assertThat((Integer) JsonPath.read(body, "$.counts.error")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(body, "$.counts.added")).isZero();
+
+        detail(loginAsAdmin(), jobId(body), "?size=100")
+                .andExpect(jsonPath("$.rows.items[0].errors[0].code").value("KEY_IN_USE"));
+    }
+
+    @Test
+    @DisplayName("사업이 달라도 파일 안에서 같은 외부 키는 중복이다")
+    void 사업이_달라도_파일_안_같은_키는_중복이다() throws Exception {
+        insertOtherBusiness();
+
+        String body = previewOk(csv(
+                line("DUPX", BIZ, "이름", ORG1, "", ""),
+                line("DUPX", "다른 사업", "이름", "다른 조직", "", "")));
+
+        assertThat((Integer) JsonPath.read(body, "$.counts.error")).isEqualTo(2);
+        assertThat((Integer) JsonPath.read(body, "$.counts.added")).isZero();
+
+        detail(loginAsAdmin(), jobId(body), "?size=100")
+                .andExpect(jsonPath("$.rows.items[0].errors[0].code").value("DUPLICATE"));
     }
 
     @Test

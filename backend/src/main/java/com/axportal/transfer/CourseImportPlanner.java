@@ -69,7 +69,8 @@ public class CourseImportPlanner {
     private final CourseAdminService courseAdminService;
 
     /** 한 사업에 대해 읽어 둔 값. */
-    private record Context(Business business, Map<String, OrgUnit> orgs, Map<String, Area> areas,
+    private record Context(Business business, Map<String, Long> keyOwners,
+                           Map<String, OrgUnit> orgs, Map<String, Area> areas,
                            Map<String, Course> courses, Set<Long> reachable) {
     }
 
@@ -105,11 +106,24 @@ public class CourseImportPlanner {
             usersByEmail.put(user.getEmail().toLowerCase(Locale.ROOT), user);
         }
 
+        // 외부 키는 시스템 전체에서 고유하다. 파일의 키를 세고, 이미 쓰는 사업을 한 번에 찾아 둔다
+        Map<String, Integer> keyCounts = new HashMap<>();
+        for (List<String> record : table.records()) {
+            String key = table.get(record, "external_key");
+            if (!key.isEmpty()) {
+                keyCounts.merge(key, 1, Integer::sum);
+            }
+        }
+        Map<String, Long> keyOwners = new HashMap<>();
+        for (Course course : courseRepository.findByExternalKeyIn(keyCounts.keySet())) {
+            keyOwners.put(course.getExternalKey(), course.getBusinessId());
+        }
+
         Map<String, Context> contexts = new LinkedHashMap<>();
         for (String name : businessNames) {
             Business business = accessible.get(name);
             if (business != null) {
-                contexts.put(name, load(business, found));
+                contexts.put(name, load(business, found, keyOwners));
             }
         }
 
@@ -125,7 +139,7 @@ public class CourseImportPlanner {
         int rowNumber = 2;
         for (List<String> record : table.records()) {
             rows.add(planRow(table, record, rowNumber++, assigneeColumns, contexts,
-                    usersByEmail, frequencies, versions, assigneeCache));
+                    usersByEmail, keyCounts, versions, assigneeCache));
         }
 
         List<CourseImportPlan.PlannedRow> missing = new ArrayList<>();
@@ -147,7 +161,7 @@ public class CourseImportPlanner {
                 revision(rows, missing, versions));
     }
 
-    private Context load(Business business, List<User> found) {
+    private Context load(Business business, List<User> found, Map<String, Long> keyOwners) {
         Long businessId = business.getId();
         Map<String, OrgUnit> orgs = new HashMap<>();
         // 폐쇄 조직은 CourseAdminService가 과정 등록을 막으므로 고를 수 없다
@@ -168,14 +182,14 @@ public class CourseImportPlanner {
         }
         Set<Long> reachable = found.isEmpty()
                 ? Set.of() : courseAdminService.reachBusiness(found, businessId);
-        return new Context(business, orgs, areas, courses, reachable);
+        return new Context(business, keyOwners, orgs, areas, courses, reachable);
     }
 
     private CourseImportPlan.PlannedRow planRow(CsvTable.Table table, List<String> record,
                                                 int rowNumber, List<String> assigneeColumns,
                                                 Map<String, Context> contexts,
                                                 Map<String, User> usersByEmail,
-                                                Map<String, Integer> frequencies,
+                                                Map<String, Integer> keyCounts,
                                                 Map<String, Integer> versions,
                                                 Map<Long, Map<Long, List<Long>>> assigneeCache) {
         String externalKey = table.get(record, "external_key");
@@ -189,7 +203,7 @@ public class CourseImportPlanner {
 
         if (externalKey.isEmpty() || externalKey.length() > 100) {
             errors.add(issue("external_key", "INVALID", "외부 키를 확인해 주세요."));
-        } else if (frequencies.getOrDefault(frequencyKey(businessName, externalKey), 0) > 1) {
+        } else if (keyCounts.getOrDefault(externalKey, 0) > 1) {
             errors.add(issue("external_key", "DUPLICATE", "파일 내 외부 키가 중복됩니다."));
         }
         if (name.isEmpty() || name.length() > 200) {
@@ -257,6 +271,9 @@ public class CourseImportPlanner {
         if (existing != null && existing.isArchived()) {
             errors.add(issue("external_key", "ARCHIVED_COURSE",
                     "보관된 과정과 외부 키가 같아 가져올 수 없습니다."));
+        }
+        if (existing == null && context != null && context.keyOwners().containsKey(externalKey)) {
+            errors.add(issue("external_key", "KEY_IN_USE", "이미 사용 중인 외부 키입니다."));
         }
 
         String key = externalKey.isEmpty() ? null : externalKey;

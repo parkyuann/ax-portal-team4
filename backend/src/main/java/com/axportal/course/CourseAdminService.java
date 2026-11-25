@@ -89,7 +89,7 @@ public class CourseAdminService {
         requirePeriod(request.startDate(), request.endDate());
 
         String externalKey = request.externalKey().trim();
-        requireUniqueExternalKey(businessId, externalKey);
+        requireUniqueExternalKey(externalKey);
 
         Map<Long, List<Long>> assignees = resolveAssignees(request.assignees(), businessId);
 
@@ -480,8 +480,8 @@ public class CourseAdminService {
      * 외부 키 중복을 저장 전에 본다.
      * DB가 잡게 두면 담당자 FK 위반과 구분할 수 없어, 먼저 걸러 둔다.
      */
-    private void requireUniqueExternalKey(Long businessId, String externalKey) {
-        if (courseRepository.existsByBusinessIdAndExternalKey(businessId, externalKey)) {
+    private void requireUniqueExternalKey(String externalKey) {
+        if (courseRepository.existsByExternalKey(externalKey)) {
             throw new ApiException(ErrorCode.EXTERNAL_KEY_EXISTS);
         }
     }
