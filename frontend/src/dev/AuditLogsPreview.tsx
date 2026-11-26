@@ -5,6 +5,8 @@ import { CalendarRangePicker, FeedbackState, useMediaQuery } from '../shared/des
 import userIcon from './admin-home-assets/report-user.svg';
 import { ReportLayout } from './ReportLayout.tsx';
 import type { Task } from '../features/tasks/types.ts';
+import { leaderApi } from '../features/leader/leaderApi.ts';
+import { useLeaderLoad } from '../features/leader/leaderView.tsx';
 import backIcon from '../features/courses/course-confirm-back.svg';
 import { usePreviewLoadState } from './usePreviewLoadState.ts';
 import { auditLogToRow, auditPageSize, listAuditLogs } from './auditApi.ts';
@@ -104,11 +106,11 @@ export function AuditLogsPreview({ businessId, auditBusinessId, businessName, ta
           </div>
           {total > auditPageSize && <Pagination aria-label="감사 이벤트 페이지" className="m-0! justify-center gap-0! [&>li]:h-[23px]! [&>li]:leading-[23px]! [&>li]:min-w-5! [&_.ant-pagination-item]:bg-transparent! [&_.ant-pagination-item_a]:text-(--ds-muted)! [&_.ant-pagination-item]:min-w-5! [&_.ant-pagination-item-active]:border-transparent! [&_.ant-pagination-item-active_a]:font-bold! [&_.ant-pagination-item-active_a]:text-(--ds-text)!" size="small" current={currentPage} pageSize={auditPageSize} total={total} showSizeChanger={false} onChange={changePage} />}
         </section>}
-      {detail && sidePanel && <AuditDetail row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
+      {detail && sidePanel && <AuditDetail key={detail.id} row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
     </div>
     <Modal open={Boolean(detail) && !sidePanel} destroyOnHidden width={480} centered footer={null} closable={false} title={<span className="sr-only">이벤트 상세</span>}
       classNames={{ container: "p-0! rounded-xl! overflow-hidden", header: "hidden!" }} onCancel={() => { setSelected(undefined); opener.current?.focus(); }}>
-      {detail && !sidePanel && <AuditDetail row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
+      {detail && !sidePanel && <AuditDetail key={detail.id} row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
     </Modal>
   </ReportLayout>;
 }
@@ -133,10 +135,15 @@ function AuditBadge({ action }: { action: string }) {
 function AuditDetail({ row, businessName, onClose }: { row: AuditRow; businessName: string; onClose: () => void }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => { back.current?.focus(); }, [row.id]);
+  const actorId = row.source === '감사 로그 API' ? row.actorId : null;
+  const actor = useLeaderLoad(async signal => actorId ? (await leaderApi.user(actorId, signal)).name : null, [actorId]);
+  const actorLabel = actorId
+    ? actor.data || (actor.loading ? '이름 조회 중' : `이름 확인 불가 (사용자 ${actorId})`)
+    : row.actorId ?? '시스템';
   const fields = [
-    ['실행자 · actor', row.actorId ?? '시스템'],
-    ['발생 시각 · time', auditTime.format(new Date(row.createdAt)) + ' KST'],
-    ['적용 범위 · scope', auditScope(row)],
+    ['실행자', actorLabel],
+    ['발생 시각', auditTime.format(new Date(row.createdAt)) + ' KST'],
+    ['적용 범위', auditScope(row)],
     ['사업', row.businessId ? businessName || row.businessId : '—'],
   ];
   return <aside id="audit-detail" aria-labelledby="audit-detail-title" className={`${card} gap-3 p-6 leading-[1.5] wrap-anywhere`} onKeyDown={event => {
@@ -159,7 +166,7 @@ function AuditDetail({ row, businessName, onClose }: { row: AuditRow; businessNa
       <h3 className="m-0 text-[13px] font-bold">변경 전 → 변경 후</h3>
       {row.changes.length ? row.changes.map((change, index) => <div key={index} className="grid gap-1">
         <p className="m-0 text-(--ds-secondary)">{change.field}</p>
-        <p className="m-0">{change.before} → {change.after}</p>
+        <p className="m-0">{change.valuesUnrecorded ? '변경 전후 값 미기록' : `${change.before} → ${change.after}`}</p>
       </div>) : <p className="m-0">변경 전후 값 미기록</p>}
       {row.reason !== '사유 필드 없음' && <div className="grid gap-1"><p className="m-0 text-(--ds-secondary)">변경 사유</p><p className="m-0">{row.reason}</p></div>}
     </section>
