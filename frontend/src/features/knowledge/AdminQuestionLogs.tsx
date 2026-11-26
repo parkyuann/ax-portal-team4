@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, Drawer, Form, Input, Radio, Select, Table } fr
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
 import { allPages, knowledgeApi, knowledgeErrorMessage, resultTypeLabels } from './knowledgeApi.ts';
 import type { Intent, QuestionFeedbackKind, QuestionLog, QuestionLogStatus } from './knowledgeApi.ts';
-import { formatKst, knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
+import { framedTable, formatKst, knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
 import { type Page } from '../../shared/api/page.ts';
 
 const pageSize = 20;
@@ -83,13 +83,13 @@ export function AdminQuestionLogs({
           <h1 id="question-log-title" className="m-0 text-[28px] leading-10 font-bold">
             답 없음 질문 처리
           </h1>
-          <p className="mb-0 mt-1 text-[13px] text-(--ds-secondary)">
+          <p className="mb-0 mt-1 text-xs text-(--ds-secondary)">
             물어보기에서 답을 찾지 못한 질문을 확인하고, 의도·예시·Q&A로 보완한 뒤 처리 결과를 남깁니다.
           </p>
         </div>
         <Button onClick={() => onNavigate('knowledge')}>지식 관리로 이동</Button>
       </header>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 [&_.ant-radio-button-wrapper]:h-10 [&_.ant-radio-button-wrapper]:leading-[38px] [&_.ant-select]:h-10">
         <Radio.Group
           aria-label="질문 범위"
           optionType="button"
@@ -117,11 +117,18 @@ export function AdminQuestionLogs({
             { value: 'ALL', label: '상태 전체' },
           ]}
         />
-        {result && <span className="text-xs text-(--ds-secondary)">총 {result.totalElements}건 · 최신순</span>}
+        {result && (
+          <span className="text-xs text-(--ds-secondary) sm:ml-auto">총 {result.totalElements}건 · 최신순</span>
+        )}
       </div>
-      <p className="m-0 rounded-md bg-(--ds-brandTintOnPage) p-3.5 text-xs">
-        개인정보가 감지된 질문은 가린 문장만 저장되며 원문은 표시되지 않습니다. 질문은 자동으로 학습 데이터에 들어가지
-        않고, 관리자가 예시로 추가한 경우에만 검색에 반영됩니다.
+      <p className="m-0 flex items-start gap-2 rounded-md bg-(--ds-brandTintOnPage) p-3.5 text-xs">
+        <span aria-hidden="true" className="text-(--ds-brand)">
+          ⓘ
+        </span>
+        <span>
+          개인정보가 감지된 질문은 가린 문장만 저장되며 원문은 표시되지 않습니다. 질문은 자동으로 학습 데이터에 들어가지
+          않고, 관리자가 예시로 추가한 경우에만 검색에 반영됩니다.
+        </span>
       </p>
       {notice && <Alert type="success" showIcon closable title={notice} onClose={() => setNotice('')} />}
       {loadError ? (
@@ -138,10 +145,10 @@ export function AdminQuestionLogs({
           }
         />
       ) : (
-        <div className={knowledgePanel}>
+        <div className={knowledgePanel + ' p-5 sm:p-8'}>
           <Table<QuestionLog>
-            className={knowledgeTable}
-            size="small"
+            className={knowledgeTable + ' ' + framedTable}
+            size="middle"
             rowKey="id"
             dataSource={result.items}
             scroll={{ x: 760 }}
@@ -155,7 +162,7 @@ export function AdminQuestionLogs({
             columns={[
               {
                 title: '질문 일시',
-                width: 140,
+                width: 168,
                 render: (_, row) => <span className="tabular-nums">{formatKst(row.createdAt)}</span>,
               },
               { title: '질문', render: (_, row) => <span className="[overflow-wrap:anywhere]">{row.question}</span> },
@@ -187,7 +194,7 @@ export function AdminQuestionLogs({
                 title: '처리',
                 width: 80,
                 render: (_, row) => (
-                  <Button size="small" onClick={() => setSelected(row)}>
+                  <Button size="small" color="primary" variant="outlined" onClick={() => setSelected(row)}>
                     처리
                   </Button>
                 ),

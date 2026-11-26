@@ -24,7 +24,7 @@ import {
   targetTypeLabels,
 } from './knowledgeApi.ts';
 import type { Intent, IntentExample, IntentTargetType, QaItem } from './knowledgeApi.ts';
-import { knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
+import { framedTable, knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
 import { QuestionEvaluation } from './QuestionEvaluation.tsx';
 import { type Page } from '../../shared/api/page.ts';
 
@@ -88,7 +88,7 @@ export function AdminKnowledge({ businessId, onNavigate }: { businessId: string;
           <h1 id="knowledge-title" className="m-0 text-[28px] leading-10 font-bold">
             지식 관리
           </h1>
-          <p className="mb-0 mt-1 text-[13px] text-(--ds-secondary)">
+          <p className="mb-0 mt-1 text-xs text-(--ds-secondary)">
             물어보기가 답을 찾는 의도·예시 질문과 등록 Q&A를 관리합니다. 저장하면 다음 질문부터 바로 반영됩니다.
           </p>
         </div>
@@ -96,7 +96,7 @@ export function AdminKnowledge({ businessId, onNavigate }: { businessId: string;
       </header>
       {notice && <Alert type="success" showIcon closable title={notice} onClose={() => setNotice('')} />}
       <Tabs
-        className="min-w-0 [&_.ant-tabs-body-holder]:min-w-0 [&_.ant-tabs-content]:min-w-0 [&_.ant-tabs-tabpane]:min-w-0"
+        className="min-w-0 [&_.ant-tabs-nav]:mb-5! [&_.ant-tabs-tab]:text-[15px] [&_.ant-tabs-body-holder]:min-w-0 [&_.ant-tabs-content]:min-w-0 [&_.ant-tabs-tabpane]:min-w-0"
         activeKey={tab}
         onChange={(key) => setTab(key as Tab)}
         destroyOnHidden
@@ -126,7 +126,7 @@ function SearchBar({
   action: React.ReactNode;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 [&_.ant-btn]:min-h-10 [&_.ant-input-affix-wrapper]:min-h-10">
       <Input.Search
         aria-label={label}
         className="max-w-90"
@@ -190,10 +190,10 @@ function IntentPanel({ businessId, onNotice }: { businessId: string; onNotice: (
       ) : !list.result.items.length ? (
         <FeedbackState state="empty" title={list.q ? '검색 결과가 없습니다.' : '등록된 의도가 없습니다.'} />
       ) : (
-        <div className={knowledgePanel}>
+        <div className={knowledgePanel + ' p-5 sm:p-8'}>
           <Table<Intent>
-            className={knowledgeTable}
-            size="small"
+            className={knowledgeTable + ' ' + framedTable}
+            size="middle"
             rowKey="id"
             dataSource={list.result.items}
             scroll={{ x: 820 }}
@@ -684,10 +684,10 @@ function QaPanel({ businessId, onNotice }: { businessId: string; onNotice: (mess
       ) : !list.result.items.length ? (
         <FeedbackState state="empty" title={list.q ? '검색 결과가 없습니다.' : '등록된 Q&A가 없습니다.'} />
       ) : (
-        <div className={knowledgePanel}>
+        <div className={knowledgePanel + ' p-5 sm:p-8'}>
           <Table<QaItem>
-            className={knowledgeTable}
-            size="small"
+            className={knowledgeTable + ' ' + framedTable}
+            size="middle"
             rowKey="id"
             dataSource={list.result.items}
             scroll={{ x: 900 }}
