@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { authApi, clearCsrfToken } from '../src/features/auth/authApi.ts';
+import { authApi } from '../src/features/auth/authApi.ts';
 import { listNotifications, readNotifications } from '../src/shared/layout/notificationApi.ts';
+import { clearCsrfToken } from '../src/shared/api/http.ts';
 
 test('NTF01 sends the unread filter and page, and uses the server count across pages', async (t) => {
   const controller = new AbortController();

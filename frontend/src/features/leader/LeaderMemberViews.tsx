@@ -2,14 +2,15 @@ import type { ReactNode } from 'react';
 import { LeaderIcon } from './LeaderIcon.tsx';
 import { useContext, useRef, useState, useEffect } from 'react';
 import { Alert, Input, Modal, Pagination } from 'antd';
-import { ApiError } from '../auth/authApi.ts';
-import type { UserDto } from './leaderApi.ts';
 import type { LeaderDataSource } from './leaderData.ts';
 import { FeedbackState, useDesignSystem, useMediaQuery } from '../../shared/design-system/index.ts';
-import { LabelContext, LeaderAvatar, LeaderBadge, LeaderLoadState, useLabels, useLeaderLoad } from './leaderView.tsx';
+import { LabelContext, LeaderAvatar, LeaderBadge, useLabels } from './leaderView.tsx';
 import { leaderUi as ui } from './leaderUi.ts';
 import historyIcon from './assets/history.svg';
 import infoIcon from './assets/member-info.svg';
+import { ApiError } from '../../shared/api/http.ts';
+import { type UserDto } from '../users/userApi.ts';
+import { AsyncLoadState, useAsyncLoad } from '../../shared/hooks/useAsyncLoad.tsx';
 
 const roleNames = { ASSIGNEE: '담당자', LEADER: '리더', VIEWER: '열람 전용', ADMIN: '관리자' };
 
@@ -47,8 +48,8 @@ export function LeaderMembers({ source, pending, onNavigate }: { source: LeaderD
   const [historyOpen, showHistory] = useState(false);
   const [history, setHistory] = useState<{ name: string; action: string; at: string }[]>([]);
   useEffect(() => { const timer = setTimeout(() => { setSearch(query); setPage(1); select(undefined); }, 250); return () => clearTimeout(timer); }, [query]);
-  const result = useLeaderLoad(signal => source.users(pending, search, page, signal, { orgUnitId }), [source, pending, search, page, orgUnitId]);
-  const approvals = useLeaderLoad(signal => source.users(true, '', 1, signal), [source, notice]);
+  const result = useAsyncLoad(signal => source.users(pending, search, page, signal, { orgUnitId }), [source, pending, search, page, orgUnitId]);
+  const approvals = useAsyncLoad(signal => source.users(true, '', 1, signal), [source, notice]);
   const filtered = (result.data?.items ?? []).filter(user => !role || user.roles.some(item => item.role === role));
   const detailOpen = Boolean(selected && action === 'detail');
   // 옆 패널을 둘 폭이 없으면 목록 아래로 밀리지 않게 권한 정보를 팝업으로 연다.
@@ -73,7 +74,7 @@ export function LeaderMembers({ source, pending, onNavigate }: { source: LeaderD
     <div className={`grid items-start gap-5 ${expanded ? 'min-[1150px]:grid-cols-[minmax(0,1000fr)_minmax(0,603fr)]' : ''}`}>
       <section className={`${ui.card} ${pending ? 'min-h-[510px] !p-0 overflow-hidden' : 'border border-solid border-(--ds-border)'}`} aria-label="사용자 목록">
         {!pending && <div className="mb-5 flex items-center justify-between"><h2>사용자 목록</h2><span className="text-xs text-(--ds-secondary)">전체 {result.data?.totalElements ?? '—'}명</span></div>}
-        <LeaderLoadState {...result} />
+        <AsyncLoadState {...result} />
         {result.data && (filtered.length ? <div className={`overflow-x-auto ${pending ? '' : 'rounded-xl border border-solid border-(--ds-border)'}`}><table className={`${ui.table} ${pending ? 'min-w-[950px]' : ''}`}>
           <colgroup>{pending ? <><col className="w-[27%]" /><col className="w-[15%]" /><col className="w-[14%]" /><col className="w-[13%]" /><col className="w-[17%]" /><col className="w-[14%]" /></> : <><col className="w-[36%]" /><col className="w-[23%]" /><col className="w-[25%]" /><col className="w-[16%]" /></>}</colgroup>
           <thead><tr><th>{pending ? '신청자 / 계정' : '사용자 / 계정'}</th><th>{pending ? '소속 조직' : '조직'}</th><th>{pending ? '소속 영역' : '영역'}</th><th>{pending ? '요청 역할' : '역할'}</th>{pending && <><th>신청 일시</th><th>처리</th></>}</tr></thead>
@@ -99,10 +100,10 @@ export function LeaderMembers({ source, pending, onNavigate }: { source: LeaderD
 
 function MemberPanel({ source, userId, onClose }: { source: LeaderDataSource; userId: string; onClose: () => void }) {
   const labels = useLabels();
-  const result = useLeaderLoad(signal => source.user(userId, signal), [source, userId]);
+  const result = useAsyncLoad(signal => source.user(userId, signal), [source, userId]);
   const user = result.data;
   return <div className="grid gap-6">
-    <button className={ui.back} aria-label="구성원 상세 닫기" onClick={onClose}><LeaderIcon name="back" /></button><h2>권한 정보</h2><LeaderLoadState {...result} />
+    <button className={ui.back} aria-label="구성원 상세 닫기" onClick={onClose}><LeaderIcon name="back" /></button><h2>권한 정보</h2><AsyncLoadState {...result} />
     {user && <><div className="grid gap-1 rounded-md bg-(--ds-brandTintOnSurface) p-3"><strong className="text-sm">{user.name}</strong><span className="text-xs text-(--ds-secondary)">{user.email}</span></div>
       <label className="grid gap-2 text-xs font-bold">소속 조직<input readOnly className={ui.control} value={labels.org(user.orgUnitId)} /></label>
       <fieldset className="m-0 grid gap-3 border-0 p-0"><legend className="mb-2 text-xs font-bold">부여 역할</legend><div className="flex flex-wrap gap-2">{Object.entries(roleNames).map(([role, label]) => <span key={role} className={`${ui.button} ${user.roles.some(item => item.role === role) ? 'border-(--ds-brand)! bg-(--ds-brandTintOnSurface)!' : ''}`}>{user.roles.some(item => item.role === role) ? '◉' : '○'} {label}</span>)}</div></fieldset>
@@ -115,7 +116,7 @@ function MemberPanel({ source, userId, onClose }: { source: LeaderDataSource; us
 function MemberDecision({ source, userId, action, onClose, onChanged }: { source: LeaderDataSource; userId: string; action: 'approve' | 'reject'; onClose: () => void; onChanged: (message: string) => void }) {
   const { getContainer } = useDesignSystem();
   const labels = useLabels();
-  const result = useLeaderLoad(signal => source.user(userId, signal), [source, userId]);
+  const result = useAsyncLoad(signal => source.user(userId, signal), [source, userId]);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -140,7 +141,7 @@ function MemberDecision({ source, userId, action, onClose, onChanged }: { source
   return <Modal open centered width={483} getContainer={getContainer} onCancel={saving ? undefined : close} closable={false} mask={{ closable: !saving }} keyboard={!saving} footer={null} className={ui.modal}>
     <div className="grid gap-6">
       {success ? <h2 className="m-0 text-xl font-extrabold leading-8">승인이 완료되었습니다.</h2> : <><button className={ui.back} disabled={saving} aria-label="검토 닫기" onClick={close}><LeaderIcon name="back" /></button><LeaderBadge danger={action === 'reject'}>{action === 'reject' ? '거절 검토' : '가입 승인 검토'}</LeaderBadge></>}
-      <LeaderLoadState {...result} />{error && <Alert type="error" title={error} />}
+      <AsyncLoadState {...result} />{error && <Alert type="error" title={error} />}
       {user && <><div className="grid gap-4 rounded-xl bg-(--ds-brandTintOnSurface) p-4"><strong className="text-base">{success ? '승인 내역' : action === 'reject' ? '거절 내역' : '신청 내역'}</strong><div className="flex gap-1"><LeaderAvatar /><div className="grid gap-2"><strong className="text-sm">{user.name}</strong><span className="text-xs">{labels.org(user.orgUnitId)} / {user.areaIds.map(labels.area).join(' · ') || '영역 미배정'} / 담당자</span></div></div></div>
         {success ? <button className={`${ui.button} w-full`} onClick={close}>확인</button> : <>
           {action === 'reject' ? <><label className="grid gap-2 text-xs font-bold" htmlFor="leader-reject-reason">거절 사유 *<Input id="leader-reject-reason" className="h-10 [[data-theme=dark]_&]:bg-(--ds-subtle)" value={reason} maxLength={2000} disabled={saving} onChange={event => setReason(event.target.value)} /></label><p className="text-xs text-(--ds-secondary)">거절 사유는 신청자에게 표시됩니다.</p></> : <p className="text-xs text-(--ds-secondary)">사전등록된 소속·영역을 유지하고 담당자 역할로 승인합니다.</p>}

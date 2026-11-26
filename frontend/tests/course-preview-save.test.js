@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readPreviewCourses, savePreviewCourse } from '../src/dev/coursePreviewStore.ts';
+import { readPreviewCourses, savePreviewCourse } from '../src/features/courses/preview/coursePreviewStore.ts';
 
 function mockStorage() {
   let saved = null;
@@ -67,4 +67,3 @@ test('기간 변경 시 미완료 건만 재계산하고 배정 생략·교체�
   assert.equal(cleared.preservedCompletedCount, 6);
   assert.deepEqual(readPreviewCourses(storage).find(row => row.id === 'course-1').assignmentGroups, []);
 });
-

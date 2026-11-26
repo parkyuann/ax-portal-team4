@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Pagination } from 'antd';
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
-import type { Page, TaskDto } from '../leader/leaderApi.ts';
 import { formatTaskDate } from '../tasks/taskDates.ts';
 import { isProgressStatus, taskStatusLabel } from '../tasks/taskStatus.ts';
 import type { Task } from '../tasks/types.ts';
 import { assigneeApi, assigneeTaskView } from './assigneeApi.ts';
 import type { AssigneeCourse } from './assigneeApi.ts';
+import { type Page } from '../../shared/api/page.ts';
+import { type TaskDto } from '../tasks/taskApi.ts';
 
 export function AssigneeCourseTaskRows({ tasks, onOpenTask }: { tasks: Task[]; onOpenTask: (id: string) => void }) {
   if (!tasks.length) return <FeedbackState state="empty" description="이 과정에서 표시할 업무가 없습니다." />;

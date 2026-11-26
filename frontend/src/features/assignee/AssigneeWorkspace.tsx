@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Modal } from 'antd';
-import { ApiError } from '../auth/authApi.ts';
-import { leaderApi } from '../leader/leaderApi.ts';
-import type { TaskDetail, TaskDto } from '../leader/leaderApi.ts';
 import { TaskDetailDialog } from '../tasks/TaskDetailDialog.tsx';
 import { AssigneeTaskModalTitle } from '../tasks/AssigneeTaskModalTitle.tsx';
 import { taskUi } from '../tasks/taskUi.ts';
@@ -12,6 +9,9 @@ import { AssigneeCourseTasks } from './AssigneeCourseTasks.tsx';
 import { AssigneeCourseDetail } from './AssigneeCourseDetail.tsx';
 import { assigneeApi, assigneeTaskView } from './assigneeApi.ts';
 import type { AssigneeCourse, AssigneeHomeSummary } from './assigneeApi.ts';
+import { ApiError } from '../../shared/api/http.ts';
+import { type TaskDetail, type TaskDto } from '../tasks/taskApi.ts';
+import { lookupApi } from '../../shared/api/lookupApi.ts';
 
 interface WorkspaceData {
   tasks: TaskDto[];
@@ -44,7 +44,7 @@ export function AssigneeWorkspace({ businessId, menu, today, userId, userName, o
       home ? undefined : assigneeApi.taskCounts(businessId, today, signal),
       home ? assigneeApi.homeSummary(businessId, signal) : undefined,
       assigneeApi.courses(businessId, signal),
-      leaderApi.lookups('areas', businessId, signal).catch(() => ({ items: [] })),
+      lookupApi.list('areas', businessId, signal).catch(() => ({ items: [] })),
     ]).then(([tasks, todayTasks, counts, homeSummary, courses, areas]) => {
       if (!signal.aborted) setData({ tasks, todayTasks, counts, homeSummary, courses, areas: new Map(areas.items.map(area => [area.id, area.name])) });
     }).catch(err => {

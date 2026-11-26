@@ -1,5 +1,5 @@
-import { request } from '../../features/auth/authApi.ts';
 import type { AccountNotification } from './accountTypes.ts';
+import { request } from '../api/http.ts';
 
 interface NotificationPage {
   items: {

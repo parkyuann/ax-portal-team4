@@ -5,7 +5,6 @@ import closeIcon from './assets/close.svg';
 import menuIcon from './assets/menu.svg';
 import expandIcon from './assets/expand.svg';
 import sendIcon from './assets/send.svg';
-import { ApiError } from '../../features/auth/authApi.ts';
 import { chatApi, citationHref, selectedTurn, sourceKey } from './chatApi.ts';
 import type { ChatTurn } from './chatApi.ts';
 import copyIcon from './assets/copy.svg';
@@ -24,6 +23,7 @@ import copyAnswerDarkIcon from './assets/copy-answer-dark.svg';
 import infoDarkIcon from './assets/info-dark.svg';
 import nextDarkIcon from './assets/next-dark.svg';
 import backDarkIcon from './assets/back-dark.svg';
+import { ApiError } from '../api/http.ts';
 
 const darkPalette = {
   '--chat-ink': '#f9f9f9',

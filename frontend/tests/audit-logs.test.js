@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditExamples, emptyAuditFilter, filterAudit, sortAudit, taskAudit, userAudit } from '../src/dev/auditLogs.ts';
-import { auditLogToRow } from '../src/dev/auditApi.ts';
+import { auditExamples, emptyAuditFilter, filterAudit, sortAudit, taskAudit, userAudit } from '../src/features/admin/reports/auditLogs.ts';
+import { auditLogToRow } from '../src/features/admin/reports/auditApi.ts';
 
 test('과정 변경 감사 로그는 알려진 키와 과정 유형을 번역하고 나머지 값은 보존한다', () => {
   const row = auditLogToRow({

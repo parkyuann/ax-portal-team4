@@ -24,13 +24,16 @@ npm run preview
 ## 구성과 스타일 규칙
 
 - `src/main.tsx`: React 진입점과 공통 디자인 시스템 연결
-- `src/App.tsx`: 인증 화면과 개발 미리보기 진입 경로 선택
+- `src/App.tsx`: 인증 화면과 오류 화면(개발 서버의 `/error-preview`) 진입 경로 선택
 - `src/features/auth`: 로그인, 가입 상태, 인증 API 계약
 - `src/features/assignee`: 담당자 홈과 할 일 목록
 - `src/features/leader`: 리더 홈, 진행률, 승인 및 처리 기록
-- `src/features/tasks`: 공통 업무 상세, 취소, 이력과 업무 타입
-- `src/shared`: 공통 레이아웃과 디자인 시스템
-- `src/dev`: 개발용 미리보기와 목업 처리
+- `src/features/tasks`: 공통 업무 상세, 취소, 이력과 업무 타입. 할 일 API는 `taskApi.ts`
+- `src/features/users`·`src/features/documents`: 여러 역할이 쓰는 사용자 조회·가입 승인 API와 문서 API·등록 다이얼로그
+- `src/features/admin`: 관리자 화면(홈·사용자·과정·템플릿·문서·설정·리포트·챗봇). `AdminScreen.tsx`가 메뉴별 화면을 고른다
+- `src/features/courses`: 과정 등록 폼·마감 미리보기와 템플릿 형식. `preview/`는 서버 API가 없는 이행 현황·마감 미리보기가 쓰는 브라우저 저장소(sessionStorage) 예시 데이터다
+- `src/features/workspace`: 로그인 후 역할별 화면 진입. 메뉴 구성과 주소 규칙은 `navigation.ts`
+- `src/shared`: 공통 레이아웃과 디자인 시스템. 서버 호출 공통 처리는 `shared/api`(`http.ts`의 `request`·`ApiError`, 페이지 형식, 기준 목록), 조회 상태 훅은 `shared/hooks/useAsyncLoad.tsx`
 - `src/styles.css`: Tailwind theme/utilities와 최소 전역 스타일
 - `vite.config.js`: React와 Tailwind Vite 플러그인
 - UI 컴포넌트는 Ant Design, 배치·간격·반응형 스타일은 Tailwind를 우선 사용합니다.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareTaskDueDates, formatTaskDate, formatTaskTimestamp } from '../src/features/tasks/taskDates.ts';
-import { transitionTask } from '../src/dev/taskTransitions.ts';
+import { transitionTask } from './fixtures/taskTransitions.ts';
 
 const tasks = [{ id: 'none', dueDate: null }, { id: 'later', dueDate: '2026-11-04' }, { id: 'earlier', dueDate: '2026-10-30' }];
 test('마감 없음은 오름차순과 내림차순 모두 마지막', () => {

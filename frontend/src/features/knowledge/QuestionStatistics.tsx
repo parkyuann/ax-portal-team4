@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
 import { Button, Card, Statistic, Table } from 'antd';
-import { request } from '../auth/authApi.ts';
-import { queryString } from '../leader/leaderApi.ts';
-import { LeaderLoadState, useLeaderLoad } from '../leader/leaderView.tsx';
 import { CalendarRangePicker, FeedbackState } from '../../shared/design-system/index.ts';
+import { request } from '../../shared/api/http.ts';
+import { queryString } from '../../shared/api/page.ts';
+import { AsyncLoadState, useAsyncLoad } from '../../shared/hooks/useAsyncLoad.tsx';
 
 type IntentCount = { intentId: string; name: string; questions: number };
 type UnansweredCount = { question: string; questions: number };
@@ -22,7 +22,7 @@ const emptyPeriod = { from: '', to: '' };
 
 export function QuestionStatistics({ businessId }: { businessId: string }) {
   const [period, setPeriod] = useState(emptyPeriod);
-  const stats = useLeaderLoad(signal => request<Statistics>(
+  const stats = useAsyncLoad(signal => request<Statistics>(
     '/admin/question-statistics?' + queryString({ businessId, ...period }), { signal }
   ), [businessId, period.from, period.to]);
   const data = stats.data;
@@ -36,7 +36,7 @@ export function QuestionStatistics({ businessId }: { businessId: string }) {
           to: dates?.[1]?.format('YYYY-MM-DD') ?? '' })} />
       <Button onClick={stats.retry}>새로고침</Button>
     </div>
-    {!data ? <LeaderLoadState {...stats} /> : data.questions === 0
+    {!data ? <AsyncLoadState {...stats} /> : data.questions === 0
       ? <FeedbackState state="empty" title="해당 기간의 질문 기록이 없습니다." />
       : <>
         <div className="grid gap-3 sm:grid-cols-3">

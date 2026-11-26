@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assigneeApi } from '../src/features/assignee/assigneeApi.ts';
-import { authApi, clearCsrfToken } from '../src/features/auth/authApi.ts';
+import { authApi } from '../src/features/auth/authApi.ts';
+import { clearCsrfToken } from '../src/shared/api/http.ts';
 
 test('담당자 API는 사업별 업무를 페이지 단위로 요청한다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {

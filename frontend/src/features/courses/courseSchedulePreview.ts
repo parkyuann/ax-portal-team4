@@ -1,11 +1,10 @@
 import dayjs from 'dayjs';
-import { request } from '../auth/authApi.ts';
-import { queryString } from '../leader/leaderApi.ts';
-import type { Page } from '../leader/leaderApi.ts';
-import { calculatePreviewDeadline } from '../../dev/courseRegistrationResult.ts';
-import type { Template } from '../../dev/templateVersions.ts';
+import { calculatePreviewDeadline } from './courseRegistrationResult.ts';
+import type { Template } from './templateVersions.ts';
 import type { CourseFields } from './courseWrite.ts';
 import { courseLengthOf, templateOffsetFor } from './courseLength.ts';
+import { request } from '../../shared/api/http.ts';
+import { queryString, type Page } from '../../shared/api/page.ts';
 
 export type ScheduleRow = {
   id: string; title: string; areaId: string; basis: string;

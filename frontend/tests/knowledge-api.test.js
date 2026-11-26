@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allPages, knowledgeApi, knowledgeErrorMessage } from '../src/features/knowledge/knowledgeApi.ts';
-import { authApi, clearCsrfToken, ApiError } from '../src/features/auth/authApi.ts';
-import { frequentNoAnswerQuestions, toQuestionStat } from '../src/features/knowledge/questionLogStats.ts';
-import { questionCounts } from '../src/dev/questionStatistics.ts';
+import { authApi } from '../src/features/auth/authApi.ts';
 import { formatKst } from '../src/features/knowledge/knowledgeUi.ts';
+import { clearCsrfToken, ApiError } from '../src/shared/api/http.ts';
 
 const log = (overrides = {}) => ({
   id: '1', businessId: '10', question: '연차 어디서 신청해요?', resultType: 'NO_ANSWER', intentId: null, noAnswer: true,
@@ -92,33 +91,4 @@ test('allPages는 모든 페이지를 모으고 상한에서 잘린 사실을 �
   assert.deepEqual(await allPages(load), { items: [1, 2, 3, 4, 5], truncated: false, total: 5 });
   assert.deepEqual(pages[0], [1, 100]);
   assert.deepEqual(await allPages(load, 2), { items: [1, 2], truncated: true, total: 5 });
-});
-
-test('질문 로그를 통계 행으로 바꾸고 후보 선택률 분모를 후보 제시 질문으로 둔다', () => {
-  const names = new Map([['7', '연차 신청']]);
-  const rows = [
-    toQuestionStat(log({ id: 'a' }), names),
-    toQuestionStat(log({ id: 'b', resultType: 'CANDIDATES', noAnswer: false, intentId: '8', selectedIntentId: '7' }), names),
-    toQuestionStat(log({ id: 'c', resultType: 'CANDIDATES', noAnswer: false, intentId: '7' }), names),
-    toQuestionStat(log({ id: 'd', resultType: 'ANSWER', noAnswer: true, intentId: '9' }), names),
-  ];
-  assert.equal(rows[1].intent, '연차 신청');
-  assert.equal(rows[3].intent, '삭제·미확인 의도');
-  assert.equal(rows[0].intent, null);
-  assert.deepEqual(Object.keys(rows[0]).includes('question'), false);
-  assert.deepEqual(questionCounts(rows), { total: 4, noAnswer: 2, answered: 2, intents: 2, presented: 2, selected: 1 });
-});
-
-test('답 없음 많은 질문은 공백을 정리해 묶고 KST 기간으로 거른다', () => {
-  const logs = [
-    log({ id: '1', question: '연차  어디서 신청해요?' }),
-    log({ id: '2', question: '연차 어디서 신청해요? ', status: 'RESOLVED', createdAt: '2026-11-24T05:00:00Z' }),
-    log({ id: '3', question: '택배 어디서 받아요?' }),
-    log({ id: '4', question: '회의실 예약', resultType: 'ANSWER', noAnswer: false }),
-    log({ id: '5', question: '택배 어디서 받아요?', createdAt: '2026-11-22T15:00:00Z' }),
-  ];
-  assert.deepEqual(frequentNoAnswerQuestions(logs, { from: '', to: '' }).map(row => [row.question, row.count, row.open]),
-    [['연차 어디서 신청해요?', 2, 1], ['택배 어디서 받아요?', 2, 2]]);
-  assert.deepEqual(frequentNoAnswerQuestions(logs, { from: '2026-11-24', to: '2026-11-24' }).map(row => row.count), [2, 1]);
-  assert.equal(formatKst('2026-11-22T15:00:00Z'), '2026-11-23 00:00');
 });

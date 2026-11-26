@@ -1,7 +1,7 @@
 import { LeaderIcon } from './LeaderIcon.tsx';
 import { useRef, useState, type ReactNode } from "react";
 import { Alert, Modal, Pagination } from "antd";
-import { ApiError } from "../auth/authApi.ts";
+import { ApiError } from "../../shared/api/http.ts";
 import {
   FeedbackState,
   StatusTag,
@@ -10,13 +10,7 @@ import {
 } from "../../shared/design-system/index.ts";
 import { formatTaskTimestamp } from "../tasks/taskDates.ts";
 import type { LeaderDataSource, ReviewRow, ReviewTab } from "./leaderData.ts";
-import {
-  LeaderAvatar,
-  LeaderBadge,
-  LeaderLoadState,
-  useLabels,
-  useLeaderLoad,
-} from "./leaderView.tsx";
+import { LeaderAvatar, LeaderBadge, useLabels } from "./leaderView.tsx";
 import { leaderUi as ui } from "./leaderUi.ts";
 import editIcon from "./assets/review/edit.svg";
 import nextIcon from "./assets/review/next.svg";
@@ -30,6 +24,7 @@ import sortIcon from "./assets/review/sort.svg";
 import cancelWarningIcon from "./assets/review/cancel-warning.svg";
 import previousPageIcon from "./assets/review/previous-page.svg";
 import nextPageIcon from "./assets/review/next-page.svg";
+import { AsyncLoadState, useAsyncLoad } from '../../shared/hooks/useAsyncLoad.tsx';
 
 type AdminReviewOptions = {
   course: string;
@@ -83,11 +78,11 @@ export function LeaderReviews({
   const [descending, setDescending] = useState(true);
   const [selected, select] = useState<ReviewRow>();
   const [notice, setNotice] = useState("");
-  const result = useLeaderLoad(
+  const result = useAsyncLoad(
     (signal) => source.reviews(tab, page, signal, admin && course ? course : undefined),
     [source, tab, page, admin ? course : undefined],
   );
-  const counts = useLeaderLoad(
+  const counts = useAsyncLoad(
     (signal) => !admin && !compact ? source.reviewCounts?.(signal) ?? Promise.resolve(undefined) : Promise.resolve(undefined),
     [source, Boolean(admin), compact],
   );
@@ -148,7 +143,7 @@ export function LeaderReviews({
               확인 대기 {result.data?.totalElements ?? "—"}
             </LeaderBadge>
           </div>
-          <LeaderLoadState {...result} />
+          <AsyncLoadState {...result} />
           {notice && (
             <Alert className="mb-4" type="success" title={notice} closable />
           )}
@@ -346,7 +341,7 @@ export function LeaderReviews({
               onClose={() => setNotice("")}
             />
           )}
-          <LeaderLoadState {...result} />
+          <AsyncLoadState {...result} />
           {result.data &&
             (rows.length ? (
               <div className="overflow-x-auto rounded-xl border border-solid border-(--ds-border)">
@@ -500,7 +495,7 @@ export function ReviewPanel({
   onChanged: () => void;
 }) {
   const labels = useLabels();
-  const detail = useLeaderLoad(
+  const detail = useAsyncLoad(
     (signal) => source.detail(record.task.id, signal),
     [source, record.task.id],
   );
@@ -579,7 +574,7 @@ export function ReviewPanel({
         <p className="text-(--ds-danger)">취소 후 · 진행 중으로 변경 / 승인 자동 해제 / 사유 저장</p>
       </div>
       {error && <Alert type="error" title={error} />}
-      <LeaderLoadState {...detail} />
+      <AsyncLoadState {...detail} />
       <div className="flex justify-end gap-4">
         <button type="button" className={`${ui.button} w-16`} disabled={saving} onClick={closeCancel}>아니오</button>
         <button type="submit" className={ui.button + " min-w-20 border-(--ds-danger)! text-(--ds-danger)!"} disabled={saving || !canCancel || !reason.trim()}>{saving ? "저장 중…" : "완료 취소"}</button>
@@ -601,7 +596,7 @@ export function ReviewPanel({
         <h2 className="m-0 text-lg font-bold">제출 메모 검토</h2>
         <span className="min-w-0 truncate text-xs text-(--ds-secondary)" title={record.task.id}>{record.task.id}</span>
       </div>
-      <LeaderLoadState {...detail} />
+      <AsyncLoadState {...detail} />
       {error && <Alert type="error" title={error} />}
       {task && (
         <div className="grid gap-3">

@@ -1,7 +1,7 @@
-import { request } from '../auth/authApi.ts';
-import { leaderApi, queryString, toTaskView } from '../leader/leaderApi.ts';
-import type { Page, TaskDetail, TaskDto } from '../leader/leaderApi.ts';
 import { presentTask } from '../tasks/taskOverview.ts';
+import { request } from '../../shared/api/http.ts';
+import { queryString, type Page } from '../../shared/api/page.ts';
+import { toTaskView, type TaskDetail, type TaskDto, taskApi } from '../tasks/taskApi.ts';
 
 export interface AssigneeCourse { id: string; name: string; startDate: string; endDate: string }
 export interface AssigneeHomeSummary {
@@ -45,8 +45,8 @@ export const assigneeApi = {
     allPages<TaskDto>('/tasks/my', { businessId, status: 'TODO', from: today, to: today }, signal),
   courses: (businessId: string, signal: AbortSignal) => allPages<AssigneeCourse>('/courses', { businessId }, signal),
   course: (id: string, signal: AbortSignal) => request<AssigneeCourse>('/courses/' + encodeURIComponent(id), { signal }),
-  courseTasks: leaderApi.courseTasks,
-  detail: leaderApi.detail,
+  courseTasks: taskApi.courseTasks,
+  detail: taskApi.detail,
   change: (task: TaskDto, action: 'complete' | 'cancel', memo: string) => request<TaskDto>(
     '/tasks/' + encodeURIComponent(task.id) + '/' + action,
     { method: 'POST', body: { version: task.version, memo: memo.trim() }, idempotencyKey: crypto.randomUUID() },

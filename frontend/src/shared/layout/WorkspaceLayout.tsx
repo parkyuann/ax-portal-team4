@@ -26,8 +26,8 @@ const sections = [
   { key: 'settings', label: '설정', icon: settingsIcon },
 ] as const;
 
-import adminTemplateIcon from '../../dev/admin-home-assets/admin-template-menu.svg';
-import adminChatbotIcon from '../../dev/admin-home-assets/admin-chatbot-menu.svg';
+import adminTemplateIcon from './assets/admin-template-menu.svg';
+import adminChatbotIcon from './assets/admin-chatbot-menu.svg';
 
 const adminSections = [
   { key: 'home', label: '홈', icon: homeIcon },

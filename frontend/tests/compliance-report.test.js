@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reportRows, reportCounts, filterReport, emptyReportFilter, kstDate, reportCsv, reviewLabel } from '../src/dev/complianceReport.ts';
-import { seedCourses } from '../src/dev/coursePreviewStore.ts';
-import { courseTasks } from '../src/dev/courseDetailTasks.ts';
+import { reportRows, reportCounts, filterReport, emptyReportFilter, kstDate, reportCsv, reviewLabel } from '../src/features/admin/reports/complianceReport.ts';
+import { seedCourses } from '../src/features/courses/preview/coursePreviewStore.ts';
+import { courseTasks } from '../src/features/courses/preview/courseDetailTasks.ts';
 
 test('사업 범위를 제한하고 실제 과정 업무 배열을 집계한다', () => {
   const rows = reportRows(seedCourses, 'business-1');

@@ -8,9 +8,10 @@ import darkHourglass from '../../assets/auth/final/095fb.svg';
 import cross from '../../assets/auth/final/8f12e.svg';
 import infoIcon from '../../assets/auth/info.svg';
 import refreshIcon from '../../assets/auth/final/55086.svg';
-import { ApiError, authApi, getDestination } from './authApi.ts';
+import { authApi, getDestination } from './authApi.ts';
 import { info } from './AuthLayout.tsx';
 import { authUi } from './authStyles.ts';
+import { ApiError } from '../../shared/api/http.ts';
 function formatDate(value?: string | null) {
   if (!value || Number.isNaN(new Date(value).getTime())) return '정보 확인 중';
   return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));

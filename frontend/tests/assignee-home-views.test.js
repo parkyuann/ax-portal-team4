@@ -10,7 +10,7 @@ before(async () => {
   ({ AssigneeCourseTasks } = await server.ssrLoadModule('/src/features/assignee/AssigneeCourseTasks.tsx'));
   ({ WorkspaceLayout } = await server.ssrLoadModule('/src/shared/layout/WorkspaceLayout.tsx'));
   ({ DesignSystemProvider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
-  ({ assigneeHomeSeed: seed } = await server.ssrLoadModule('/src/dev/assigneeHomeSeeds.ts'));
+  ({ assigneeHomeSeed: seed } = await server.ssrLoadModule('/tests/fixtures/assigneeHomeSeed.ts'));
   globalThis.location = new URL('http://localhost/workspace');
 });
 after(async () => { delete globalThis.location; await server?.close(); });

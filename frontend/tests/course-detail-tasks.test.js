@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { courseTasks, saveOneOffTask } from '../src/dev/courseDetailTasks.ts';
-import { savePreviewCourse, readPreviewCourses } from '../src/dev/coursePreviewStore.ts';
-import { coursePreviewUrl } from '../src/dev/coursePreview.ts';
+import { courseTasks, saveOneOffTask } from '../src/features/courses/preview/courseDetailTasks.ts';
+import { savePreviewCourse, readPreviewCourses } from '../src/features/courses/preview/coursePreviewStore.ts';
+import { coursePreviewUrl } from '../src/features/courses/preview/coursePreview.ts';
 const write = { businessId:'business-1', name:'W16 확인 과정', externalKey:'W16', startDate:'2026-11-09', endDate:'2026-12-04', capacity:30, lengthType:'SHORT', orgUnitId:'org-1', assignees:[{areaId:'area-1',userIds:['user-1']}] };
 const input = { title:'추가 예시 업무', stage:'단계 2', assigneeId:'user-2', dueDate:'2026-12-27', needsReview:true, memo:'입력 메모' };
 function setup() { let data; const storage={getItem:()=>data??null,setItem:(_,v)=>{data=v;}}; const saved=savePreviewCourse(storage,{write}); return {storage,course:readPreviewCourses(storage).find(c=>c.id===saved.course.id)}; }

@@ -1,5 +1,5 @@
-import { readCsvTable } from '../../dev/csvImportMock.ts';
-import { request } from '../auth/authApi.ts';
+import { readCsvTable } from '../../shared/csv.ts';
+import { request } from '../../shared/api/http.ts';
 
 export const noAnswer = '답 없음';
 export const privacy = '개인정보 경고';

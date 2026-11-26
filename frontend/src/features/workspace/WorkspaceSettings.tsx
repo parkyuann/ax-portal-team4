@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import type { AuthContext, RoleAssignment } from '../auth/types.ts';
 import { roleName } from '../auth/roleLabels.ts';
 import { apiLeaderData } from '../leader/leaderData.ts';
-import { leaderApi } from '../leader/leaderApi.ts';
-import { LeaderLoadState, useLeaderLoad } from '../leader/leaderView.tsx';
 import { StatusTag, useDesignSystem } from '../../shared/design-system/index.ts';
 import infoIcon from './settings-info.svg';
+import { userApi } from '../users/userApi.ts';
+import { AsyncLoadState, useAsyncLoad } from '../../shared/hooks/useAsyncLoad.tsx';
 
 const card = 'grid min-w-0 grid-cols-1 gap-5 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) p-6 shadow-(--ds-guideShadow) max-[600px]:p-4';
 const heading = 'm-0 text-2xl leading-9 font-extrabold';
@@ -27,11 +27,11 @@ async function loadLeaderScope(businessId: string, assignment: RoleAssignment, o
   const query = { status: 'ACTIVE' as const, orgUnitId, areaId, size: 100 };
   const [labels, firstPage] = await Promise.all([
     apiLeaderData(businessId).labels(signal),
-    leaderApi.users({ ...query, page: 1 }, signal),
+    userApi.users({ ...query, page: 1 }, signal),
   ]);
   const users = [...firstPage.items];
   for (let page = 2; page <= firstPage.totalPages; page++) {
-    users.push(...(await leaderApi.users({ ...query, page }, signal)).items);
+    users.push(...(await userApi.users({ ...query, page }, signal)).items);
   }
   const organizations = labels.organizations.filter(item => !orgUnitId || item.id === orgUnitId);
   const areas = labels.areas.filter(item => !areaId || item.id === areaId);
@@ -64,7 +64,7 @@ async function loadLeaderScope(businessId: string, assignment: RoleAssignment, o
 function LeaderScope({ session, assignment, businessName }: { session?: AuthContext; assignment?: RoleAssignment; businessName: string }) {
   const businessId = session?.activeBusinessId;
   const organizationId = session?.application?.orgUnit?.id;
-  const { data, ...state } = useLeaderLoad(async signal => {
+  const { data, ...state } = useAsyncLoad(async signal => {
     if (!session) return [
       { id: '1', organization: '조직 단위 1', area: '영역 1', assignees: 4 },
       { id: '2', organization: '조직 단위 1', area: '영역 2', assignees: 3 },
@@ -77,7 +77,7 @@ function LeaderScope({ session, assignment, businessName }: { session?: AuthCont
       <h2 id="settings-scope" className={heading}>관리 범위</h2>
       <p className="m-0 text-[13px] text-(--ds-muted)">내가 조회하고 확인할 수 있는 범위예요</p>
     </div>
-    <LeaderLoadState {...state} />
+    <AsyncLoadState {...state} />
     {data && <div className="min-w-0 overflow-x-auto rounded-xl border border-solid border-(--ds-border)" tabIndex={0} role="region" aria-label="관리 범위 표">
       <table className="w-full min-w-[420px] max-sm:min-w-0 table-fixed border-collapse text-center text-[15px] leading-[1.5] max-sm:text-[13px]">
         <thead className="bg-(--ds-brandTintOnSurface) text-(--ds-secondary)">

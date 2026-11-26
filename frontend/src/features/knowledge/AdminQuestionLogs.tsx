@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Checkbox, Drawer, Form, Input, Radio, Select, Table } from 'antd';
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
-import type { Page } from '../leader/leaderApi.ts';
 import { allPages, knowledgeApi, knowledgeErrorMessage, resultTypeLabels } from './knowledgeApi.ts';
 import type { Intent, QuestionFeedbackKind, QuestionLog, QuestionLogStatus } from './knowledgeApi.ts';
 import { formatKst, knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
+import { type Page } from '../../shared/api/page.ts';
 
 const pageSize = 20;
 const statusLabels: Record<QuestionLogStatus, string> = { OPEN: '미처리', RESOLVED: '처리 완료' };

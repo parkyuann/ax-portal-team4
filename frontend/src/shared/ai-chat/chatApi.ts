@@ -1,4 +1,5 @@
-import { paths, request } from '../../features/auth/authApi.ts';
+import { paths } from '../../features/auth/authApi.ts';
+import { request } from '../api/http.ts';
 
 export type Citation = {
   documentId: string; title: string; page: number; excerpt: string;

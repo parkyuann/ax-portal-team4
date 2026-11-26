@@ -4,11 +4,12 @@ import { Alert, Button, ConfigProvider, Modal, Select, Spin, theme } from 'antd'
 import { AuthLayout } from './AuthLayout.tsx';
 import { LoginPage } from './LoginPage.tsx';
 import { ApprovalPage } from './ApprovalPage.tsx';
-import { ApiError, authApi, getDestination, loginWithApplication, paths, activeRole, rolesForBusiness, clearCsrfToken, getAuthRedirect, shouldShowSessionExpired } from './authApi.ts';
+import { authApi, getDestination, loginWithApplication, paths, activeRole, rolesForBusiness, getAuthRedirect, shouldShowSessionExpired } from './authApi.ts';
 import { useDesignSystem } from '../../shared/design-system/DesignSystemProvider.tsx';
 import { foundations } from '../../shared/design-system/tokens.ts';
 import { ViewerWorkspacePage } from '../workspace/ViewerWorkspacePage.tsx';
 import { ErrorPage, type PageFailure } from '../errors/ErrorPage.tsx';
+import { ApiError, clearCsrfToken } from '../../shared/api/http.ts';
 
 const Workspace = lazy(() => import('../workspace/WorkspacePage.tsx'));
 

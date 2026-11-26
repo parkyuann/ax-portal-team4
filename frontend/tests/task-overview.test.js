@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { koreaDate, presentTask, taskOverview, deadlineAdjustment, deadlineNotice } from '../src/features/tasks/taskOverview.ts';
-import { transitionTask } from '../src/dev/taskTransitions.ts';
+import { transitionTask } from './fixtures/taskTransitions.ts';
 
 const today = '2026-11-17';
 const event = (id) => ({ id, actor: { id: 'user-1', name: '예시 사용자' }, createdAt: '2026-11-17T00:00:00Z' });

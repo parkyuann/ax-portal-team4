@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calculatePreviewDeadline, generateRegistrationTasks } from '../src/dev/courseRegistrationResult.ts';
-import { savePreviewCourse, readPreviewCourses } from '../src/dev/coursePreviewStore.ts';
-import { coursePreviewUrl, resolveCourse } from '../src/dev/coursePreview.ts';
+import { calculatePreviewDeadline, generateRegistrationTasks } from '../src/features/courses/courseRegistrationResult.ts';
+import { savePreviewCourse, readPreviewCourses } from '../src/features/courses/preview/coursePreviewStore.ts';
+import { coursePreviewUrl, resolveCourse } from '../src/features/courses/preview/coursePreview.ts';
 const write = { businessId:'business-1', name:'결과 확인 과정', externalKey:'RESULT-01', startDate:'2026-10-09', endDate:'2026-12-04', capacity:30, lengthType:'SHORT', orgUnitId:'org-1', assignees:[{areaId:'area-1',userIds:['user-1','user-2']}] };
 test('원계산일에 달력 일수를 더하고 주말·휴일 연속 구간은 직전 영업일로 당긴다', () => {
   assert.equal(calculatePreviewDeadline('2026-10-31',0).dueDate,'2026-10-30');

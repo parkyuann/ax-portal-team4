@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-let server, WorkspaceLayout, LeaderWorkspace, LeaderLoadState, DesignSystemProvider;
+let server, WorkspaceLayout, LeaderWorkspace, AsyncLoadState, DesignSystemProvider;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ WorkspaceLayout } = await server.ssrLoadModule('/src/shared/layout/WorkspaceLayout.tsx'));
-  ({ LeaderWorkspace, LeaderLoadState } = await server.ssrLoadModule('/src/features/leader/LeaderWorkspace.tsx'));
+  ({ LeaderWorkspace } = await server.ssrLoadModule('/src/features/leader/LeaderWorkspace.tsx'));
+  ({ AsyncLoadState } = await server.ssrLoadModule('/src/shared/hooks/useAsyncLoad.tsx'));
   ({ DesignSystemProvider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
 });
 after(async () => { await server?.close(); });
@@ -38,7 +39,7 @@ test('leader loading hides record and mutation controls; API mode never claims e
 });
 
 test('leader fetch failures expose retry and never render an empty-success state', () => {
-  const html = render(LeaderLoadState, { loading: false, error: '목록을 조회할 수 없습니다.', retry() {} });
+  const html = render(AsyncLoadState, { loading: false, error: '목록을 조회할 수 없습니다.', retry() {} });
   assert.ok(html.includes('role="alert"'));
   assert.ok(html.includes('목록을 조회할 수 없습니다.'));
   assert.ok(html.includes('다시 시도'));

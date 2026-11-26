@@ -8,8 +8,8 @@ before(async () => {
   globalThis.location = new URL('http://localhost/workspace?view=compliance');
   globalThis.sessionStorage = { getItem: () => null };
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
-  ({ ComplianceReportPreview: View } = await server.ssrLoadModule('/src/dev/ComplianceReportPreview.tsx'));
-  ({ AdminHomePreview: Home } = await server.ssrLoadModule('/src/dev/AdminHomePreview.tsx'));
+  ({ ComplianceReport: View } = await server.ssrLoadModule('/src/features/admin/reports/ComplianceReport.tsx'));
+  ({ AdminHome: Home } = await server.ssrLoadModule('/src/features/admin/home/AdminHome.tsx'));
   ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
 });
 after(async () => { await server?.close(); delete globalThis.location; delete globalThis.sessionStorage; });

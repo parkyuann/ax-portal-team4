@@ -4,12 +4,11 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, Modal, Progress } from 'antd';
 import type { Task, TaskMutation } from '../tasks/types.ts';
-import type { AssigneeHomeContent } from '../../dev/assigneeHomeSeeds.ts';
+import type { AssigneeHomeContent } from './assigneeHomeContent.ts';
 import { taskOverview } from '../tasks/taskOverview.ts';
 import { compareTaskDueDates } from '../tasks/taskDates.ts';
 import { TaskDetailDialog } from '../tasks/TaskDetailDialog.tsx';
 import { FeedbackState, useDesignSystem } from '../../shared/design-system/index.ts';
-import { usePreviewLoadState } from '../../dev/usePreviewLoadState.ts';
 import { AssigneeSubmissions } from './AssigneeSubmissions.tsx';
 import { AssigneePriorityTasks } from './AssigneePriorityTasks.tsx';
 import { AssigneeSchedule } from './AssigneeSchedule.tsx';
@@ -28,10 +27,9 @@ export function AssigneeHome({ tasks, today, todayTasks, userName, content, cour
   homeSummary?: AssigneeHomeSummary;
 }) {
   const { getContainer } = useDesignSystem();
-  const { scenario, retry } = usePreviewLoadState('homeState');
   const announcement = content?.announcement;
   const profile = content?.profile;
-  const data = content && scenario === 'empty' ? [] : tasks;
+  const data = tasks;
   const summary = taskOverview(data, today);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [course, setCourse] = useState<string | null>(null);
@@ -53,8 +51,6 @@ export function AssigneeHome({ tasks, today, todayTasks, userName, content, cour
   const priorityTasks = (todayTasks ?? data.filter(task => task.dueDate === today && !isCompleted(task))).slice().sort((a, b) => compareTaskDueDates(a, b, true));
   const rangeDate = (date: string) => `${date.slice(5, 7)}. ${date.slice(8)}.`;
 
-  if (content && scenario === 'loading') return <FeedbackState state="loading" title="담당자 홈을 불러오는 중입니다." />;
-  if (content && scenario === 'error') return <FeedbackState state="error" title="담당자 홈을 불러오지 못했습니다." onRetry={retry} />;
   return <div className="grid gap-7 max-sm:gap-3">
     {announcement && <section aria-label="기간 공지" className="flex min-h-[62px] flex-wrap items-center justify-between gap-3 rounded-md bg-(--ds-brandTintOnPage) p-3.5 shadow-(--ds-shadow)">
       <div className="flex min-w-0 flex-wrap items-center gap-3 max-sm:gap-2"><img src={megaphone} alt="" /><strong className="text-[15px] max-sm:text-xs">{announcement.title}</strong><span className="text-sm text-(--ds-muted)">{announcement.publisher} · {rangeDate(announcement.start)} ~ {rangeDate(announcement.end)}</span></div><button type="button" onClick={() => setAnnouncementOpen(true)} className="flex shrink-0 items-center gap-1 border-0 bg-transparent p-0 text-sm font-semibold text-(--ds-link)">공지 보기<img src={arrowRight} alt="" /></button>
@@ -78,7 +74,7 @@ export function AssigneeHome({ tasks, today, todayTasks, userName, content, cour
             return <button key={item.id} type="button" onClick={() => setCourse(item.id)} className={`${index === activeProgress ? "" : "sm:max-[1100px]:hidden"} flex min-h-[240px] min-w-0 flex-col items-center gap-3 max-sm:min-h-[220px] max-sm:shrink-0 max-sm:snap-start rounded-lg border border-solid border-(--ds-border) bg-transparent px-3 py-4 text-(--ds-text) hover:bg-(--ds-subtle) sm:max-[1100px]:border-transparent ${courseRows.length > 1 ? "max-sm:basis-[88%]" : "max-sm:basis-full"}`}><strong className="w-full min-w-0 shrink-0 break-keep wrap-anywhere text-sm leading-[21px] max-[1100px]:w-auto max-[1100px]:max-w-full max-[1100px]:rounded-full max-[1100px]:border max-[1100px]:border-(--ds-brand) max-[1100px]:bg-(--ds-brandTintOnSurface) max-[1100px]:px-4 max-[1100px]:py-1 max-[1100px]:text-xs max-sm:leading-5">{item.name}</strong><div className="relative shrink-0"><Progress type="circle" size={110} percent={item.total ? Math.round(item.completed / item.total * 100) : 0} strokeWidth={12} strokeColor="var(--ds-chartAccent)" railColor="var(--ds-track)" format={percent => <span className="flex flex-col items-center"><strong className="text-xl leading-6">{percent}%</strong><span className="mt-1 text-[10px] leading-[14px] text-(--ds-muted)">완료</span></span>} /></div><span className="mt-auto flex w-full justify-around border-0 border-t border-solid border-(--ds-border) pt-2.5 text-xs text-(--ds-muted)"><span>지난 날<br /><strong className="mt-0.5 block text-[15px] text-(--ds-text)">{calendar ? `${calendar.elapsed}일` : '정보 없음'}</strong></span><span>남은 날<br /><strong className="mt-0.5 block text-[15px] text-(--ds-link)">{calendar ? `${calendar.remaining}일` : '정보 없음'}</strong></span></span></button>;
           })}</div>{courseRows.length > 1 && <div className="hidden sm:max-[1100px]:contents"><button type="button" aria-label="이전 과정 진행률" onClick={() => moveProgress(-1)} className="absolute top-1/2 -left-3 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-(--ds-subtle)"><img src={taskChevron} alt="" className="size-5 rotate-180 [[data-theme=dark]_&]:invert" /></button><button type="button" aria-label="다음 과정 진행률" onClick={() => moveProgress(1)} className="absolute top-1/2 -right-3 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-(--ds-subtle)"><img src={taskChevron} alt="" className="size-5 [[data-theme=dark]_&]:invert" /></button><p aria-live="polite" className="mt-2 mb-0 text-center text-xs text-(--ds-muted)">{activeProgress + 1} / {courseRows.length}</p></div>}</div> : <FeedbackState state="empty" description="배정된 과정이 없습니다." />}
         </section>
-        <div className="grid grid-cols-[minmax(0,571fr)_minmax(0,709fr)] gap-7 max-[1400px]:grid-cols-1 max-[1100px]:contents"><AssigneePriorityTasks tasks={priorityTasks} onComplete={onComplete} onOpenTask={onOpenTask} onViewAll={() => onNavigate('tasks')} /><AssigneeSchedule today={today} schedules={schedules ?? (content && scenario !== 'empty' ? content.schedules : [])} /></div>
+        <div className="grid grid-cols-[minmax(0,571fr)_minmax(0,709fr)] gap-7 max-[1400px]:grid-cols-1 max-[1100px]:contents"><AssigneePriorityTasks tasks={priorityTasks} onComplete={onComplete} onOpenTask={onOpenTask} onViewAll={() => onNavigate('tasks')} /><AssigneeSchedule today={today} schedules={schedules ?? content?.schedules ?? []} /></div>
         {course && <section className={`${panel} p-6 sm:max-[1100px]:col-span-2 max-sm:order-6 max-sm:p-4`} aria-label={`${courseName} 업무`}>
           <header className="mb-3 flex items-center justify-between gap-3"><h2 className="m-0 text-lg font-bold">{courseName}</h2><Button onClick={() => setCourse(null)}>접기</Button></header>
           {renderCourse ? renderCourse(course) : <AssigneeCourseTaskRows

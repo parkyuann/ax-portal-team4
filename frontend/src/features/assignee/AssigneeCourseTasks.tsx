@@ -14,7 +14,8 @@ import { AssigneeSummary } from './AssigneeSummary.tsx';
 import searchIcon from '../tasks/assets/task-search.svg';
 import { assigneeApi, assigneeTaskView } from './assigneeApi.ts';
 import type { AssigneeCourse } from './assigneeApi.ts';
-import type { Page, TaskDto } from '../leader/leaderApi.ts';
+import { type Page } from '../../shared/api/page.ts';
+import { type TaskDto } from '../tasks/taskApi.ts';
 
 const pageSize = 5;
 const taskViews = ['all', 'active', 'completed'];

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Select } from 'antd';
-import type { AssigneeHomeContent } from '../../dev/assigneeHomeSeeds.ts';
+import type { AssigneeHomeContent } from './assigneeHomeContent.ts';
 
 export function AssigneeSchedule({ today, schedules }: { today: string; schedules: AssigneeHomeContent['schedules'] }) {
   const [year, setYear] = useState(Number(today.slice(0, 4)));

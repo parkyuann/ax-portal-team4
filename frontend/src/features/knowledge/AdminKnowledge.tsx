@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, AutoComplete, Button, Checkbox, Drawer, Form, Input, InputNumber, Modal, Radio, Select, Table, Tabs } from 'antd';
 import { FeedbackState, StatusTag } from '../../shared/design-system/index.ts';
-import type { Page } from '../leader/leaderApi.ts';
-import type { LeaderDocument } from '../leader/leaderDocuments.ts';
+import type { LeaderDocument } from '../documents/documentApi.ts';
 import { allPages, knowledgeApi, knowledgeErrorMessage, screenPathSuggestions, targetTypeLabels } from './knowledgeApi.ts';
 import type { Intent, IntentExample, IntentTargetType, QaItem } from './knowledgeApi.ts';
 import { knowledgeControls, knowledgePanel, knowledgeTable } from './knowledgeUi.ts';
 import { QuestionEvaluation } from './QuestionEvaluation.tsx';
+import { type Page } from '../../shared/api/page.ts';
 
 const pageSize = 20;
 type Tab = 'intents' | 'qa' | 'evaluation';

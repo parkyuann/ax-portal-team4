@@ -6,15 +6,16 @@ import { LeaderDocuments } from './LeaderDocuments.tsx';
 import { LeaderHome } from './LeaderHome.tsx';
 import { LeaderReviews } from './LeaderReviewViews.tsx';
 import { LeaderMembers } from './LeaderMemberViews.tsx';
-import { LabelContext, useLeaderLoad } from './leaderView.tsx';
-export { LeaderLoadState, LeaderAvatar } from './leaderView.tsx';
+import { LabelContext } from './leaderView.tsx';
+import { useAsyncLoad } from '../../shared/hooks/useAsyncLoad.tsx';
+export { LeaderAvatar } from './leaderView.tsx';
 
 // Authenticated workspace and development preview use the exact same view components.
 // Only their explicitly selected data source differs.
 export function LeaderWorkspace({ source, view, userName, scope, onNavigate }: {
   source: LeaderDataSource; view: string; userName: string; scope: string; onNavigate: (view: string) => void;
 }) {
-  const labels = useLeaderLoad(signal => source.labels(signal), [source]);
+  const labels = useAsyncLoad(signal => source.labels(signal), [source]);
   return <LabelContext.Provider value={labels.data ?? { organizations: [], areas: [] }}>
     <div className={`leader-workspace [--ds-font-body:LeaderPretendard] [--ds-font-heading:LeaderSuite] font-(family-name:--ds-font-body) text-(--ds-text) [&_p]:m-0 [&_h2]:m-0 [&_h2]:font-(family-name:--ds-font-heading)`}>
       {labels.error && <Alert className="mx-14 mt-4" type="warning" title="조직·영역 이름을 불러오지 못했습니다." action={<button onClick={labels.retry}>재시도</button>} />}

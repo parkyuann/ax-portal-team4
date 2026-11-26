@@ -9,10 +9,9 @@ before(async () => {
   globalThis.location = new URL('http://localhost/workspace?view=question-logs');
   globalThis.sessionStorage = { getItem: () => null };
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
-  ({ AdminChatbotLayout: Layout } = await server.ssrLoadModule('/src/dev/AdminChatbotLayout.tsx'));
+  ({ AdminChatbotLayout: Layout } = await server.ssrLoadModule('/src/features/admin/chatbot/AdminChatbotLayout.tsx'));
   ({ AdminQuestionLogs: Logs } = await server.ssrLoadModule('/src/features/knowledge/AdminQuestionLogs.tsx'));
   ({ AdminKnowledge: Knowledge } = await server.ssrLoadModule('/src/features/knowledge/AdminKnowledge.tsx'));
-  ({ QuestionStatisticsPreview: Statistics } = await server.ssrLoadModule('/src/dev/QuestionStatisticsPreview.tsx'));
   ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
 });
 after(async () => { await server?.close(); delete globalThis.location; delete globalThis.sessionStorage; });
@@ -33,12 +32,4 @@ test('답 없음 질문 처리는 필터와 개인정보 안내를 두고 첫 �
 test('지식 관리는 의도·Q&A 탭과 등록 버튼을 표시한다', () => {
   const html = render(Knowledge, { businessId: '10', onNavigate() {} });
   for (const label of ['지식 관리', '의도 · 예시 질문', '등록 Q&amp;A', '+ 의도 등록', '의도 검색']) assert.ok(html.includes(label), label);
-});
-
-test('실데이터 통계는 예시 표시와 조직·영역 필터를 숨긴다', () => {
-  const html = render(Statistics, { businessId: '10', live: true });
-  assert.ok(!html.includes('화면 확인용 예시 데이터'));
-  assert.ok(!html.includes('통계 조직') && !html.includes('통계 영역'));
-  assert.ok(html.includes('통계 분류'));
-  assert.ok(html.includes('조직·영역별 집계는 제공하지 않습니다'));
 });

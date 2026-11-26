@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { transitionTask } from '../src/dev/taskTransitions.ts';
+import { transitionTask } from './fixtures/taskTransitions.ts';
 import { isCompleted } from '../src/features/tasks/taskStatus.ts';
 
 test('일정이 바뀐 완료 업무를 취소하면 현재 마감만 갱신한다', () => {

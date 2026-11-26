@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readHolidays,writeHoliday,deleteHoliday,holidayCalendar,validHolidayDate} from '../src/dev/holidayMock.ts';
-import {calculatePreviewDeadline} from '../src/dev/courseRegistrationResult.ts';
+import {readHolidays,writeHoliday,deleteHoliday,holidayCalendar,validHolidayDate} from '../src/features/courses/preview/holidayMock.ts';
+import {calculatePreviewDeadline} from '../src/features/courses/courseRegistrationResult.ts';
 const storage=()=>{const data=new Map();return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};};
 test('선택 등록 사유를 저장·재조회·수정·삭제할 수 있고 기존 데이터도 읽는다',()=>{
  const s=storage();assert.equal(readHolidays(s)[0].reason,undefined);

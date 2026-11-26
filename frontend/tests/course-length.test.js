@@ -65,7 +65,7 @@ test('상세의 과정 유형은 서버 응답값에 기간 일수와 판정 기
 });
 
 test('개발용 미리보기 저장소도 요청 lengthType을 무시하고 기간으로 구분을 정한다', async () => {
-  const { readPreviewCourses, savePreviewCourse } = await import('../src/dev/coursePreviewStore.ts');
+  const { readPreviewCourses, savePreviewCourse } = await import('../src/features/courses/preview/coursePreviewStore.ts');
   let saved = null;
   const storage = { getItem: () => saved, setItem: (_, value) => { saved = value; } };
   const write = {

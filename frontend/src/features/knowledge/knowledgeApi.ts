@@ -1,7 +1,6 @@
-import { ApiError, request } from '../auth/authApi.ts';
-import { queryString } from '../leader/leaderApi.ts';
-import type { Page } from '../leader/leaderApi.ts';
-import type { LeaderDocument } from '../leader/leaderDocuments.ts';
+import type { LeaderDocument } from '../documents/documentApi.ts';
+import { ApiError, request } from '../../shared/api/http.ts';
+import { queryString, type Page } from '../../shared/api/page.ts';
 
 // API 명세 v0.8.1 §12 NLP01–11, §15 Intent·IntentExample·QA·QuestionLog 모델.
 export type IntentTargetType = 'QA' | 'DOC' | 'SCREEN';

@@ -1,11 +1,14 @@
 import { Button } from 'antd';
 import { useId, useState, type ReactNode } from 'react';
-import { paths, request } from '../auth/authApi.ts';
-import { leaderApi, queryString } from '../leader/leaderApi.ts';
+import { paths } from '../auth/authApi.ts';
 import { leaderUi } from '../leader/leaderUi.ts';
-import { LeaderLoadState, useLabels, useLeaderLoad } from '../leader/leaderView.tsx';
+import { useLabels } from '../leader/leaderView.tsx';
 import { courseDurationDays, courseLengthLabel, LONG_COURSE_DAYS } from './courseLength.ts';
 import type { CourseFields } from './courseWrite.ts';
+import { request } from '../../shared/api/http.ts';
+import { queryString } from '../../shared/api/page.ts';
+import { userApi } from '../users/userApi.ts';
+import { AsyncLoadState, useAsyncLoad } from '../../shared/hooks/useAsyncLoad.tsx';
 
 type Course = CourseFields & { id: string; externalKey: string };
 
@@ -29,11 +32,11 @@ export function CourseSummaryCard({ businessId, courseId }: { businessId: string
   // 모바일(640px 미만)에서만 접을 수 있다. 넓은 화면은 항상 펼쳐 둔다.
   const [open, setOpen] = useState(true);
   const bodyId = useId();
-  const detail = useLeaderLoad(async signal => {
+  const detail = useAsyncLoad(async signal => {
     const course = await request<Course>('/courses/' + encodeURIComponent(courseId), { signal });
     const ids = [...new Set(course.assignees.flatMap(group => group.userIds))];
     // 이름을 못 불러와도 과정 정보는 보여 준다.
-    const names = await Promise.all(ids.map(id => leaderApi.user(id, signal).then(user => [id, user.name] as const, () => [id, ''] as const)));
+    const names = await Promise.all(ids.map(id => userApi.user(id, signal).then(user => [id, user.name] as const, () => [id, ''] as const)));
     return { course, names: new Map(names) };
   }, [courseId]);
 
@@ -49,7 +52,7 @@ export function CourseSummaryCard({ businessId, courseId }: { businessId: string
     <Button type="primary" href={courseEditHref(businessId, courseId)} className="h-9! rounded-lg! px-4! font-bold!">과정 정보 수정</Button>
   </div>;
   const body = (open ? 'grid' : 'hidden') + ' gap-5 sm:grid';
-  if (detail.loading || detail.error) return <section className={leaderUi.card + ' grid gap-5'}>{header}<div id={bodyId} className={body}><LeaderLoadState {...detail} /></div></section>;
+  if (detail.loading || detail.error) return <section className={leaderUi.card + ' grid gap-5'}>{header}<div id={bodyId} className={body}><AsyncLoadState {...detail} /></div></section>;
 
   const { course, names } = detail.data!;
   const days = courseDurationDays(course.startDate, course.endDate);
