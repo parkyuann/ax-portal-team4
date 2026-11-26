@@ -517,7 +517,7 @@ cd backend && ./gradlew test
 
 ### 7.1 성능 측정 (대용량 예시 데이터와 부하 스크립트)
 
-명세의 성능 기준(과정 300개, 할 일 2만 건에서 주요 API 응답 95%가 0.5초 이하)을 재는 방법입니다. **측정 전용 환경에서만 합니다.** 시연·운영 DB에 넣으면 목록과 다음 날 마감 알림에 이 데이터가 섞입니다.
+명세의 성능 기준(과정 300개, 할 일 2만 건에서 주요 API 응답 95%가 0.5초 이하)을 재는 방법입니다. **측정 전용 환경에서만 합니다.** 시연·운영 DB에 넣으면 목록과 다음 날 마감 알림에 이 데이터가 섞입니다. 측정 전용 환경은 다른 장비이거나, 같은 장비라면 운영 스택을 내린(`docker compose stop`) 상태여야 합니다. 운영 스택을 띄운 채 다른 폴더에서 한 벌을 더 띄우면 두 벌의 `backend`가 서로의 `db`에 번갈아 붙어 측정 데이터가 운영 DB에 들어갈 수 있습니다(8절).
 
 ```bash
 seed/load.sh                     # 예시 시드(사업·사용자·과정 20개)가 먼저 있어야 한다
@@ -563,7 +563,7 @@ infra/perf/data.sh clear         # PERF- 과정과 딸린 행만 지운다. 예�
 | Linux에서 업로드 실패(권한) | 업로드 폴더 소유자가 UID 10001이 아님 | 2.2절의 `chown` 명령을 실행합니다. |
 | 경로를 바꿨는데 화면이 안 바뀜 | `BASE_PATH`는 빌드 시 고정 | `up -d --build`로 다시 빌드합니다. |
 | Windows에서 포트를 열 수 없음 | Windows가 예약한 포트 범위 | `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인하고 `.env`의 `*_PORT`를 범위 밖 값으로 바꿉니다. |
-| 같은 장비에서 두 벌을 띄우면 서로 엉킴 | 네트워크 이름이 `ax-portal`로 고정(운영 측 서비스를 붙이기 위함)이라 두 벌이 같은 네트워크와 서비스 이름(`db` 등)을 함께 씀 | 한 장비에는 한 벌만 띄웁니다. |
+| 같은 장비에서 두 벌을 띄우면 서로 엉킴(로그인이 자꾸 풀리고, 데이터가 다른 벌의 DB에 써짐) | 네트워크 이름이 `ax-portal`로 고정(운영 측 서비스를 붙이기 위함)이라 두 벌이 같은 네트워크와 서비스 이름(`db`·`backend`·`nlp`)을 함께 씀. Docker DNS가 같은 이름의 컨테이너 두 개에 번갈아 연결함(2026-11-26 확인: 한 벌의 nginx가 두 `backend`로 요청을 나눠 보내 세션이 끊기고, `backend` 한 개가 두 `db`에 연결됨) | 한 장비에는 한 벌만 띄웁니다. 성능 측정·복구 시험용으로 한 벌을 더 띄워야 하면 먼저 운영 스택을 `docker compose stop`으로 내립니다. 확인: `docker exec <backend 컨테이너> getent ahosts db`에 주소가 하나만 나와야 합니다. |
 | `cloudflared`가 계속 unhealthy | `CLOUDFLARE_TUNNEL_TOKEN`이 틀림, 또는 장비에서 Cloudflare로 나가는 연결이 막힘 | `docker compose -f compose.yaml -f compose.proxy.yaml logs cloudflared`에서 인증·연결 오류를 확인합니다. |
 | 사용자에게 포털 대신 Cloudflare 오류 화면이 보임 | 터널이 끊김(`cloudflared` 중지, 장비·Colima 꺼짐, 나가는 연결 막힘), 또는 터널은 붙었지만 `frontend`가 응답하지 않음 | `docker compose -f compose.yaml -f compose.proxy.yaml ps`로 `cloudflared`와 `frontend`가 healthy인지 확인하고, 아니면 해당 서비스 로그를 봅니다. 장비를 고칠 수 없으면 운영 담당이 사용자에게 공지합니다. |
 | 프록시로 접속하면 로그인이 유지되지 않음 | `BASE_PATH`가 실제 접속 경로와 다름(쿠키 `Path`가 어긋남) | `.env`의 `BASE_PATH`를 접속 경로와 맞추고 `--build`로 다시 빌드합니다. |
