@@ -1,15 +1,26 @@
 package com.axportal.document;
 
 import com.axportal.document.domain.Document;
+import com.axportal.document.domain.SourceType;
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DocumentRepository extends JpaRepository<Document, Long> {
+
+    List<Document> findByBusinessIdAndSourceType(Long businessId, SourceType sourceType);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT d FROM Document d WHERE d.id = :id AND d.fileHash = :hash AND d.version = :version")
+    Optional<Document> lockTransferReference(@Param("id") Long id, @Param("hash") String hash,
+                                             @Param("version") int version);
 
     /**
      * DOC01 목록.

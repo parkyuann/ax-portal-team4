@@ -5,4 +5,5 @@ export { FeedbackState } from './FeedbackState.tsx';
 export { ConfirmDialog } from './ConfirmDialog.tsx';
 export { PageLayout } from './PageLayout.tsx';
 export { AppIcon, iconNames } from './AppIcon.tsx';
-export { CalendarDatePicker } from './CalendarDatePicker.tsx';
+export { CalendarDateField, CalendarDatePicker, CalendarRangePicker } from './CalendarDatePicker.tsx';
+export { useMediaQuery } from './useMediaQuery.ts';

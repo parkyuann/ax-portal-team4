@@ -1,5 +1,5 @@
 import type { Task } from './types.ts';
-import { isCompleted } from './taskStatus.ts';
+import { isCompleted, isLeaderConfirmed } from './taskStatus.ts';
 import { compareTaskDueDates, formatTaskDate } from './taskDates.ts';
 
 export function koreaDate(now = new Date()) {
@@ -28,7 +28,7 @@ export function taskOverview(tasks: Task[], today: string) {
     overdue: active.filter(task => taskDeadlineState(task, today) === 'overdue').length,
     dueToday: active.filter(task => taskDeadlineState(task, today) === 'today').length,
     pendingReview: tasks.filter(task => task.status === '승인 대기').length,
-    reviewed: tasks.filter(task => task.status === '완료 · 승인').length,
+    reviewed: tasks.filter(isLeaderConfirmed).length,
     priority: [...active].filter(task => ['overdue', 'today'].includes(taskDeadlineState(task, today)))
       .sort((a, b) => compareTaskDueDates(a, b, true)),
     courses: [...new Set(tasks.map(task => task.course))].map(name => {
@@ -42,4 +42,14 @@ export function deadlineAdjustment(task: Task) {
   if (!task.rawDate || !task.dueDate || task.rawDate === task.dueDate ||
       formatTaskDate(task.rawDate) === '마감 없음' || formatTaskDate(task.dueDate) === '마감 없음') return null;
   return `원래 기한 ${formatTaskDate(task.rawDate)} → 영업일 마감 ${formatTaskDate(task.dueDate)}${task.shiftReason ? ` · ${task.shiftReason}` : ''}`;
+}
+
+/** 할 일 상세의 마감 조정 문구. 당긴 일수가 있으면 사유와 함께 "원래 기한 · 사유 → 직전 영업일로 N일 당김" 형식입니다. */
+export function deadlineNotice(task: Task) {
+  const adjustment = deadlineAdjustment(task);
+  if (!adjustment || !task.rawDate || !task.dueDate) return adjustment;
+  const pulledDays = (Date.parse(task.rawDate) - Date.parse(task.dueDate)) / 86_400_000;
+  if (!(pulledDays > 0)) return adjustment;
+  const reason = task.shiftReason ? `${task.shiftReason} → ` : '';
+  return `원래 기한 ${formatTaskDate(task.rawDate).replace('.', '. ').replace('(', '.(')} · ${reason}직전 영업일로 ${pulledDays}일 당김`;
 }

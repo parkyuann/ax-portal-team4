@@ -4,13 +4,13 @@ import { CalendarDatePicker } from '../../shared/design-system/index.ts';
 import { useRef, useState } from 'react';
 import { CourseCreationConfirmation } from './CourseCreationConfirmation.tsx';
 import type { SchedulePreview } from './courseSchedulePreview.ts';
+import { courseDurationSummary, LONG_COURSE_DAYS } from './courseLength.ts';
 import {
   areas as previewAreas, organizations as previewOrganizations, users as previewUsers, type CourseFields, type CourseSaveResult,
 } from './courseWrite.ts';
 import backIcon from './course-form-back.svg';
-import calendarIcon from './course-form-calendar.svg';
 
-type FormValues = Omit<CourseFields, 'assignees'> & {
+type FormValues = Omit<CourseFields, 'assignees' | 'lengthType'> & {
   externalKey: string;
   assignments?: Record<string, string[]>;
 };
@@ -21,7 +21,7 @@ const dateFieldProps = {
   getValueProps: (value?: string) => ({ value: value ? dayjs(value) : null }),
   getValueFromEvent: (value: dayjs.Dayjs | null) => value?.format('YYYY-MM-DD') ?? '',
 };
-const card = 'min-w-0 rounded-xl! bg-(--ds-overlay)! [&_.ant-card-head]:border-b-0!';
+const card = 'min-w-0 rounded-xl! bg-(--ds-workspaceSurface)! [&_.ant-card-head]:border-b-0!';
 
 export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBack, onCheckKey, onPreview }: {
   lookup?: { areas: Option[]; organizations: Option[]; users: Option[]; orgLeaders?: Record<string, string[]>; areaLeaders?: Record<string, string[]> };
@@ -47,6 +47,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
   const endDate = Form.useWatch('endDate', form);
   const orgUnitId = Form.useWatch('orgUnitId', form);
   const externalKey = Form.useWatch('externalKey', form);
+  const durationSummary = courseDurationSummary(startDate, endDate);
   const periodChanged = initial && ((startDate ?? initial.startDate) !== initial.startDate || (endDate ?? initial.endDate) !== initial.endDate);
 
   async function checkKey() {
@@ -68,7 +69,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
       const result = await onSave(fields);
       setPending(undefined);
       if ('code' in result) {
-        if (result.field && result.field !== 'assignees' && result.field !== 'businessId') {
+        if (result.field && result.field !== 'assignees' && result.field !== 'businessId' && result.field !== 'lengthType') {
           form.setFields([{ name: result.field, errors: [result.message] }]);
           form.scrollToField(result.field, { focus: true });
         } else setError(result.message);
@@ -82,7 +83,9 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
     }
   }
 
-  function submit({ assignments, ...fields }: FormValues) {
+  function submit(values: FormValues) {
+    // 길이 구분은 서버가 기간으로 정하므로 보내지 않는다(수정 화면 초기값에 남아 있어도 뺀다).
+    const { assignments, lengthType: _ignored, ...fields } = values as FormValues & Pick<CourseFields, 'lengthType'>;
     const input: CourseInput = {
       ...fields, name: fields.name.trim(), externalKey: fields.externalKey.trim(),
       assignees: Object.entries(assignments ?? {}).flatMap(([areaId, userIds]) => userIds?.length ? [{ areaId, userIds }] : []),
@@ -96,8 +99,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
   const keyMessage = keyCheck && keyCheck.key === externalKey?.trim() ? keyCheck.duplicate === undefined
     ? '중복 여부를 조회하지 못했습니다.' : keyCheck.duplicate ? '이미 사용 중인 외부 키입니다.' : '✓ 사용 가능한 외부 키입니다.' : undefined;
   const pickerProps = {
-    className: 'w-full', format: 'YYYY. MM. DD.',
-    suffixIcon: <img src={calendarIcon} alt="" className="[[data-theme=dark]_&]:invert" />,
+    className: 'w-full',
   };
 
   return <div className="mx-auto w-full max-w-[1624px]">
@@ -108,10 +110,10 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
         <h1 className="m-0 text-[28px] leading-10 font-bold">{initial ? '과정 정보 수정' : '과정 등록'}</h1>
         <p className="m-0 text-xs text-(--ds-secondary)">{initial ? '과정 정보와 담당자 배정을 수정합니다.' : '새 과정을 등록하고 자동 생성할 업무의 담당자를 지정합니다.'}</p>
       </header>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 md:max-xl:gap-3 md:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
         <Card title="1. 과정 기본 정보" extra={<span className="text-xs text-(--ds-secondary)">* 필수 입력</span>} className={card}>
           <Form.Item name="name" label="과정명" rules={[{ required: true, whitespace: true, message: '과정명을 입력해 주세요.' }]}><Input maxLength={200} /></Form.Item>
-          <div className="grid gap-x-4 sm:grid-cols-2">
+          <div className="grid gap-x-3 sm:grid-cols-2 sm:max-[960px]:grid-cols-1 [&_.ant-picker]:min-w-0 [&_.ant-picker-input]:min-w-0">
             <Form.Item name="startDate" label="시작일" rules={required} {...dateFieldProps}><CalendarDatePicker {...pickerProps} /></Form.Item>
             <Form.Item name="endDate" label="종료일" {...dateFieldProps} dependencies={['startDate']} rules={[...required, ({ getFieldValue }) => ({
               validator: (_, value) => !value || !getFieldValue('startDate') || value >= getFieldValue('startDate')
@@ -131,16 +133,16 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
             <Form.Item name="capacity" label="정원" rules={[...required, {
               type: 'integer', min: 0, message: '정원은 0 이상의 정수여야 합니다.',
             }]}><InputNumber className="w-full" controls={false} /></Form.Item>
-            <Form.Item name="lengthType" label="과정 유형" rules={required}>
-              <Select options={[{ value: 'LONG', label: '장기' }, { value: 'SHORT', label: '단기' }]} />
+            <Form.Item label="과정 유형" extra={`기간(시작일·종료일 포함)이 ${LONG_COURSE_DAYS}일 이상이면 장기, 미만이면 단기로 자동 판정됩니다.`}>
+              <Input readOnly aria-live="polite" value={durationSummary ?? ''} placeholder="시작일과 종료일을 선택하면 표시됩니다." />
             </Form.Item>
           </div>
         </Card>
         <div className="grid min-w-0 gap-5">
           <Card title="2. 담당자 지정" className={card}>
             <Form.Item name="orgUnitId" label="소속 조직" rules={required}><Select options={organizations} /></Form.Item>
-            <Table<Option> size="middle" rowKey="value" dataSource={areas} pagination={false} scroll={{ x: 440 }}
-              className="[&_.ant-table-thead_th]:bg-(--ds-primaryBg)! [&_.ant-table-thead_th]:text-xs"
+            <Table<Option> size="middle" rowKey="value" dataSource={areas} pagination={false} scroll={{ x: 250 }}
+              className="[&_.ant-table-thead_th]:bg-(--ds-brandTintOnSurface)! [&_.ant-table-thead_th]:text-xs"
               columns={[
                 { title: '업무 영역', render: (_, area) => <strong>{area.label}</strong> },
                 { title: '배정 담당자', width: '48%', render: (_, area) => <Form.Item name={['assignments', area.value]} noStyle>
@@ -152,7 +154,7 @@ export function CourseForm({ initial, listHref, cancelHref, onSave, lookup, onBa
           </Card>
           {periodChanged && <Alert type="warning" showIcon title="기간을 변경하면 완료된 할 일은 유지되고 미완료 할 일의 마감이 재계산됩니다." />}
           {error && <Alert type="error" showIcon title={error} />}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 max-sm:[&_.ant-btn]:min-h-11">
             {initial && <Button disabled={saving} href={onBack ? undefined : cancelHref} onClick={onBack}>취소</Button>}
             <Button type="primary" htmlType="submit" loading={saving}>{initial ? '변경 저장' : '과정 생성'}</Button>
           </div>

@@ -4,7 +4,8 @@ import com.axportal.common.error.ApiException;
 import com.axportal.common.error.ErrorCode;
 
 /**
- * NLP 호출 실패. 503 SERVICE_UNAVAILABLE로 나간다.
+ * NLP 호출 실패. 지금은 색인 스케줄러(DocumentIndexService)가 잡아 다음 회차에 다시
+ * 보내므로 HTTP 응답으로 나가지 않는다. 응답까지 올라오면 503 SERVICE_UNAVAILABLE이다.
  *
  * ApiException을 상속해 GlobalExceptionHandler의 handleApi가 그대로 받는다.
  * 전용 핸들러를 두면 common.error가 이 패키지를 알아야 해서 방향이 뒤집힌다.

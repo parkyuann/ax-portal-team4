@@ -16,7 +16,7 @@ export function LeaderWorkspace({ source, view, userName, scope, onNavigate }: {
 }) {
   const labels = useLeaderLoad(signal => source.labels(signal), [source]);
   return <LabelContext.Provider value={labels.data ?? { organizations: [], areas: [] }}>
-    <div className={`leader-workspace ${ui.theme} [--ds-font-body:LeaderPretendard] [--ds-font-heading:LeaderSuite] font-(family-name:--ds-font-body) text-(--ds-text) [&_p]:m-0 [&_h2]:m-0 [&_h2]:font-(family-name:--ds-font-heading)`}>
+    <div className={`leader-workspace [--ds-font-body:LeaderPretendard] [--ds-font-heading:LeaderSuite] font-(family-name:--ds-font-body) text-(--ds-text) [&_p]:m-0 [&_h2]:m-0 [&_h2]:font-(family-name:--ds-font-heading)`}>
       {labels.error && <Alert className="mx-14 mt-4" type="warning" title="조직·영역 이름을 불러오지 못했습니다." action={<button onClick={labels.retry}>재시도</button>} />}
       {source.mode === 'mock' && <span className="sr-only" role="note">예시 데이터 · 서버에 저장되지 않습니다.</span>}
       {view === 'home' ? <LeaderHome source={source} userName={userName} scope={scope} onNavigate={onNavigate} />

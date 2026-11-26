@@ -222,7 +222,6 @@ const created = await api('/admin/courses', {
     startDate: '2026-11-30',
     endDate: '2027-05-28',
     capacity: 30,
-    lengthType: 'LONG',
     orgUnitId: 'O-1',
     assignees: [{ areaId: 'A-1', userIds: ['U-1', 'U-2'] }],
   },
@@ -239,7 +238,7 @@ const changed = await api(
 // changed.course, changed.recalculatedCount, changed.preservedCompletedCount
 ```
 
-assignees를 PATCH에 보내면 배정 전체를 교체합니다. 생략하면 유지합니다. externalKey는 사업 내에서 유일하며 생성 후 PATCH로 변경하지 않습니다. 마감은 서버가 계산합니다.
+assignees를 PATCH에 보내면 배정 전체를 교체합니다. 생략하면 유지합니다. externalKey는 시스템 전체에서 고유하며 생성 후 PATCH로 변경하지 않습니다. 마감은 서버가 계산합니다.
 
 ## 7. CSV 미리보기 → 적용
 

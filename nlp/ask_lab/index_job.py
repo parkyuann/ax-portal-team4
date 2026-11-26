@@ -77,7 +77,8 @@ def store_index(database_url, request, page_count, chunks, vectors):
     with psycopg.connect(database_url, connect_timeout=5) as connection:
         document = connection.execute(
             """
-            SELECT file_version, file_hash
+            SELECT COALESCE(pending_file_version, file_version),
+                   COALESCE(pending_file_hash, file_hash)
             FROM documents
             WHERE id = %s AND source_type = 'FILE' AND file_removed_at IS NULL
             FOR SHARE

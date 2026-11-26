@@ -1,5 +1,5 @@
 import { formatTaskDate } from '../tasks/taskDates.ts';
-import { taskStatusLabel } from '../tasks/taskStatus.ts';
+import { isProgressStatus, taskStatusLabel } from '../tasks/taskStatus.ts';
 import type { Task } from '../tasks/types.ts';
 import { useState } from 'react';
 import { Button, Card, Modal } from 'antd';
@@ -36,7 +36,7 @@ export function LeaderCourseProgress({ courses, tasks }: { courses: { courseId: 
             <tbody>{rows.map(task => <tr key={task.id}>
               <th scope="row">{task.title}</th>
               <td>{task.dueDate ? <time dateTime={task.dueDate}>{formatTaskDate(task.dueDate)}</time> : '마감 없음'}</td>
-              <td><StatusTag tone={task.tone}>{taskStatusLabel(task.status)}</StatusTag></td>
+              <td><StatusTag lightProgress={isProgressStatus(task.status)} tone={task.tone}>{taskStatusLabel(task.status)}</StatusTag></td>
             </tr>)}</tbody>
           </table>
         </div> : <FeedbackState state="empty" title="표시할 업무가 없습니다." />}

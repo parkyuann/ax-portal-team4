@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { koreaDate, presentTask, taskOverview, deadlineAdjustment } from '../src/features/tasks/taskOverview.ts';
+import { koreaDate, presentTask, taskOverview, deadlineAdjustment, deadlineNotice } from '../src/features/tasks/taskOverview.ts';
 import { transitionTask } from '../src/dev/taskTransitions.ts';
 
 const today = '2026-11-17';
@@ -54,4 +54,11 @@ test('실제 조정된 날짜만 원래 기한과 영업일 마감, 사유를 �
   assert.equal(deadlineAdjustment({ ...task, rawDate: task.dueDate, shiftReason: '이전 사유' }), null);
   assert.equal(deadlineAdjustment({ ...task, rawDate: null }), null);
   assert.match(deadlineAdjustment({ ...task, rawDate: '2026-11-17', shiftReason: '회사 휴무일' }), /원래 기한.*11.17.*영업일 마감.*11.16.*회사 휴무일/);
+});
+
+test('F05 할 일 상세 마감 조정 문구에 원래 기한과 당긴 사유를 함께 표시한다', () => {
+  const task = { id: 't', title: '업무 1', course: '과정 1', area: '영역 1', status: '미완료', rawDate: '2026-12-25', dueDate: '2026-12-24' };
+  assert.equal(deadlineNotice({ ...task, shiftReason: '공휴일' }), '원래 기한 12. 25.(금) · 공휴일 → 직전 영업일로 1일 당김');
+  assert.equal(deadlineNotice(task), '원래 기한 12. 25.(금) · 직전 영업일로 1일 당김');
+  assert.equal(deadlineNotice({ ...task, rawDate: task.dueDate, shiftReason: '공휴일' }), null);
 });

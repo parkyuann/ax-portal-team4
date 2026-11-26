@@ -8,7 +8,9 @@ import com.axportal.common.security.BusinessAccessGuard;
 import com.axportal.document.domain.Document;
 import com.axportal.document.domain.SourceType;
 import com.axportal.document.dto.DocumentResponse;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -38,6 +40,7 @@ public class DocumentQueryService {
     private final DocumentRepository documentRepository;
     private final BusinessAccessGuard businessAccessGuard;
     private final AdminGuard adminGuard;
+    private final DocumentEditions documentEditions;
 
     /** DOC01. businessId는 필수다. */
     public PageResponse<DocumentResponse> list(Long actorId, String businessId, String q,
@@ -55,8 +58,10 @@ public class DocumentQueryService {
                 keywordPattern(q),
                 PageRequest.of(page - 1, size));
 
+        Map<Long, DocumentEditions.State> states = documentEditions.states(
+                found.getContent().stream().map(Document::getId).toList());
         return PageResponse.of(found, found.getContent().stream()
-                .map(this::toResponse)
+                .map(document -> toResponse(document, states.get(document.getId())))
                 .toList());
     }
 
@@ -65,7 +70,7 @@ public class DocumentQueryService {
         Document document = documentRepository.findById(pathId(documentId))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         requireVisible(actorId, document);
-        return toResponse(document);
+        return describe(document);
     }
 
     /**
@@ -102,10 +107,10 @@ public class DocumentQueryService {
 
     /** 다른 서비스가 만든 문서를 그대로 응답으로 바꿀 때 쓴다. */
     public DocumentResponse describe(Document document) {
-        return toResponse(document);
+        return toResponse(document, documentEditions.states(List.of(document.getId())).get(document.getId()));
     }
 
-    private DocumentResponse toResponse(Document d) {
+    private DocumentResponse toResponse(Document d, DocumentEditions.State editionState) {
         return new DocumentResponse(
                 String.valueOf(d.getId()),
                 String.valueOf(d.getBusinessId()),
@@ -122,7 +127,8 @@ public class DocumentQueryService {
                 d.getFileRemovedAt(),
                 d.isActive(),
                 d.getVersion(),
-                d.getCreatedAt());
+                d.getCreatedAt(),
+                editionState);
     }
 
     /**

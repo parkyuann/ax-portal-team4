@@ -18,6 +18,8 @@ import java.util.List;
  * 보내지 않은 필드는 그대로 둔다. 템플릿 수정(TPL04)과 달리 명시 null로 해제하는
  * 필드가 없어 세터 호출 여부 플래그가 필요 없다. 여기 필드는 전부 DB에서 NOT NULL이고,
  * assignees는 null이 "생략"이라 유지로 읽으면 된다.
+ *
+ * lengthType은 받아도 쓰지 않는다. 서버가 기간으로 정한다(운영 측 질의응답 42번).
  */
 public record CoursePatchRequest(
         @Size(max = 200) String name,

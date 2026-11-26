@@ -1,6 +1,7 @@
 import { request } from '../auth/authApi.ts';
 import type { RoleAssignment, UserStatus } from '../auth/types.ts';
 import type { Task, TaskLog } from '../tasks/types.ts';
+import { shiftReasonLabel } from '../tasks/shiftReasons.ts';
 
 export interface Page<T> { items: T[]; page: number; size: number; totalElements: number; totalPages: number }
 export interface LeaderCounts { total: number; done: number; overdue: number; dueSoon: number; awaitingReview: number }
@@ -33,14 +34,24 @@ export const leaderApi = {
   detail: (taskId: string, signal?: AbortSignal) => request<TaskDetail>(`/tasks/${id(taskId)}`, { signal }),
   courseTasks: (courseId: string, page: number, signal?: AbortSignal) => request<Page<TaskDto>>(`/courses/${id(courseId)}/tasks?` + queryString({ page, size: 6 }), { signal }),
   review: (taskId: string, version: number, idempotencyKey: string) => request<TaskDto>(`/tasks/${id(taskId)}/review`, { method: 'POST', body: { version }, idempotencyKey }),
+  cancel: (taskId: string, version: number, memo: string, idempotencyKey: string) => request<TaskDto>(`/tasks/${id(taskId)}/cancel`, { method: 'POST', body: { version, memo }, idempotencyKey }),
   users: (query: { status?: UserStatus; q?: string; orgUnitId?: string; areaId?: string; page?: number; size?: number }, signal?: AbortSignal) => request<Page<UserDto>>('/users?' + queryString(query), { signal }),
   user: (userId: string, signal?: AbortSignal) => request<UserDto>(`/users/${id(userId)}`, { signal }),
   approve: (userId: string, body: ApprovalInput) => request<UserDto>(`/users/${id(userId)}/approve`, { method: 'POST', body }),
   reject: (userId: string, reason: string, version: number) => request<RejectionResult>(`/users/${id(userId)}/reject`, { method: 'POST', body: { reason: reason.trim(), version } }),
 };
-export function toTaskView({ task, logs }: TaskDetail): Task {
+/** 서버 Task에는 담당자 이름이 없고 assigneeIds만 있어, 화면이 알고 있는 이름으로 담당자 칸 문구를 만든다. */
+export function assigneeLabel(ids: readonly string[] | undefined, names: ReadonlyMap<string, string>) {
+  if (!ids?.length) return '미배정';
+  const known = ids.flatMap(id => names.get(id) || []);
+  if (!known.length) return undefined;
+  const unknown = ids.length - known.length;
+  return known.join(' · ') + (unknown ? ` 외 ${unknown}명` : '');
+}
+export function toTaskView({ task, logs }: TaskDetail, names?: ReadonlyMap<string, string>): Task {
   return { id: task.id, title: task.title, course: task.courseName, area: task.areaId, dueDate: task.dueDate,
-    baseDate: task.baseDate, rawDate: task.rawDate, offset: task.offset, shiftReason: task.shiftReasons.join(' · '),
+    ...(names && { assigneeName: assigneeLabel(task.assigneeIds, names) }),
+    baseDate: task.baseDate, rawDate: task.rawDate, offset: task.offset, shiftReason: shiftReasonLabel(task.shiftReasons),
     status: task.status === 'DONE' ? task.needsReview && !task.reviewedAt ? '승인 대기' : '완료' : task.deadlineState === 'OVERDUE' ? '마감 지남' : '미완료',
     needsReview: task.needsReview, reviewedAt: task.reviewedAt, permissions: task.permissions, logs,
     documentId: task.documentId, overdue: task.deadlineState === 'OVERDUE' };

@@ -4,9 +4,13 @@ import com.axportal.ask.NlpSearchClient.IntentHit;
 import com.axportal.ask.NlpSearchClient.NlpSearchException;
 import com.axportal.ask.NlpSearchClient.PassageHit;
 import com.axportal.ask.NlpSearchClient.SearchResult;
+import com.axportal.common.error.ApiException;
+import com.axportal.common.error.ErrorCode;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -25,12 +30,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,7 +49,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * NLP 검색은 목으로 바꾼다. 점수와 후보를 테스트가 정해서 분기를 하나씩 본다.
  * 목에 아무것도 정하지 않으면 null이 돌아와 503이 되므로, 각 테스트가 결과를 정한다.
  */
-@SpringBootTest(properties = "app.auth.mode=demo")
+@SpringBootTest(properties = {
+        "app.auth.mode=demo",
+        // 점수 기준은 이 테스트가 고정한다. 셸의 환경변수(ASK_*)가 남아 있어도 결과가 바뀌지 않는다.
+        "app.ask.direct-answers-enabled=true",
+        "app.ask.candidate-threshold=0.4",
+        "app.ask.passage-threshold=0.4"
+})
 @AutoConfigureMockMvc
 @Sql("/permission-fixture.sql")
 @Transactional
@@ -49,6 +64,7 @@ class AskTest {
     @Autowired MockMvc mockMvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
+    @Autowired AskService askService;
     @MockitoBean NlpSearchClient nlpSearchClient;
 
     private void flush() {
@@ -122,6 +138,27 @@ class AskTest {
                 Long.class, businessId, key);
     }
 
+    private Long indexDocument(Long documentId, int fileVersion, String excerpt) {
+        Long indexVersionId = jdbc.queryForObject("""
+                INSERT INTO document_index_versions
+                    (document_id, file_version, embedding_model, embedding_model_revision,
+                     embedding_dim, chunk_count, page_count, completed_at)
+                VALUES (?, ?, 'test', 'test', 384, 1, 3, now())
+                RETURNING id
+                """, Long.class, documentId, fileVersion);
+        jdbc.update("""
+                INSERT INTO document_chunks
+                    (index_version_id, document_id, page_no, chunk_no, excerpt,
+                     start_offset, end_offset, token_count, embedding)
+                VALUES (?, ?, 3, 1, ?, 0, 1, 1, CAST(? AS vector))
+                """, indexVersionId, documentId, excerpt,
+                "[1," + "0,".repeat(382) + "0]");
+        jdbc.update("""
+                UPDATE documents SET current_index_version_id = ?, file_version = ? WHERE id = ?
+                """, indexVersionId, fileVersion, documentId);
+        return indexVersionId;
+    }
+
     private Long insertScreenIntent(Long businessId, String key, String name, boolean active) {
         jdbc.update("""
                 INSERT INTO intents (business_id, intent_key, name, target_type,
@@ -158,7 +195,7 @@ class AskTest {
      */
     private void willReturn(List<IntentHit> intents, List<PassageHit> passages) {
         doReturn(new SearchResult(intents, passages, "model-1", "content-1"))
-                .when(nlpSearchClient).search(any(), any());
+                .when(nlpSearchClient).search(any());
     }
 
     private ResultActions ask(MockHttpSession session, Object businessId, String question)
@@ -168,6 +205,90 @@ class AskTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"businessId":"%s","question":"%s"}""".formatted(businessId, question))
+                .with(csrf()));
+    }
+
+    private ResultActions evaluate(MockHttpSession session, String question) throws Exception {
+        return mockMvc.perform(post("/api/admin/ask-evaluation")
+                .session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"businessId":"%s","question":"%s"}""".formatted(businessId(), question))
+                .with(csrf()));
+    }
+
+    @Test
+    void 평가는_관리자만_실행하고_질문_로그를_만들지_않는다() throws Exception {
+        Long intent = insertScreenIntent(businessId(), "EVAL-SCREEN", "평가용 업무 화면", true);
+        willReturn(List.of(new IntentHit(intent, 0.85)), List.of());
+        MockHttpSession admin = login("t-admin@example.com", "테스트관리자");
+        evaluate(user(), "할 일을 보고 싶어요").andExpect(status().isForbidden());
+        evaluate(admin, "연락처 010-1234-5678")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.privacyWarning").value(true))
+                .andExpect(jsonPath("$.rankedIntents").isEmpty());
+        evaluate(admin, "할 일을 보고 싶어요")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.privacyWarning").value(false))
+                .andExpect(jsonPath("$.rankedIntents[0].intentKey").value("EVAL-SCREEN"))
+                .andExpect(jsonPath("$.rankedIntents[0].resultType").value("SCREEN"))
+                .andExpect(jsonPath("$.thresholds.answerThreshold").value(0.8));
+        verify(nlpSearchClient, times(1)).search(any());
+        assertThat(logCount()).isZero();
+    }
+
+    @Test
+    void 평가에서_NLP의_개인정보_거부도_경고로_집계한다() throws Exception {
+        given(nlpSearchClient.search(any()))
+                .willThrow(new ApiException(ErrorCode.PERSONAL_DATA_DETECTED));
+
+        evaluate(login("t-admin@example.com", "테스트관리자"), "평가용 질문")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.privacyWarning").value(true))
+                .andExpect(jsonPath("$.rankedIntents").isEmpty());
+        assertThat(logCount()).isZero();
+    }
+
+    @Test
+    void 관리자가_저장한_기준값을_실제_질문과_평가에_적용하고_충돌을_거절한다() throws Exception {
+        Long intent = insertScreenIntent(businessId(), "THRESHOLD-SCREEN", "기준값 검수 화면", true);
+        willReturn(List.of(new IntentHit(intent, 0.85)), List.of());
+        MockHttpSession admin = login("t-admin@example.com", "테스트관리자");
+        MockHttpSession employee = user();
+        String path = "/api/admin/ask-evaluation/threshold";
+
+        mockMvc.perform(get(path).session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answerThreshold").value(0.8))
+                .andExpect(jsonPath("$.version").value(0));
+        mockMvc.perform(get(path).session(employee)).andExpect(status().isForbidden());
+        saveThreshold(employee, "0.9", 0).andExpect(status().isForbidden());
+        saveThreshold(admin, "1.1", 0).andExpect(status().isUnprocessableContent());
+
+        ask(employee, businessId(), "업무 화면을 보여 주세요")
+                .andExpect(jsonPath("$.resultType").value("SCREEN"));
+        saveThreshold(admin, "0.9", 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+        ask(employee, businessId(), "업무 화면을 보여 주세요")
+                .andExpect(jsonPath("$.resultType").value("CANDIDATES"));
+        evaluate(admin, "업무 화면을 보여 주세요")
+                .andExpect(jsonPath("$.thresholds.answerThreshold").value(0.9));
+
+        saveThreshold(admin, "0.7", 0).andExpect(status().isConflict());
+        saveThreshold(admin, "0.7", 1)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+        ask(employee, businessId(), "업무 화면을 보여 주세요")
+                .andExpect(jsonPath("$.resultType").value("SCREEN"));
+        assertThat(logCount()).isEqualTo(3);
+    }
+
+    private ResultActions saveThreshold(MockHttpSession session, String threshold, int version) throws Exception {
+        return mockMvc.perform(put("/api/admin/ask-evaluation/threshold")
+                .session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"answerThreshold\":%s,\"version\":%s}".formatted(threshold, version))
                 .with(csrf()));
     }
 
@@ -200,6 +321,90 @@ class AskTest {
     private Long logCount() {
         flush();
         return jdbc.queryForObject("SELECT count(*) FROM question_logs", Long.class);
+    }
+
+    @Test
+    void 시행일_이전판과_예정판은_검색에서_빠지고_사용자는_이전판을_열람할_수_있다() throws Exception {
+        Long business = businessId();
+        Long previous = insertDocument(business, "이전 운영안", true);
+        Long current = insertDocument(business, "현재 운영안", true);
+        Long future = insertDocument(business, "다음 운영안", true);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        jdbc.update("UPDATE documents SET effective_date = ? WHERE id = ?", today.minusDays(1), previous);
+        jdbc.update("UPDATE documents SET effective_date = ? WHERE id = ?", today, current);
+        jdbc.update("UPDATE documents SET effective_date = ? WHERE id = ?", today.plusDays(1), future);
+        Long oldIndex = indexDocument(previous, 1, "이전 판 원문");
+        Long currentIndex = indexDocument(current, 1, "현재 판 원문");
+        indexDocument(future, 1, "미래 판 원문");
+        Long oldQa = insertQa(business, "QA-PREVIOUS", "이전 판 답변", previous, 3, true);
+        Long oldIntent = insertQaIntent(business, "OLD-EDITION", oldQa, true);
+        Long currentIntent = insertDocIntent(business, "CURRENT-EDITION", current);
+
+        mockMvc.perform(put("/api/admin/document-editions")
+                        .session(login("t-admin@example.com", "테스트관리자")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"businessId":"%s","key":"operations","name":"운영안",
+                                 "documentIds":["%s","%s","%s"],"version":0}
+                                """.formatted(business, previous, current, future)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.editions[0].state").value("FUTURE"))
+                .andExpect(jsonPath("$.editions[1].state").value("CURRENT"))
+                .andExpect(jsonPath("$.editions[2].state").value("PREVIOUS"));
+
+        MockHttpSession session = user();
+        mockMvc.perform(get("/api/documents/" + previous).session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.editionState").value("PREVIOUS"));
+        willReturn(List.of(new IntentHit(oldIntent, 0.98), new IntentHit(currentIntent, 0.9)),
+                List.of(new PassageHit(previous, 3, "이전 판 원문", 0.99, oldIndex, 1),
+                        new PassageHit(current, 3, "현재 판 원문", 0.84, currentIndex, 1)));
+        ask(session, business, "운영안 확인")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultType").value("DOCUMENTS"))
+                .andExpect(jsonPath("$.citations[0].documentId").value(current.toString()))
+                .andExpect(jsonPath("$.citations[0].excerpt").value("현재 판 원문"));
+        verify(nlpSearchClient).search(argThat(request -> request.allowedDocumentIds().equals(List.of(current))));
+    }
+
+    @Test
+    void 문서_후보를_선택하면_현재_색인의_검색_구절을_되살린다() throws Exception {
+        Long businessId = businessId();
+        Long document = insertDocument(businessId, "색인 문서", true);
+        Long intent = insertDocIntent(businessId, "DOC-CITATION", document);
+        Long index = indexDocument(document, 1, "문서의 세 번째 쪽 원문");
+        willReturn(List.of(new IntentHit(intent, 0.7)),
+                List.of(new PassageHit(document, 3, "문서의 세 번째 쪽 원문", 0.8, index, 1)));
+        MockHttpSession session = user();
+        String logId = askOk(session, "문서 규칙을 찾아줘");
+        reload();
+
+        select(session, logId, intent)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultType").value("DOCUMENTS"))
+                .andExpect(jsonPath("$.citations[0].page").value(3))
+                .andExpect(jsonPath("$.citations[0].excerpt").value("문서의 세 번째 쪽 원문"))
+                .andExpect(jsonPath("$.citations[0].fileVersion").value(1));
+    }
+
+    @Test
+    void 문서_교체_후_이전_색인의_구절을_후보_선택_결과에서_제외한다() throws Exception {
+        Long businessId = businessId();
+        Long document = insertDocument(businessId, "교체 문서", true);
+        Long intent = insertDocIntent(businessId, "DOC-REPLACED", document);
+        Long firstIndex = indexDocument(document, 1, "교체 전 원문");
+        willReturn(List.of(new IntentHit(intent, 0.7)),
+                List.of(new PassageHit(document, 3, "교체 전 원문", 0.8, firstIndex, 1)));
+        MockHttpSession session = user();
+        String logId = askOk(session, "교체 문서를 찾아줘");
+        indexDocument(document, 2, "교체 후 원문");
+        reload();
+
+        select(session, logId, intent)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.citations[0].page").value(1))
+                .andExpect(jsonPath("$.citations[0].excerpt").value(""))
+                .andExpect(jsonPath("$.citations[0].fileVersion").value(2));
     }
 
     // =====================================================
@@ -248,7 +453,7 @@ class AskTest {
 
         ask(session, other, "질문").andExpect(status().isForbidden());
         ask(session, 999999, "질문").andExpect(status().isForbidden());
-        verify(nlpSearchClient, never()).search(any(), any());
+        verify(nlpSearchClient, never()).search(any());
         assertThat(logCount()).isZero();
     }
 
@@ -266,7 +471,7 @@ class AskTest {
     }
 
     @Test
-    @DisplayName("개인정보 패턴이 있으면 422이고 로그도 NLP 호출도 없다")
+    @DisplayName("개인정보 패턴이 있으면 422이고 NLP 호출은 없다")
     void 개인정보는_거절한다() throws Exception {
         MockHttpSession session = user();
 
@@ -281,8 +486,47 @@ class AskTest {
                     .andExpect(jsonPath("$.error.code").value("PERSONAL_DATA_DETECTED"))
                     .andExpect(jsonPath("$.error.fields[0].field").value("question"));
         }
-        verify(nlpSearchClient, never()).search(any(), any());
-        assertThat(logCount()).isZero();
+        verify(nlpSearchClient, never()).search(any());
+        // 답은 하지 않고, 가린 질문만 답 없음으로 남긴다. 5건 모두 기록된다
+        assertThat(logCount()).isEqualTo(5L);
+    }
+
+    @Test
+    @DisplayName("개인정보가 있는 질문은 가려서 답 없음으로 기록하고 원문은 남기지 않는다")
+    void 개인정보_질문은_가려서_기록한다() throws Exception {
+        MockHttpSession session = user();
+
+        ask(session, businessId(), "연락처 010-1234-5678 로 주세요")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("PERSONAL_DATA_DETECTED"));
+
+        assertThat(logCount()).isEqualTo(1L);
+        var row = jdbc.queryForMap(
+                "SELECT question, result_type, no_answer, no_answer_kind, status FROM question_logs");
+        assertThat(row.get("question")).isEqualTo("연락처 " + "*".repeat(13) + " 로 주세요");
+        assertThat(row.get("result_type")).isEqualTo("NO_EVIDENCE");
+        assertThat(row.get("no_answer")).isEqualTo(true);
+        assertThat(row.get("no_answer_kind")).isEqualTo("PRIVACY_REDACTED");
+        assertThat(row.get("status")).isEqualTo("OPEN");
+        verify(nlpSearchClient, never()).search(any());
+    }
+
+    @Test
+    @DisplayName("전각 숫자와 +82 전화번호도 가려서 기록한다")
+    void 전각과_국가번호도_가려서_기록한다() throws Exception {
+        MockHttpSession session = user();
+
+        for (String question : List.of(
+                "연락처 ０１０－１２３４－５６７８ 입니다",
+                "전화 +82 10-1234-5678 입니다")) {
+            ask(session, businessId(), question)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("PERSONAL_DATA_DETECTED"));
+        }
+
+        assertThat(logCount()).isEqualTo(2L);
+        assertThat(jdbc.queryForList("SELECT question FROM question_logs", String.class))
+                .allSatisfy(q -> assertThat(q).doesNotContainPattern("[0-9０-９]"));
     }
 
     @Test
@@ -319,9 +563,12 @@ class AskTest {
         assertThat((Object) JsonPath.read(body, "$")).asString()
                 .contains("intentId", "answer", "screenPath");
         flush();
-        assertThat(jdbc.queryForObject("""
-                SELECT result_type FROM question_logs WHERE id = ?""", String.class,
-                Long.valueOf(JsonPath.<String>read(body, "$.logId")))).isEqualTo("NO_EVIDENCE");
+        var row = jdbc.queryForMap(
+                "SELECT result_type, no_answer, status FROM question_logs WHERE id = ?",
+                Long.valueOf(JsonPath.<String>read(body, "$.logId")));
+        assertThat(row.get("result_type")).isEqualTo("NO_EVIDENCE");
+        assertThat(row.get("no_answer")).isEqualTo(true);
+        assertThat(row.get("status")).isEqualTo("OPEN");
     }
 
     @Test
@@ -552,6 +799,33 @@ class AskTest {
     }
 
     @Test
+    @DisplayName("바로 답변을 끄면 점수가 높아도 후보로 보여 준다. 후보를 고르면 대상이 나온다")
+    void 바로_답변을_끄면_후보로_간다() throws Exception {
+        Long intent = insertScreenIntent(businessId(), "INT-1", "의도", true);
+        MockHttpSession session = user();
+        willReturn(List.of(new IntentHit(intent, 0.95)), List.of());
+
+        ReflectionTestUtils.setField(askService, "directAnswersEnabled", false);
+        try {
+            MvcResult result = ask(session, businessId(), "질문")
+                    .andExpect(jsonPath("$.resultType").value("CANDIDATES"))
+                    .andExpect(jsonPath("$.intentId").doesNotExist())
+                    .andExpect(jsonPath("$.candidates.length()").value(1))
+                    .andExpect(jsonPath("$.candidates[0].intentId")
+                            .value(String.valueOf(intent)))
+                    .andReturn();
+
+            String logId = JsonPath.read(
+                    result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.logId");
+            select(session, logId, intent)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.resultType").value("SCREEN"));
+        } finally {
+            ReflectionTestUtils.setField(askService, "directAnswersEnabled", true);
+        }
+    }
+
+    @Test
     @DisplayName("질문 기록에는 질문한 사람과 사업이 남는다")
     void 질문한_사람과_사업을_기록한다() throws Exception {
         willReturn(List.of(), List.of());
@@ -585,7 +859,7 @@ class AskTest {
     void 검색_실패는_503이다() throws Exception {
         MockHttpSession session = user();
 
-        given(nlpSearchClient.search(any(), any()))
+        given(nlpSearchClient.search(any()))
                 .willThrow(new NlpSearchException("닿지 못했습니다.", null));
         ask(session, businessId(), "질문")
                 .andExpect(status().isServiceUnavailable())
@@ -762,19 +1036,28 @@ class AskTest {
     }
 
     @Test
-    @DisplayName("이미 후보를 고른 질문에는 답 없음을 보낼 수 없다")
-    void 선택_뒤에는_답_없음을_보낼_수_없다() throws Exception {
+    @DisplayName("선택 후 답 없음은 선택 이력과 별도로 한 번만 기록한다")
+    void 선택_뒤에도_답_없음을_보낼_수_있다() throws Exception {
         MockHttpSession session = user();
         Shown shown = showCandidates(session);
         select(session, shown.logId(), shown.first()).andExpect(status().isOk());
 
         noAnswer(session, shown.logId())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("ASK_ALREADY_HANDLED"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feedbackKind").value("ANSWER_NOT_HELPFUL"));
         flush();
-        assertThat(jdbc.queryForObject(
-                "SELECT no_answer FROM question_logs WHERE id = ?",
-                Boolean.class, Long.valueOf(shown.logId()))).isFalse();
+        var saved = jdbc.queryForMap("""
+                SELECT selected_intent_id, result_type, no_answer, version
+                FROM question_logs WHERE id = ?
+                """, Long.valueOf(shown.logId()));
+        assertThat(saved.get("selected_intent_id")).isEqualTo(shown.first());
+        assertThat(saved.get("result_type")).isEqualTo("CANDIDATES");
+        assertThat(saved.get("no_answer")).isEqualTo(true);
+        noAnswer(session, shown.logId()).andExpect(status().isOk());
+        select(session, shown.logId(), shown.first()).andExpect(status().isOk());
+        flush();
+        assertThat(jdbc.queryForObject("SELECT version FROM question_logs WHERE id = ?",
+                Integer.class, Long.valueOf(shown.logId()))).isEqualTo(saved.get("version"));
     }
 
     @Test

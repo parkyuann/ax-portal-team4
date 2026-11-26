@@ -17,7 +17,7 @@ export function ViewerWorkspacePage({ context, busy, onContextChange, onLogout }
   onContextChange: (businessId: string, roleAssignmentId: string | null) => void;
   onLogout: () => void;
 }) {
-  return <WorkspaceLayout userName={context.user.name}
+  return <WorkspaceLayout userName={context.user.name} userEmail={context.user.email} organizationName={context.application?.orgUnit?.name}
     businesses={context.availableBusinesses.map(b => ({ value: b.id, label: b.name }))}
     businessId={context.activeBusinessId ?? undefined}
     onBusinessChange={busy ? undefined : id => onContextChange(id, rolesForBusiness(context, id)[0]?.id ?? null)}

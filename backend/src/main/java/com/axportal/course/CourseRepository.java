@@ -3,6 +3,7 @@ package com.axportal.course;
 import com.axportal.course.domain.Course;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,11 +13,17 @@ import org.springframework.data.repository.query.Param;
 
 public interface CourseRepository extends JpaRepository<Course, Long> {
 
-    /** 등록 전 외부 키 중복 확인. 유일 제약과 같은 범위다. */
-    boolean existsByBusinessIdAndExternalKey(Long businessId, String externalKey);
+    /** 등록 전 외부 키 중복 확인. 유일 제약과 같은 범위(시스템 전체)다. */
+    boolean existsByExternalKey(String externalKey);
 
     /** 가져오기가 같은 키를 다시 받았을 때 고칠 행을 찾는다. */
     Optional<Course> findByBusinessIdAndExternalKey(Long businessId, String externalKey);
+
+    /** 가져오기가 파일의 외부 키를 쓰는 과정을 사업과 관계없이 한 번에 찾는다. */
+    List<Course> findByExternalKeyIn(Collection<String> externalKeys);
+
+    /** 가져오기가 사업의 기존 과정을 한 번에 읽는다. 보관한 과정도 포함한다. */
+    List<Course> findByBusinessId(Long businessId);
 
     /**
      * CRS01 목록. 볼 수 있는 범위 안에서만 찾는다.
@@ -27,6 +34,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
      *   closedOrgUnits  폐쇄 조직의 과정 전부(리더)
      *   nonClosedAll    폐쇄를 뺀 전부(전체 범위 열람 전용)
      *   assigned        본인이 배정된 과정(담당자)
+     *   leaderAreaIds   그 영역의 할 일이 하나라도 있는 과정(영역 리더, 조직 무관)
      *
      * 폐쇄 조직(org_units.is_public)은 운영이 끝나 기록 열람용으로 남긴 조직이다.
      * 관리자와 리더에게만 보이고 담당자와 열람 전용에게는 보이지 않는다
@@ -52,6 +60,8 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
                     OR c.orgUnitId IN :orgUnitIds
                     OR (:closedOrgUnits = true AND c.orgUnitId IN (
                             SELECT o.id FROM OrgUnit o WHERE o.isPublic = true))
+                    OR EXISTS (SELECT 1 FROM Task tk
+                                WHERE tk.courseId = c.id AND tk.areaId IN :leaderAreaIds)
                     OR (c.orgUnitId NOT IN (
                             SELECT o2.id FROM OrgUnit o2 WHERE o2.isPublic = true)
                         AND (:nonClosedAll = true
@@ -78,6 +88,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
                         @Param("orgUnitIds") Collection<Long> orgUnitIds,
                         @Param("closedOrgUnits") boolean closedOrgUnits,
                         @Param("assigned") boolean assigned,
+                        @Param("leaderAreaIds") Collection<Long> leaderAreaIds,
                         @Param("q") String q,
                         @Param("orgUnitId") Long orgUnitId,
                         @Param("areaId") Long areaId,

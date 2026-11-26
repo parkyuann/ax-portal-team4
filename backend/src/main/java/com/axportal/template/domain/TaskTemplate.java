@@ -13,8 +13,9 @@ import org.hibernate.type.SqlTypes;
 /**
  * 할 일 템플릿. 과정을 만들 때 이 정의대로 할 일을 찍어낸다.
  *
- * 템플릿을 고쳐도 이미 만든 할 일은 바뀌지 않는다(명세 TPL04 "변경은 이후 등록하는
- * 과정부터 반영"). tasks가 생성 시점의 값을 복사해 두기 때문이다.
+ * 템플릿을 고치면 이미 만든 미완료 할 일에도 반영한다(운영 Q&A 23, TemplateTaskSync).
+ * 명세 TPL04의 "이후 등록하는 과정부터 반영"보다 운영 Q&A가 우선이다. 완료된 할 일은
+ * 그대로 둔다. tasks가 생성 시점의 값을 복사해 두기 때문에 따로 맞춰 주어야 한다.
  *
  * 컬럼명이 API 모델과 다르다. DB가 먼저 정해졌고 예약어·모호한 이름을 피한 결과다.
  *   key → template_key,  base → base_type,  offset → offset_days,  system → system_name
@@ -82,7 +83,7 @@ public class TaskTemplate {
 
     @Version
     @Column(nullable = false)
-    private int version;
+    private int version = 1;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

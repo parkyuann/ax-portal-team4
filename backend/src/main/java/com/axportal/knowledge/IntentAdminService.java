@@ -61,6 +61,7 @@ public class IntentAdminService {
     private final BusinessRepository businessRepository;
     private final AuditLogRepository auditLogRepository;
     private final NlpKnowledgeClient nlpKnowledgeClient;
+    private final ExampleIndexPreparer examplePreparer;
     private final AdminGuard adminGuard;
     private final BusinessAccessGuard businessAccessGuard;
 
@@ -141,7 +142,7 @@ public class IntentAdminService {
 
         String targetKey = targetKeyOf(intent);
         syncIndex(intent, targetKey);
-        auditLogRepository.save(AuditLog.of("INTENT_CREATE", "INTENT",
+        auditLogRepository.save(AuditLog.of(intent.getBusinessId(), "INTENT_CREATE", "INTENT",
                 String.valueOf(intent.getId()), actorId));
         return toResponse(intent, targetKey);
     }
@@ -183,7 +184,11 @@ public class IntentAdminService {
 
         String targetKey = targetKeyOf(intent);
         syncIndex(intent, targetKey);
-        auditLogRepository.save(AuditLog.of("INTENT_UPDATE", "INTENT",
+        // 의도를 켜고 끄면 검색에 쓰이는 활성 예시 목록이 달라진다
+        if (changed.contains("active")) {
+            examplePreparer.prepare(intent.getBusinessId());
+        }
+        auditLogRepository.save(AuditLog.of(intent.getBusinessId(), "INTENT_UPDATE", "INTENT",
                 String.valueOf(intent.getId()), actorId,
                 Map.of("fields", String.join(",", changed))));
         return toResponse(intent, targetKey);
@@ -269,6 +274,11 @@ public class IntentAdminService {
         if (!allowed.isEmpty() && !allowed.contains(path)) {
             throw fieldError("targetKey", "NOT_ALLOWED", "허용되지 않은 화면 경로입니다.");
         }
+    }
+
+    /** 설정 가져오기(IMP06) 미리보기가 같은 규칙으로 화면 경로를 검사한다. */
+    public void checkScreenPath(String path) {
+        requireScreenPath(path);
     }
 
     private Set<String> allowedScreenPaths() {

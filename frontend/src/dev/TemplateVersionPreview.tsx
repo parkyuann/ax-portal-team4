@@ -1,5 +1,6 @@
+import { StatusTag } from '../shared/design-system/index.ts';
 import { useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Select, Table, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Select, Table } from 'antd';
 import { ConfirmDialog, FeedbackState } from '../shared/design-system/index.ts';
 import { readPreviewCourses } from './coursePreviewStore.ts';
 import { applyTemplatePlan, createApplyPlan, inspectTemplateTargets, type ApplyPlan, type ApplyPolicy } from './templateApply.ts';
@@ -59,7 +60,7 @@ export function TemplateVersionPreview({ template, businessId, policy, onBack }:
   }
   const versionOptions = versions.map(version => ({ value: version.version, label: `v${version.version}${version === draft ? ' · 검토용 초안 (목업)' : ' · 저장된 버전'}` }));
   return <section className="template-version" aria-busy={busy}>
-    <header className="template-version-heading"><div><h1>템플릿 버전·일괄 반영</h1><p className="ds-muted">{template.name}의 버전 차이와 연결 과정에 미치는 영향을 검토합니다.</p></div><Tag color="orange">F32 · 권장</Tag></header>
+    <header className="template-version-heading"><div><h1>템플릿 버전·일괄 반영</h1><p className="ds-muted">{template.name}의 버전 차이와 연결 과정에 미치는 영향을 검토합니다.</p></div><StatusTag tone="progress">F32 · 권장</StatusTag></header>
     <Alert className="template-version-notice" type={result ? 'success' : 'warning'} showIcon icon={!result ? <img src={infoIcon} alt="" width="18" height="18" /> : undefined} title={result ? '선택 과정에 반영했습니다. 완료 기록과 등록 당시 스냅샷은 보존했습니다.' : '검토 화면입니다. 아직 과정에 반영하지 않았습니다. 완료·리더 확인된 할 일은 제외합니다.'} />
     <div className="template-version-pair">{['현재 사용 버전', '반영 대상 버전'].map((label, index) => <Card key={label} title={label}>
       <label htmlFor={`template-version-${index}`}>{index ? '비교 버전' : '기준 버전'}</label>
@@ -68,7 +69,7 @@ export function TemplateVersionPreview({ template, businessId, policy, onBack }:
     </Card>)}</div>
     <Card title="버전 변경 비교" extra={`변경 ${diff.length}개`}>
       <Table rowKey="key" dataSource={diff} pagination={false} scroll={{ x: 520 }} locale={{ emptyText: <FeedbackState state="empty" title="변경 없음" description="내용이 같은 버전은 적용하지 않습니다." /> }} columns={[
-        { title: '변경 항목', dataIndex: 'label' }, { title: `v${before.version}`, dataIndex: 'before' }, { title: `v${after.version}`, dataIndex: 'after' }, { title: '분류', dataIndex: 'kind', render: value => <Tag color="orange">{value}</Tag> },
+        { title: '변경 항목', dataIndex: 'label' }, { title: `v${before.version}`, dataIndex: 'before' }, { title: `v${after.version}`, dataIndex: 'after' }, { title: '분류', dataIndex: 'kind', render: value => <StatusTag tone="progress">{value}</StatusTag> },
       ]} />
       <p className="ds-muted template-version-note">월 반복 구조 변경은 별도 검토 대상으로 제외합니다. 자동 저장·자동 반영하지 않습니다.</p>
     </Card>
@@ -81,7 +82,7 @@ export function TemplateVersionPreview({ template, businessId, policy, onBack }:
         locale={{ emptyText: <FeedbackState state="empty" title="반영 대상 없음" description="현재 사업에 연결된 과정이 없습니다." /> }} columns={[
           { title: '과정', dataIndex: 'name' }, { title: '현재 버전', dataIndex: 'version' },
           { title: '변경 / 보존', render: (_, target) => `${target.changes.length} / ${target.excluded.length}` },
-          { title: '검토 상태', render: (_, target) => <Tag color={target.reason ? 'default' : 'green'}>{target.reason || '검토 완료'}</Tag> },
+          { title: '검토 상태', render: (_, target) => <StatusTag tone={target.reason ? 'neutral' : 'success'}>{target.reason || '검토 완료'}</StatusTag> },
           { title: '영향 내용·제외 사유', render: (_, target) => target.reason || `미완료 ${target.changes.length}건 변경 예정` },
         ]} expandable={{ expandedRowRender: target => <ul>{target.excluded.map(item => <li key={item.task.id}>{item.task.title} · {item.reason}</li>)}{!target.excluded.length && <li>제외된 할 일 없음</li>}</ul> }} />
       {!eligible.length && targets.length > 0 && <Alert className="template-version-note" type="info" showIcon title="적용 가능한 대상이 없습니다." />}

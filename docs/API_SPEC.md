@@ -408,7 +408,7 @@ PENDING은 reviewedAt/rejectionReason=null. REJECTED는 둘 다 필수. 적용 �
 | 요청      | query businessId:ID,q?,orgUnitId?,areaId?,status?:UPCOMING\|ONGOING\|ENDED,page?,size?,sort? |
 | 성공 응답 | 200 `Page<Course>`                                                                           |
 
-권한 범위 내 과정; 외부 키는 businessId 내 유일.
+권한 범위 내 과정; 외부 키는 시스템 전체에서 고유.
 
 ### GET /api/courses/{courseId}
 
@@ -501,7 +501,7 @@ START/END/CYCLE_END/ALWAYS 기준. 업무 이름/문구는 관리자가 입력.
 | 요청      | TemplatePatch + {version:int} |
 | 성공 응답 | 200 TaskTemplate              |
 
-변경은 이후 등록하는 과정부터 반영합니다. 기존 과정에 일괄 적용하는 API는 포함하지 않습니다.
+변경은 이후 등록하는 과정부터 반영하고, 이미 만든 할 일 중 미완료 건에도 이름, 영역(담당자 포함), 검토 필요, 문서, 마감 기준(offset)을 반영합니다(운영 Q&A 23). 완료된 할 일은 바꾸지 않습니다. 기준 종류(base)가 시작일 기준과 종료일 기준 사이에서 바뀌면 새 기준일부터 마감을 다시 계산하고, 월 주기 또는 상시 업무와 오가는 변경은 기존 할 일의 마감을 다시 계산하지 않습니다. 기존 과정에 일괄 적용하는 별도 API는 포함하지 않습니다.
 
 ## 7. 할 일 Tasks
 
@@ -718,6 +718,12 @@ PREVIEW만 취소; 취소 재요청 동일 결과. APPLIED는409, 되돌리기 �
 | 성공 응답 | 201 ImportJob(PREVIEW)                                             |
 
 CSV/JSON 또는 export 포맷 검증. 엔터티 key/code로 참조 재연결·중복 판정; 적용은 IMP03. kind별 상세 입력 스키마는 17절의 미확정 항목입니다.
+
+Q&A의 `documentSha256`과 `page`, 문서 대상 의도의 `targetDocumentSha256`은 같은 사업에
+미리 등록한 동일 PDF를 가리킵니다. 설정 파일에 PDF 바이트와 환경별 문서 ID가 포함되지 않습니다.
+일치 PDF가 없거나 여러 개이면 미리보기에 행 오류를 표시합니다. Q&A 쪽을 지정했으면 대상 PDF의 색인과 쪽 범위를 확인합니다.
+예전 Q&A 파일에 해시·쪽 필드가 빠져 있으면 기존 연결을 유지하고 두 값이 모두 `null`이면 연결을 해제합니다.
+미리보기 이후 대상 문서가 바뀌면 다시 미리보기를 실행해야 합니다.
 
 ## 10. 문서 Documents
 
@@ -1124,7 +1130,7 @@ API 및 수동 출처 표시.
 | 요청      | {name:string,scope:READ,businessIds:ID[]} |
 | 성공 응답 | 201 {client:ApiClient,token:string}       |
 
-원문 이때만 표시, DB에는 해시만. Cache-Control no-store; 쓰기 scope 발급은 이번 필수 범위 제외.
+원문 이때만 표시, DB에는 해시만. Cache-Control no-store; 쓰기 scope 발급은 이번 필수 범위 제외. 토큰은 `axp_` + 256비트 난수(base64url), DB에는 SHA-256 해시. name 1~200자, businessIds 1개 이상(없는 사업은422). 감사 로그 API_CLIENT_CREATE에는 이름과 사업만 남기고 토큰·해시는 넣지 않음.
 
 ### DELETE /api/admin/api-clients/{id}
 
@@ -1137,7 +1143,7 @@ API 및 수동 출처 표시.
 | 요청      | path id:ID  |
 | 성공 응답 | 204         |
 
-폐기 처리, 기존 토큰 즉시401. 반복 폐기204.
+폐기 처리, 기존 토큰 즉시401. 반복 폐기204. 행은 지우지 않고 revokedAt만 채움(호출 기록 보존). 감사 로그 API_CLIENT_REVOKE는 처음 폐기 때 한 번. 없는 id는404.
 
 ## 14. 외부 연동 Integration
 
@@ -1152,7 +1158,7 @@ API 및 수동 출처 표시.
 | 요청      | query businessId:ID (필수) |
 | 성공 응답 | 200 IntegrationSummary     |
 
-외부 키는 URL encode, 사업 내 유일하므로 businessId 필수. 사람 세션은401; 토큰 허용 사업 확인. 이름/메모 제외.
+외부 키는 URL encode, 시스템 전체에서 고유하며 businessId는 토큰 허용 사업 확인용으로 필수. 사람 세션은401 WRONG_AUTH_TYPE, 토큰 없음·틀림은401 UNAUTHENTICATED, 폐기한 토큰은401 TOKEN_REVOKED. 토큰 허용 사업이 아니면 과정 존재 여부와 관계없이403, 허용 사업에 없는 과정은404. 이름/메모 제외. 호출마다 api_call_logs에 경로(쿼리 제외)와 응답 코드를 남기고 lastUsedAt을 갱신합니다(폐기한 토큰의401 포함, 없는 토큰은 대상이 없어 남기지 않음).
 
 ### GET /api/integration/courses/summary
 
@@ -1165,7 +1171,7 @@ API 및 수동 출처 표시.
 | 요청      | query businessId:ID,from?:RFC3339,cursor?:string,limit?:int(1~100)    |
 | 성공 응답 | 200 {items:IntegrationSummary[],nextCursor:string\|null,asOf:RFC3339} |
 
-from은 lastActivityAt 변경 시각 포함 기준, 안정적(lastActivityAt,id) 커서. 서비스 토큰은 일반 API 접근 거부401 WRONG_AUTH_TYPE. 구체 경로 /summary를 동적 경로보다 먼저 등록.
+from은 lastActivityAt 변경 시각 포함 기준, 안정적(lastActivityAt,id) 커서. 서비스 토큰은 일반 API 접근 거부401 WRONG_AUTH_TYPE. 구체 경로 /summary를 동적 경로보다 먼저 등록. limit 기본값은 20이고, 형식이 틀린 businessId·from·cursor·limit는 INVALID_QUERY입니다.
 
 ## 15. 공통 모델
 
@@ -1255,7 +1261,7 @@ updatedAt:RFC3339
 lastImportedAt:RFC3339|null
 ```
 
-CourseWrite=businessId,externalKey,name,startDate,endDate,capacity,lengthType,orgUnitId,assignees. AssigneeGroup={areaId:ID,userIds:ID[]}. capacity≥0,startDate≤endDate. 담당 누락은빈배열, 공동 담당 허용; 입력 user는 활성·허용 범위 검사.
+CourseWrite=businessId,externalKey,name,startDate,endDate,capacity,lengthType?,orgUnitId,assignees. AssigneeGroup={areaId:ID,userIds:ID[]}. capacity≥0,startDate≤endDate. 담당 누락은빈배열, 공동 담당 허용; 입력 user는 활성·허용 범위 검사. lengthType은 생략할 수 있고 보내도 무시한다(CoursePatch도 같다). 서버가 시작일과 종료일을 포함한 달력 일수가 180일 이상이면 LONG, 미만이면 SHORT로 정해 응답한다(운영 측 질의응답 42번). 기간 변경으로 구분이 바뀌면 미완료 할 일은 새 구분의 offset으로 마감을 다시 계산하고 완료 건은 유지한다.
 
 ### CoursePatch
 
@@ -1329,7 +1335,7 @@ updatedAt:RFC3339
 permissions:{canComplete:boolean,canCancel:boolean,canReview:boolean}
 ```
 
-title은 tasks.title의 생성 시점 제목이며 할 일 화면의 표시 기준입니다. templateName은 현재 템플릿 이름을 조인한 값으로, 템플릿 이름 변경 후 title과 다를 수 있습니다. needsReview/documentId/offset도 tasks에 복사한 값을 사용하며 최신 템플릿 값으로 덮어쓰지 않습니다. assigneeIds는 task_assignees에서 조회합니다. cycleNo는 월주기1부터, 그외0. shiftReasons=SATURDAY/SUNDAY/PUBLIC_HOLIDAY/COMPANY_HOLIDAY 배열. 완료 시 deadlineState는 NORMAL(마감없음 NO_DUE); 완료 이력은 원 마감 스냅샷 보존. deadlineState/permissions는 요청 시점에 계산하는 DTO 필드입니다.
+title은 tasks.title이며 할 일 화면의 표시 기준입니다. 미완료 할 일은 템플릿 이름이 바뀌면 따라가고(운영 Q&A 23), 완료된 할 일은 바꾸지 않으므로 현재 템플릿 이름을 조인한 값인 templateName과 title이 다를 수 있습니다. needsReview/documentId/offset도 tasks에 복사한 값을 사용하며, 템플릿 변경은 미완료 할 일에만 반영합니다. assigneeIds는 task_assignees에서 조회합니다. cycleNo는 월주기1부터, 그외0. shiftReasons=SATURDAY/SUNDAY/PUBLIC_HOLIDAY/COMPANY_HOLIDAY 배열. 완료 시 deadlineState는 NORMAL(마감없음 NO_DUE); 완료 이력은 원 마감 스냅샷 보존. deadlineState/permissions는 요청 시점에 계산하는 DTO 필드입니다.
 
 ### CompletionLog
 
@@ -1486,7 +1492,7 @@ createdAt:RFC3339
 version:int
 ```
 
-DB result_type은 QA_ANSWER→ANSWER, DOCUMENT_EXCERPT→DOCUMENTS, SCREEN_LINK→SCREEN, CANDIDATES→CANDIDATES, NO_EVIDENCE→NO_ANSWER로 변환합니다. AskResult와 QuestionLog 모두 같은 API enum을 사용합니다. 민감정보 탐지 질문은 로그 자체 미생성이며 PRIVACY_WARNING 결과 로그를 만들지 않고 422 PERSONAL_DATA_DETECTED로 반환합니다. 후보는 question_log_candidates.rank_no 순서로 최대 3개, score는 검색 점수이며 정답 확률이 아닙니다.
+DB result_type은 QA_ANSWER→ANSWER, DOCUMENT_EXCERPT→DOCUMENTS, SCREEN_LINK→SCREEN, CANDIDATES→CANDIDATES, NO_EVIDENCE→NO_ANSWER로 변환합니다. AskResult와 QuestionLog 모두 같은 API enum을 사용합니다. 민감정보 탐지 질문은 답하지 않고 422 PERSONAL_DATA_DETECTED로 반환합니다. 개인정보를 가린 질문만 result_type NO_EVIDENCE, no_answer=true로 질문 기록에 저장하며 원문은 저장하지 않습니다. PRIVACY_WARNING 결과 로그는 만들지 않습니다. 후보는 question_log_candidates.rank_no 순서로 최대 3개, score는 검색 점수이며 정답 확률이 아닙니다.
 
 ### Holiday
 
@@ -1542,7 +1548,7 @@ nextDue:{title:string,dueDate:date,rawDate:date,shiftReason:string}|null
 lastActivityAt:RFC3339
 ```
 
-사람 이름·메모 제외. nextDue는 미완료이며 마감 있는 가장 빠른 항목,없으면null. nextDue.title은 tasks.title을 사용합니다. lastActivityAt은 DB 저장 컬럼이 아니므로 과정·할 일 변경 및 완료/취소/확인 이력의 최신 시각으로 계산합니다. 집계·커서가 관련 변경을 일관되게 반영해야 합니다.
+사람 이름·메모 제외. total·done·overdue·dueSoon·awaitingReview는 마감 없는 상시 업무를 뺀 건수(HOM01 과정별 진행과 같은 기준), overdue·dueSoon 경계는 TSK01 deadlineState와 같습니다. awaitingReview는 완료됐고 리더 확인이 필요하지만 아직 확인되지 않은 건수입니다. nextDue는 미완료이며 마감 있는 가장 빠른 항목(이미 지난 것 포함),없으면null. nextDue.shiftReason은 shiftReasons 코드(SATURDAY 등)를 쉼표로 이은 값이고 당기지 않았으면 빈 문자열입니다. 보관한 과정은 404입니다. nextDue.title은 tasks.title을 사용합니다. lastActivityAt은 DB 저장 컬럼이 아니므로 과정·할 일 변경 및 완료/취소/확인 이력의 최신 시각으로 계산합니다. 집계·커서가 관련 변경을 일관되게 반영해야 합니다.
 
 ### ErrorDetail
 
@@ -1575,11 +1581,69 @@ retryable:boolean
 | 항목        | 현재 계약과 확인 사항                                                                                                                                                                                                                                                                                                  |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 인증        | 현재 팀 계약은 DEMO입니다. 세션 만료 시간은 4시간/최대 12시간으로 정했습니다(1.2절). 교차 출처 허용·CSRF 갱신, 운영 Google 인증·이메일 소유 확인·가입 조직 공개 정책은 서버 구현 시 확정해야 합니다. DEMO는 서버에서 별도로 활성화하고 운영 인증과 구분합니다. Google Workspace 요구 제외는 운영 측 승인 미확인입니다. |
-| 단건 멱등성 | 완료·취소·확인 요청에 Idempotency-Key를 전송합니다. 단건 요청의 결과 보존·재시도 보장 적용 여부는 배포 API에서 확인해야 합니다.                                                                                                                                                                                        |
+| 단건 멱등성 | 완료·취소·확인 요청에 Idempotency-Key를 전송합니다. 서버는 키가 있으면 같은 키와 본문의 재시도에 처음 응답을 돌려주고(사용자+경로+키, 24시간 보존), 키가 없으면 지금처럼 바로 처리합니다. 배포 API의 적용 여부는 확인 후 조정합니다.                                                                                                                                                                                        |
 | 일정 변경   | 완료 기록은 유지합니다. 과정 기간 축소·재확장 시 미완료 주기의 비활성·복원 방식은 미확정입니다.                                                                                                                                                                                                                        |
 | 배정 변경   | 과정 담당자 변경이 기존 할 일의 담당자에게 반영되는 범위와 완료 기록 보존 정책은 미확정입니다.                                                                                                                                                                                                                         |
 | 공휴일·집계 | 공휴일 변경 시 기존 미완료 마감은 자동 재계산으로 확정되었습니다(운영 측 질의응답 공유본 2026-11-05 기준 25번 문항). 주별 초과 건수의 스냅샷 시점 및 진행률 분모는 미확정입니다.                                                                                                                                       |
 | 가져오기    | kind별 상세 CSV/JSON 스키마·참조 매핑은 미확정입니다. 정의되지 않은 형식을 추측하여 전송하지 않습니다.                                                                                                                                                                                                                 |
-| 제한값      | 문자열 길이, PDF 20MB, CSV 10MB·1만 행, 미리보기·멱등 결과 24시간은 잠정값입니다.                                                                                                                                                                                                                                      |
+| 제한값      | 문자열 길이, PDF 20MB, CSV **10M**B·1만 행, 미리보기·멱등 결과 24시간은 잠정값입니다.                                                                                                                                                                                                                                      |
 | 오류·토큰   | 접근 불가 리소스의 404 적용 범위, 요청 속도 제한 및 서비스 토큰 만료 정책은 환경별로 확인해야 합니다.                                                                                                                                                                                                                  |
 | 검색        | 분류 임계값과 SCREEN 허용 경로는 설정에 따릅니다. 후보는 최대 3개이며 검색 점수는 정답 확률이 아닙니다.                                                                                                                                                                                                                |
+
+## 18. 알림함 Notifications
+
+### GET /api/me/notifications
+
+- **API ID:** NTF01
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 로그인 사용자(PENDING 제외). 본인 알림만 |
+| 요청 | query `businessId?`, `unreadOnly?:boolean`(기본 false), `page?`(1부터, 기본 1), `size?`(기본 20, 최대 100) |
+| 성공 응답 | 200 `NotificationPage` |
+| 오류 | 400 `INVALID_QUERY`(page·size 범위, businessId 형식) |
+
+- 정렬은 `createdAt:desc`, 같은 값은 id 내림차순입니다.
+- `businessId`가 없으면 본인의 모든 알림을 반환합니다. 사업이 없는 알림도 이때만 포함됩니다.
+- `unreadCount`는 `unreadOnly`와 무관하게 해당 범위(`businessId`)의 전체 안 읽은 건수입니다. 헤더 배지에 씁니다.
+
+### POST /api/me/notifications/read
+
+- **API ID:** NTF02
+
+| 항목 | 계약 |
+| --- | --- |
+| 인증·권한 | 로그인 사용자(PENDING 제외) + CSRF. 본인 알림만 |
+| 요청 | `{ids:ID[]}`(1~100개) 또는 `{all:true, businessId?:ID}` 중 하나 |
+| 성공 응답 | 200 `{readCount:int}` |
+| 오류 | 422 `VALIDATION_ERROR`(ids와 all을 둘 다 보냈거나 둘 다 없음, ids 개수·형식 오류) |
+
+- 남의 id나 없는 id는 오류 없이 `readCount`에서 제외합니다(존재 여부를 숨깁니다).
+- 이미 읽은 알림은 건너뜁니다. 같은 요청을 다시 보내면 `readCount`가 0이며 `Idempotency-Key`는 필요하지 않습니다.
+- `all:true`에 `businessId`를 함께 보내면 그 사업의 안 읽은 알림만 처리합니다.
+
+### 모델
+
+```text
+Notification
+id:ID
+businessId:ID|null
+kind:APPROVED|ANNOUNCEMENT|DELEGATE|ASSIGNED
+title:string
+description:string|null
+createdAt:RFC3339
+read:boolean
+target:{type:TASK|COURSE|DELEGATION, id:ID}|null
+
+NotificationPage = Page<Notification> + unreadCount:int
+```
+
+### 알림이 만들어지는 시점
+
+| kind | 생성 시점 | 받는 사람 | target |
+| --- | --- | --- | --- |
+| APPROVED | 리더가 완료된 할 일을 확인함(TSK06, HOM04 일괄 확인 포함) | 그 할 일을 완료한 사람. 본인이 확인한 경우는 제외 | TASK |
+| ASSIGNED | 과정 등록·수정·가져오기로 과정 담당에 새로 배정됨 | 새 담당자. 과정 단위로 한 사람에 한 건이며, 배정한 본인은 제외 | COURSE |
+| ANNOUNCEMENT, DELEGATE | 아직 만들어지지 않습니다. 기간 공지(F30)와 부재 대리(F31)가 구현될 때 사용합니다 | - | - |
+
+- 마감 알림(`alerts`, 웹훅)은 별개 기능이며 알림함에 나타나지 않습니다.

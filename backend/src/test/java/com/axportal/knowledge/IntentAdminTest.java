@@ -456,6 +456,8 @@ class IntentAdminTest {
         assertThat(captor.getValue().name()).isEqualTo("새 이름");
         assertThat(captor.getValue().targetType()).isEqualTo("SCREEN");
         assertThat(captor.getValue().targetKey()).isEqualTo("/tasks");
+        // 이름만 바꾸면 예시 준비는 부르지 않는다
+        verify(nlpKnowledgeClient, never()).prepareExamples(any(), any());
 
         String fields = jdbc.queryForObject("""
                 SELECT changes->>'fields' FROM audit_logs
@@ -559,6 +561,7 @@ class IntentAdminTest {
                 .andExpect(jsonPath("$.version").value(created.version()));
 
         verify(nlpKnowledgeClient, never()).syncIntent(any());
+        verify(nlpKnowledgeClient, never()).prepareExamples(any(), any());
         assertThat(auditCount("INTENT_UPDATE")).isZero();
     }
 
@@ -582,6 +585,9 @@ class IntentAdminTest {
         verify(nlpKnowledgeClient, org.mockito.Mockito.times(2)).syncIntent(captor.capture());
         assertThat(captor.getAllValues()).extracting(IntentIndexEntry::active)
                 .containsExactly(false, true);
+        // 내리고 올릴 때마다 그 사업의 예시 목록을 다시 준비한다
+        verify(nlpKnowledgeClient, org.mockito.Mockito.times(2))
+                .prepareExamples(org.mockito.ArgumentMatchers.eq(businessId()), any());
     }
 
     @Test

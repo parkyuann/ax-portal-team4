@@ -59,13 +59,16 @@ public class AuditLog {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
-    public static AuditLog of(String action, String targetType, String targetId, Long actorId) {
-        return of(action, targetType, targetId, actorId, null);
+    /** businessId는 사업과 무관한 기록(휴무일, 인증, 가입 신청 처리)이면 null이다. */
+    public static AuditLog of(Long businessId, String action, String targetType,
+                              String targetId, Long actorId) {
+        return of(businessId, action, targetType, targetId, actorId, null);
     }
 
-    public static AuditLog of(String action, String targetType, String targetId, Long actorId,
-                              Map<String, String> changes) {
+    public static AuditLog of(Long businessId, String action, String targetType,
+                              String targetId, Long actorId, Map<String, String> changes) {
         AuditLog log = new AuditLog();
+        log.businessId = businessId;
         log.action = action;
         log.targetType = targetType;
         log.targetId = targetId;

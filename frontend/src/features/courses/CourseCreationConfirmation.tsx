@@ -33,7 +33,7 @@ export function CourseCreationConfirmation({ fields, saving, onPreview, onCancel
       <h2 className="m-0 text-[22px] leading-8 font-bold">과정을 생성하시겠습니까?</h2>
     </div>}>
     <div className="grid gap-5 pt-4">
-      <section className="grid gap-2 rounded-md bg-(--ds-brandTint) p-4 text-[13px]">
+      <section className="grid gap-2 rounded-md bg-(--ds-brandTintOnSurface) p-4 text-[13px]">
         <strong>개설 과정</strong>
         <p className="m-0"><strong className="mr-2">과정명</strong>{fields.name}</p>
         <p className="m-0 flex flex-wrap gap-x-2"><strong>시작일</strong>{dateLabel(fields.startDate)} <span>~</span> <strong>종료일</strong>{dateLabel(fields.endDate)}</p>
@@ -45,7 +45,7 @@ export function CourseCreationConfirmation({ fields, saving, onPreview, onCancel
       <section className="min-w-0">
         <h3 className="mb-3 text-lg font-bold">업무 일정 변경 사항</h3>
         <Table<ScheduleRow> aria-label="업무 일정 변경 사항" size="middle" rowKey="id" dataSource={result?.changes ?? []} scroll={{ x: 670 }}
-          className="[&_.ant-table-thead_th]:bg-(--ds-primaryBg)! [&_.ant-table-thead_th]:text-(--ds-secondary)! [&_.ant-table-tbody_td]:text-[13px]"
+          className="[&_.ant-table-thead_th]:bg-(--ds-brandTintOnSurface)! [&_.ant-table-thead_th]:text-(--ds-secondary)! [&_.ant-table-tbody_td]:text-[13px]"
           pagination={result && result.changes.length > 5 ? { pageSize: 5, showSizeChanger: false } : false}
           locale={{ emptyText: result ? '조정될 마감일이 없습니다.' : '표시할 일정 변경 사항이 없습니다.' }}
           columns={[

@@ -95,7 +95,7 @@ class AskConcurrencyTest {
         doReturn(new SearchResult(
                 List.of(new IntentHit(first, 0.7), new IntentHit(second, 0.6)),
                 List.of(), "model-1", "content-1"))
-                .when(nlpSearchClient).search(any(), any());
+                .when(nlpSearchClient).search(any());
 
         MvcResult result = mockMvc.perform(post("/api/ask")
                         .session(session)
@@ -202,8 +202,8 @@ class AskConcurrencyTest {
     }
 
     @Test
-    @DisplayName("선택과 답 없음이 동시에 오면 하나만 성공하고 나머지는 ASK_ALREADY_HANDLED다")
-    void 충돌하는_요청은_이미_처리됨으로_나간다() throws Exception {
+    @DisplayName("동시 요청에서도 신고를 기록하고 먼저 저장된 선택을 보존한다")
+    void 선택과_신고의_순서를_일관되게_반영한다() throws Exception {
         MockHttpSession session = login();
         Shown shown = showCandidates(session, "MIX");
 
@@ -211,11 +211,20 @@ class AskConcurrencyTest {
                 select(session, shown.logId(), shown.first()),
                 noAnswer(session, shown.logId())));
 
-        assertThat(results).extracting(this::statusOf).containsExactlyInAnyOrder(200, 409);
-        for (MvcResult result : results) {
-            if (statusOf(result) == 409) {
-                assertThat(errorCodeOf(result)).isEqualTo("ASK_ALREADY_HANDLED");
-            }
+        MvcResult selection = results.getFirst();
+        assertThat(statusOf(results.getLast())).isEqualTo(200);
+        var saved = jdbc.queryForMap("""
+                SELECT selected_intent_id, no_answer, no_answer_kind FROM question_logs WHERE id = ?
+                """, Long.valueOf(shown.logId()));
+        assertThat(saved.get("no_answer")).isEqualTo(true);
+        if (statusOf(selection) == 200) {
+            assertThat(saved.get("selected_intent_id")).isEqualTo(shown.first());
+            assertThat(saved.get("no_answer_kind")).isEqualTo("ANSWER_NOT_HELPFUL");
+        } else {
+            assertThat(statusOf(selection)).isEqualTo(409);
+            assertThat(errorCodeOf(selection)).isEqualTo("ASK_ALREADY_HANDLED");
+            assertThat(saved.get("selected_intent_id")).isNull();
+            assertThat(saved.get("no_answer_kind")).isEqualTo("NO_SUITABLE_CANDIDATE");
         }
     }
 }

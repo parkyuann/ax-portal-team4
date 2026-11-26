@@ -14,6 +14,7 @@ export interface Task extends Deadline {
   id: string;
   title: string;
   course: string;
+  courseId?: string;
   area: string;
   status: string;
   tone?: Tone;

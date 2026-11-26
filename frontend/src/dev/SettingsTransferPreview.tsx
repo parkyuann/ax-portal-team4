@@ -1,5 +1,6 @@
+import { StatusTag } from '../shared/design-system/index.ts';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Modal, Select, Table, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Modal, Select, Table } from 'antd';
 import { applyTransfer, exportConfiguration, kindLabels, prepareTransfer, transferKinds } from './settingsTransfer.ts';
 import type { Decisions, TransferKind, TransferPlan } from './settingsTransfer.ts';
 import './settings-transfer-preview.css';
@@ -78,7 +79,7 @@ export function SettingsTransferPreview({ businessId }: {businessId: string}) {
     </Card></div>
     <Card title="변경·충돌 검토" extra={plan ? `현재 ${plan.currentCount} / 파일 ${plan.fileCount} / 추가 ${plan.rows.filter(r=>r.verdict==='추가').length} / 유지 ${plan.rows.filter(r=>r.verdict==='유지').length} / 충돌 ${conflicts.length} / 변경 선택 ${changes} / 미해결 ${unresolved}` : '미리보기 전 · 데이터 변경 없음'}>
       {!plan ? <p className="ds-muted">파일을 선택하고 미리보기를 실행하면 현재 값·파일 값·차이와 참조 오류를 확인할 수 있습니다.</p> : <><p>대상: {target==='business-1'?'사업 1':'사업 2'} · {kindLabels[kind]} · 삭제 없음. 파일에 없는 현재 항목은 유지합니다.</p><Table rowKey="key" dataSource={plan.rows} pagination={{pageSize:5,showSizeChanger:false}} scroll={{x:800}} columns={[
-        {title:'키',dataIndex:'key'}, {title:'판정',render:(_,row)=><Tag color={row.verdict==='충돌'?'orange':undefined}>{row.verdict}</Tag>},
+        {title:'키',dataIndex:'key'}, {title:'판정',render:(_,row)=><StatusTag tone={row.verdict === '충돌' ? 'progress' : 'neutral'}>{row.verdict}</StatusTag>},
         {title:'현재 값',render:(_,row)=><pre>{row.current ? JSON.stringify(row.current,null,2) : '없음'}</pre>},
         {title:'가져올 값',render:(_,row)=><pre>{JSON.stringify(row.incoming,null,2)}</pre>},
         {title:'검토 상태',render:(_,row)=>row.verdict==='충돌'?<Select aria-label={`${row.key} 충돌 해결`} disabled={busy} value={decisions[row.key]} placeholder="선택 필요" onChange={value=>{setDecisions({...decisions,[row.key]:value});setChecked(false);}} options={[{value:'keep',label:'현재 값 유지'},{value:'replace',label:'파일 값 적용'}]}/>:row.verdict==='추가'?'추가 예정':'현재 값 유지'},

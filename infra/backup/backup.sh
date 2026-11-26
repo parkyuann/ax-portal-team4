@@ -26,7 +26,7 @@ on_exit() {
   [ -z "$COPY_PART" ] || rm -f "$COPY_PART"   # 장비 밖에 쓰다 끊긴 파일
   [ -z "$LOCKED" ] || rmdir backups/.lock
   # 문구는 고정 문자열과 숫자만 쓴다(notify.sh). 자세한 사유는 로그에 있다. 알림이 실패해도 백업의 종료 코드는 그대로 둔다
-  [ "$rc" -eq 0 ] || notify "[백업 실패] 매일 백업이 실패했습니다(종료 코드 $rc). backups/backup.log의 오류 줄과 배포 가이드 4.3절을 확인하세요." || true
+  [ "$rc" -eq 0 ] || notify "[백업 실패] 매일 백업이 실패했습니다(종료 코드 $rc). 자동 실행(launchd)이면 backups/backup.log, 직접 실행했으면 화면 출력의 오류 줄과 배포 가이드 4.3절을 확인하세요." || true
 }
 trap on_exit EXIT
 

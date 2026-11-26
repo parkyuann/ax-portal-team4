@@ -10,12 +10,14 @@ import com.axportal.lookup.AreaRepository;
 import com.axportal.lookup.BusinessRepository;
 import com.axportal.lookup.domain.Area;
 import com.axportal.lookup.domain.Business;
+import com.axportal.task.TemplateTaskSync;
 import com.axportal.template.domain.TaskTemplate;
 import com.axportal.template.dto.TaskTemplateResponse;
 import com.axportal.template.dto.TemplatePatchRequest;
 import com.axportal.template.dto.TemplateWriteRequest;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -29,8 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 삭제 API는 없다. 분류와 같은 이유로 active=false로 내린다. 이미 만들어진
  * 할 일이 template_id로 이 행을 참조하고 있어 지우면 기록이 끊긴다.
  *
- * 템플릿을 고쳐도 기존 할 일은 바뀌지 않는다(명세 TPL04). 할 일이 생성 시점의
- * 값을 복사해 두기 때문이고, 여기서 따로 할 일을 건드리지 않는다.
+ * 템플릿을 고치면 그 템플릿으로 만든 미완료 할 일에도 반영한다(운영 Q&A 23).
+ * 완료된 할 일은 그대로 두고 건수만 감사 기록에 남긴다. 명세 TPL04는 "이후 등록하는
+ * 과정부터 반영"이라 적었으나 운영 Q&A가 우선이다. 반영은 TemplateTaskSync가 맡는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,6 +45,7 @@ public class TemplateAdminService {
     private final AreaRepository areaRepository;
     private final AuditLogRepository auditLogRepository;
     private final AdminGuard adminGuard;
+    private final TemplateTaskSync taskSync;
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_Q_LENGTH = 200;
@@ -106,7 +110,7 @@ public class TemplateAdminService {
             throw documentNotFound();
         }
 
-        audit("TEMPLATE_CREATE", template.getId(), actorId);
+        audit("TEMPLATE_CREATE", template.getBusinessId(), template.getId(), actorId);
         return toResponse(template);
     }
 
@@ -164,7 +168,12 @@ public class TemplateAdminService {
             throw documentNotFound();
         }
 
-        audit("TEMPLATE_UPDATE", template.getId(), actorId);
+        TemplateTaskSync.Result synced = taskSync.apply(template);
+        auditLogRepository.save(AuditLog.of(template.getBusinessId(), "TEMPLATE_UPDATE",
+                "TASK_TEMPLATE", String.valueOf(template.getId()), actorId, Map.of(
+                        "updatedTasks", String.valueOf(synced.updated()),
+                        "mismatchedDone", String.valueOf(synced.mismatchedDone()),
+                        "skippedBaseTypeChange", String.valueOf(synced.skippedBaseTypeChange()))));
         return toResponse(template);
     }
 
@@ -276,9 +285,9 @@ public class TemplateAdminService {
                         "문서를 찾을 수 없습니다.")));
     }
 
-    private void audit(String action, Long targetId, Long actorId) {
+    private void audit(String action, Long businessId, Long targetId, Long actorId) {
         auditLogRepository.save(
-                AuditLog.of(action, "TASK_TEMPLATE", String.valueOf(targetId), actorId));
+                AuditLog.of(businessId, action, "TASK_TEMPLATE", String.valueOf(targetId), actorId));
     }
 
     /**

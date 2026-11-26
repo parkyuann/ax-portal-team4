@@ -4,9 +4,11 @@ import { Alert, Button, ConfigProvider, Modal, Select, Spin, theme } from 'antd'
 import { AuthLayout } from './AuthLayout.tsx';
 import { LoginPage } from './LoginPage.tsx';
 import { ApprovalPage } from './ApprovalPage.tsx';
-import { ApiError, authApi, getDestination, loginWithApplication, paths, activeRole, rolesForBusiness, clearCsrfToken, getAuthRedirect } from './authApi.ts';
+import { ApiError, authApi, getDestination, loginWithApplication, paths, activeRole, rolesForBusiness, clearCsrfToken, getAuthRedirect, shouldShowSessionExpired } from './authApi.ts';
 import { useDesignSystem } from '../../shared/design-system/DesignSystemProvider.tsx';
+import { foundations } from '../../shared/design-system/tokens.ts';
 import { ViewerWorkspacePage } from '../workspace/ViewerWorkspacePage.tsx';
+import { ErrorPage, type PageFailure } from '../errors/ErrorPage.tsx';
 
 const Workspace = lazy(() => import('../workspace/WorkspacePage.tsx'));
 
@@ -20,11 +22,20 @@ export function AuthApp() {
   const restoreController = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
+  const [pageFailure, setPageFailure] = useState<PageFailure | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [dialog, setDialog] = useState<AuthDialog | null>(null);
   const { resolvedMode } = useDesignSystem();
   const dark = resolvedMode === 'dark';
+
+  const expireSession = useCallback(() => {
+    clearCsrfToken();
+    contextRef.current = null;
+    setContext(null);
+    setApplication(null);
+    setPageFailure({ status: 401, occurredAt: new Date() });
+  }, []);
 
   const acceptContext = useCallback((next: AuthContext) => {
     getDestination(next);
@@ -54,6 +65,10 @@ export function AuthApp() {
       catch (err) {
         if (signal?.aborted || version !== loadVersion.current) return false;
         if (!(err instanceof ApiError) || err.status !== 401) throw err;
+        if (shouldShowSessionExpired(Boolean(contextRef.current), err.code, location.pathname)) {
+          expireSession();
+          return false;
+        }
         contextRef.current = null; setContext(null);
         setApplication(null);
         history.replaceState(null, '', paths.login);
@@ -64,14 +79,18 @@ export function AuthApp() {
         // 백그라운드 통신 장애는 세션 만료가 아니다. 작성 중인 화면을 유지한다.
         if (!background || !contextRef.current) {
           contextRef.current = null; setContext(null); setApplication(null); setRestoreFailed(true);
+          if (err instanceof ApiError && (err.status === 403 || err.status === 500)) {
+            setPageFailure({ status: err.status, occurredAt: new Date(), requestId: err.requestId });
+          }
         }
         setError(err instanceof Error ? err.message : '요청을 처리하지 못했습니다.');
       }
       return false;
     } finally { if (!signal?.aborted && version === loadVersion.current) setLoading(false); }
-  }, [acceptContext]);
+  }, [acceptContext, expireSession]);
 
   useEffect(() => {
+    if (pageFailure) return;
     const controller = new AbortController();
     load(controller.signal);
     const restore = () => { if (mutationLock.current) return; void load(controller.signal, true); };
@@ -79,7 +98,7 @@ export function AuthApp() {
     window.addEventListener('popstate', restore);
     window.addEventListener('focus', focus);
     return () => { controller.abort(); window.removeEventListener('popstate', restore); window.removeEventListener('focus', focus); };
-  }, [load]);
+  }, [load, pageFailure]);
 
   async function refresh() {
     if (mutationLock.current) return;
@@ -132,18 +151,23 @@ export function AuthApp() {
       acceptContext(await authApi.context({ businessId, roleAssignmentId }));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        clearCsrfToken(); contextRef.current = null; setContext(null); setApplication(null); history.replaceState(null, '', paths.login);
+        expireSession();
+        return;
       }
-      if (err instanceof ApiError && err.status === 403) await load();
+      if (err instanceof ApiError && err.status === 403) {
+        if (await load()) setError('선택한 사업 또는 역할로 전환할 수 없어 현재 권한을 다시 확인했습니다.');
+        return;
+      }
       setError(err instanceof Error ? err.message : '전환하지 못했습니다.');
     } finally { mutationLock.current = false; setBusy(false); }
   }
+  if (pageFailure) return <ErrorPage {...pageFailure} />;
   if (!loading && context?.user.status === 'ACTIVE' && activeRole(context)) {
     return <>{error && <Alert title={error} type="error" showIcon action={<Button onClick={() => void load(undefined, true)}>다시 시도</Button>} />}
       {activeRole(context)?.role === 'VIEWER' ? <ViewerWorkspacePage key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`} context={context} busy={busy} onContextChange={changeContext} onLogout={logout} /> : <Suspense fallback={<Spin />}><Workspace key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`} session={context} busy={busy} onContextChange={changeContext} onLogout={logout} /></Suspense>}</>;
   }
   return <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: {
-    colorPrimary: '#ff6000', borderRadius: 6, fontFamily: 'Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif',
+    colorPrimary: foundations.brand.orange, borderRadius: 6, fontFamily: 'Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif',
     colorText: dark ? '#f9f9f9' : '#1c1c1c', controlHeight: 36,
     ...(dark ? { colorBgContainer: '#24272f', colorBgElevated: '#24272f', colorTextSecondary: '#adb2bc', colorBorder: '#3a3f4b' } : {}),
   } }}>
@@ -154,7 +178,7 @@ export function AuthApp() {
         <Select aria-label="사업 선택" value={context.activeBusinessId ?? undefined} disabled={busy} options={context.availableBusinesses?.map(b => ({ value: b.id, label: b.name }))} onChange={id => changeContext(id, rolesForBusiness(context, id)[0]?.id ?? null)} />
       </div>}
       {restoreFailed ? <Button onClick={() => { setLoading(true); void load(); }}>연결 다시 시도</Button> : loading ? <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 text-[var(--auth-muted)]" role="status"><Spin size="large" /><p>로그인 상태를 확인하고 있어요.</p></div> : context?.user ?
-        <ApprovalPage dark={dark} key={context.user.status} context={context} application={application} busy={busy} onRefresh={refresh} onInfo={setDialog} notice={notice} onBack={logout} onSessionExpired={() => { contextRef.current = null; setContext(null); setApplication(null); history.replaceState(null, '', paths.login); setError('로그인이 만료되었습니다. 다시 로그인해 주세요.'); }} /> :
+        <ApprovalPage dark={dark} key={context.user.status} context={context} application={application} busy={busy} onRefresh={refresh} onInfo={setDialog} notice={notice} onBack={logout} onSessionExpired={expireSession} /> :
         <LoginPage busy={busy} onLogin={submitCredentials} onInfo={setDialog} error={error} onDismissError={() => setError('')} />}
     </AuthLayout>
     <Modal title={dialog?.title} open={Boolean(dialog)} onCancel={() => setDialog(null)} footer={<Button onClick={() => setDialog(null)}>확인</Button>}><p>{dialog?.body}</p></Modal>

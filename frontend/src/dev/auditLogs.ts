@@ -1,7 +1,25 @@
 import type { Task } from '../features/tasks/types.ts';
-export type AuditRow = { id: string; businessId: string; action: string; targetType: string; targetId: string; actorId: string | null; createdAt: string; org: string; area?: string; course?: string; source: string; changes: { field: string; before: string; after: string }[]; related?: string; reason: string };
-export const auditActions = ['COMPLETE', 'CANCEL', 'REVIEW', 'UNREVIEW', 'SCHEDULE', 'ROLE', 'DELETE', 'APPROVE', 'REJECT'] as const;
-export const auditLabels: Record<string, string> = { COMPLETE: '완료 제출', CANCEL: '완료 취소', REVIEW: '리더 확인', UNREVIEW: '승인 해제', SCHEDULE: '일정 변경', ROLE: '권한 변경', DELETE: '삭제', APPROVE: '가입 승인', REJECT: '가입 거절' };
+export type AuditRow = { id: string; businessId: string; action: string; targetType: string; targetId: string; actorId: string | null; createdAt: string; org: string; area?: string; course?: string; source: string; changes: { field: string; before: string; after: string; valuesUnrecorded?: boolean }[]; related?: string; reason: string };
+const previewLabels = { COMPLETE: '완료 제출', CANCEL: '완료 취소', REVIEW: '리더 확인', UNREVIEW: '승인 해제', SCHEDULE: '일정 변경', ROLE: '권한 변경', DELETE: '삭제', APPROVE: '가입 승인', REJECT: '가입 거절' };
+const globalLabels = {
+  USER_SIGNUP: '가입 신청', USER_APPROVE: '가입 승인', USER_REJECT: '가입 거절',
+  USER_REAPPLY: '가입 재신청', USER_UPDATE: '사용자 권한 변경', IMPORT_APPLY: '가져오기 적용',
+  HOLIDAY_CREATE: '휴무일 등록', HOLIDAY_UPDATE: '휴무일 수정', HOLIDAY_DELETE: '휴무일 삭제',
+  HOLIDAY_REFRESH: '공휴일 갱신', HOLIDAY_API_REMOVE: '외부 공휴일 제거',
+  API_CLIENT_CREATE: '서비스 토큰 발급', API_CLIENT_REVOKE: '서비스 토큰 폐기',
+};
+const businessLabels = {
+  COURSE_CREATE: '과정 등록', COURSE_UPDATE: '과정 수정', TEMPLATE_CREATE: '템플릿 등록', TEMPLATE_UPDATE: '템플릿 수정',
+  DOCUMENT_CREATE: '문서 등록', DOCUMENT_UPDATE: '문서 수정', DOCUMENT_DELETE: '문서 삭제',
+  DOCUMENT_FILE_REPLACE: '문서 파일 교체', DOCUMENT_FILE_PURGE: '문서 파일 영구 삭제',
+  BUSINESS_CREATE: '사업 등록', BUSINESS_UPDATE: '사업 수정', LOOKUP_CREATE: '기준 정보 등록', LOOKUP_UPDATE: '기준 정보 수정',
+  QUESTION_LOG_UPDATE: '질문 기록 수정', INTENT_CREATE: '질문 의도 등록', INTENT_UPDATE: '질문 의도 수정',
+  EXAMPLE_CREATE: '예시 질문 등록', EXAMPLE_UPDATE: '예시 질문 수정', QA_CREATE: 'Q&A 등록', QA_UPDATE: 'Q&A 수정',
+};
+export const auditActions = Object.keys({ ...globalLabels, ...businessLabels });
+export const previewAuditActions = Object.keys(previewLabels);
+export const auditLabels: Record<string, string> = { ...previewLabels, ...globalLabels, ...businessLabels };
+export const isGlobalAuditAction = (action: string) => Object.hasOwn(globalLabels, action);
 const safeId = (v: unknown): string => typeof v === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(v) ? v : '식별값 비공개';
 export const emptyAuditFilter = { from: '', to: '', action: '', org: '', actor: '', area: '', course: '' };
 export function filterAudit(rows: AuditRow[], f: Omit<typeof emptyAuditFilter, 'area' | 'course'> & Partial<Pick<typeof emptyAuditFilter, 'area' | 'course'>>) {

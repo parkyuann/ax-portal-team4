@@ -4,6 +4,7 @@ import com.axportal.task.domain.Task;
 import com.axportal.task.domain.TaskStatus;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -56,6 +57,9 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     /** 과정 기간이 바뀌었을 때 재계산 대상을 모은다. 완료 건은 엔진이 걸러낸다. */
     List<Task> findByCourseId(Long courseId);
 
+    /** 템플릿을 고쳤을 때 그 템플릿으로 만든 할 일을 모은다. 완료 건은 부르는 쪽이 가른다. */
+    List<Task> findByTemplateId(Long templateId);
+
     /** 쉬는 날이 바뀐 뒤 다시 잡을 후보(#36). raw_date가 없는 상시 업무는 비교에서 빠진다. */
     List<Task> findByStatusAndRawDateGreaterThanEqual(TaskStatus status, LocalDate from);
 
@@ -65,9 +69,19 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
      * TSK01 내 할 일.
      *
      * scope가 둘이다. 기본(ASSIGNED_AREAS)은 내가 담당자로 걸린 할 일만 본다.
-     * ALL_AREAS는 내가 어느 영역으로든 배정된 과정의 할 일을 영역을 가리지 않고
-     * 본다. 명세 TSK01이 "담당 영역 외 열람은 별도 scope 요청"이라고 둔 것이다.
+     * ALL_AREAS는 내가 배정된 과정에서 볼 수 있는 영역의 할 일을 본다. 명세 TSK01이
+     * "담당 영역 외 열람은 별도 scope 요청"이라고 둔 것이다. 볼 수 있는 영역은 내가
+     * 배정된 영역이고, 그 영역이 다른 영역 열람을 허용하면 과정 전체다(운영 측 11/6
+     * 답변: 보는 사람 영역의 설정을 따른다).
      * 넓게 봐도 완료 권한은 늘지 않는다. 그건 처리 API가 따로 검사한다.
+     *
+     * 두 scope 모두 상세(TSK03, CourseQueryService.areaView)와 같은 범위 안에서만 낸다.
+     * 목록에 나온 할 일을 열면 403이 되지 않게 하려는 것이다(#149 리뷰).
+     *   - 지금 과정 담당자여야 한다. 배정을 바꾸면 끝난 할 일의 task_assignees는 남지만
+     *     course_assignees에서 빠진 사람은 상세를 볼 수 없다.
+     *   - 폐쇄 조직 과정은 closedVisible(관리자·리더)일 때만 낸다(질의응답 15번).
+     *     폐쇄 조직을 맡은 열람 전용 겸 담당자는 상세는 보이지만 여기서는 빠진다.
+     *     목록이 덜 보이는 쪽이라 403은 생기지 않는다.
      *
      * 보관한 과정의 할 일은 빼고 본다. 목록에서 과정을 숨기면서 그 할 일만 남으면
      * 담당자 화면에 끝난 일이 계속 뜬다.
@@ -81,18 +95,21 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
             SELECT t FROM Task t
              WHERE t.businessId = :businessId
                AND EXISTS (SELECT 1 FROM Course c
-                            WHERE c.id = t.courseId AND c.archivedAt IS NULL)
-               AND ((:allAreas = false AND EXISTS (
-                         SELECT 1 FROM TaskAssignee ta
-                          WHERE ta.taskId = t.id AND ta.userId = :userId))
-                    OR (:allAreas = true AND EXISTS (
-                         SELECT 1 FROM CourseAssignee ca
-                          WHERE ca.courseId = t.courseId AND ca.userId = :userId)))
+                            WHERE c.id = t.courseId AND c.archivedAt IS NULL
+                              AND (:closedVisible = true OR c.orgUnitId NOT IN (
+                                      SELECT o.id FROM OrgUnit o WHERE o.isPublic = true)))
+               AND EXISTS (SELECT 1 FROM CourseAssignee ca, Area a
+                            WHERE ca.courseId = t.courseId AND ca.userId = :userId
+                              AND a.id = ca.areaId
+                              AND (ca.areaId = t.areaId OR a.allowCrossAreaRead = true))
+               AND (:allAreas = true OR EXISTS (
+                        SELECT 1 FROM TaskAssignee ta
+                         WHERE ta.taskId = t.id AND ta.userId = :userId))
                AND (:courseId IS NULL OR t.courseId = :courseId)
                AND (:status IS NULL OR t.status = :status)
                AND (:q IS NULL OR lower(t.title) LIKE :q)
-               AND (:from IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate >= :from))
-               AND (:to IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate <= :to))
+               AND (cast(:from as LocalDate) IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate >= :from))
+               AND (cast(:to as LocalDate) IS NULL OR (t.dueDate IS NOT NULL AND t.dueDate <= :to))
                AND (:deadlineState IS NULL
                     OR (:deadlineState = 'NO_DUE' AND t.dueDate IS NULL)
                     OR (:deadlineState = 'OVERDUE'
@@ -111,6 +128,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     Page<Task> searchMine(@Param("businessId") Long businessId,
                           @Param("userId") Long userId,
                           @Param("allAreas") boolean allAreas,
+                          @Param("closedVisible") boolean closedVisible,
                           @Param("courseId") Long courseId,
                           @Param("status") TaskStatus status,
                           @Param("q") String q,
@@ -125,22 +143,29 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     /**
      * TSK02 과정별 할 일. 과정을 볼 수 있는지는 부르는 쪽이 먼저 검사한다.
      *
-     * 영역으로 거르지 않으면 그 과정의 모든 영역이 나온다. 리더는 자기 조직 과정이면
-     * 영역을 가리지 않고 본다(운영 측 답변 2026-10-30 1번).
+     * allAreas가 거짓이면 visibleAreaIds의 할 일만 나온다. 과정 전체를 볼 수 없는 사람
+     * (다른 조직 과정의 영역 리더, 다른 영역 열람이 꺼진 영역의 담당자)이 여기에 걸린다.
+     * 볼 수 있는 영역은 CourseQueryService.requireVisible이 정한다.
      *
      * 마감 없는 상시 업무도 포함한다(명세 TSK02). 정렬에서 뒤로 보낼 뿐이다.
      */
     @Query("""
             SELECT t FROM Task t
              WHERE t.courseId = :courseId
+               AND (:allAreas = true OR t.areaId IN :visibleAreaIds)
                AND (:areaId IS NULL OR t.areaId = :areaId)
                AND (:status IS NULL OR t.status = :status)
                AND (:q IS NULL OR lower(t.title) LIKE :q)
              ORDER BY t.dueDate ASC NULLS LAST, t.cycleNo ASC, t.id ASC
             """)
     Page<Task> searchByCourse(@Param("courseId") Long courseId,
+                              @Param("allAreas") boolean allAreas,
+                              @Param("visibleAreaIds") Collection<Long> visibleAreaIds,
                               @Param("areaId") Long areaId,
                               @Param("status") TaskStatus status,
                               @Param("q") String q,
                               Pageable pageable);
+
+    /** 그 과정에 이 영역들의 할 일이 있는지. 영역 리더가 다른 조직 과정을 볼 수 있는지 가른다. */
+    boolean existsByCourseIdAndAreaIdIn(Long courseId, Collection<Long> areaIds);
 }

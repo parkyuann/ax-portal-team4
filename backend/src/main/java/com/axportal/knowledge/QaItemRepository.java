@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.List;
 
 public interface QaItemRepository extends JpaRepository<QaItem, Long> {
 
@@ -35,4 +36,7 @@ public interface QaItemRepository extends JpaRepository<QaItem, Long> {
 
     /** 의도의 대상 Q&A를 키로 찾는다. 키는 저장할 때 대문자로 맞춘 값이다. */
     Optional<QaItem> findByBusinessIdAndQaKey(Long businessId, String qaKey);
+
+    /** 내보내기용. 비활성 Q&A도 포함한다. */
+    List<QaItem> findByBusinessIdOrderByIdAsc(Long businessId);
 }

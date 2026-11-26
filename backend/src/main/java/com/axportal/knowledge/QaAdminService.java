@@ -18,6 +18,7 @@ import com.axportal.knowledge.dto.QaWriteRequest;
 import com.axportal.lookup.BusinessRepository;
 import com.axportal.lookup.domain.Business;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -106,7 +107,7 @@ public class QaAdminService {
         }
 
         syncIndex(item);
-        auditLogRepository.save(AuditLog.of("QA_CREATE", "QA_ITEM",
+        auditLogRepository.save(AuditLog.of(item.getBusinessId(), "QA_CREATE", "QA_ITEM",
                 String.valueOf(item.getId()), actorId));
         return toResponse(item);
     }
@@ -118,8 +119,9 @@ public class QaAdminService {
         QaItem item = find(qaId);
         requireVersion(item.getVersion(), request.getVersion());
 
-        // 감사 기록에는 어느 필드를 건드렸는지만 남긴다. 답변 본문은 넣지 않는다
+        // 활성 상태는 전후 값을 남기고, 질문과 답변 본문은 기록하지 않는다.
         List<String> changed = new ArrayList<>();
+        Map<String, String> auditChanges = new HashMap<>();
 
         // 같은 값을 다시 보낸 것은 바뀐 것으로 치지 않는다
         if (request.getQuestion() != null
@@ -134,13 +136,14 @@ public class QaAdminService {
         }
         applySource(item, request, changed);
         if (request.getActive() != null && request.getActive() != item.isActive()) {
+            auditChanges.put("activeBefore", String.valueOf(item.isActive()));
             item.changeActive(request.getActive());
-            changed.add("active");
+            auditChanges.put("activeAfter", String.valueOf(item.isActive()));
         }
 
         // 바뀐 것이 없으면 저장도 색인도 감사 기록도 하지 않는다. 낡은 폼이 같은 값을
         // 그대로 다시 보내는 경우다. 색인은 NLP를 부르는 비용이 든다
-        if (changed.isEmpty()) {
+        if (changed.isEmpty() && auditChanges.isEmpty()) {
             return toResponse(item);
         }
 
@@ -152,9 +155,11 @@ public class QaAdminService {
         }
 
         syncIndex(item);
-        auditLogRepository.save(AuditLog.of("QA_UPDATE", "QA_ITEM",
-                String.valueOf(item.getId()), actorId,
-                Map.of("fields", String.join(",", changed))));
+        if (!changed.isEmpty()) {
+            auditChanges.put("fields", String.join(",", changed));
+        }
+        auditLogRepository.save(AuditLog.of(item.getBusinessId(), "QA_UPDATE", "QA_ITEM",
+                String.valueOf(item.getId()), actorId, auditChanges));
         return toResponse(item);
     }
 

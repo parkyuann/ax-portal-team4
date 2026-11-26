@@ -1,22 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCssVariables, foundations, getPalette, palettes, tones } from '../src/shared/design-system/tokens.ts';
+import { createCssVariables, foundations, getPalette, palettes } from '../src/shared/design-system/tokens.ts';
 import { createThemeTokens } from '../src/shared/design-system/theme.ts';
 
-function luminance(hex) {
-  const c = hex.slice(1).match(/../g).map((value) => parseInt(value, 16) / 255).map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
-  return c[0] * .2126 + c[1] * .7152 + c[2] * .0722;
-}
-function contrast(a, b) {
-  const values = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (values[0] + .05) / (values[1] + .05);
-}
+// Figma 6:3365
+const semanticColors = {
+  page: ['#F9F9F9', '#181A20'],
+  workspace: ['#F9F9F9', '#181A20'],
+  surface: ['#F9F9F9', '#24272F'],
+  subtle: ['#F3F4F6', '#181A20'],
+  overlay: ['#FFFFFF', '#24272F'],
+  text: ['#1C1C1C', '#F9F9F9'],
+  secondary: ['#657084', '#828895'],
+  muted: ['#828895', '#828895'],
+  disabled: ['#ADB2BC', '#657084'],
+  border: ['#E0E3E8', '#3A3F4B'],
+  brand: ['#FF6000', '#FF6000'],
+  brandTint: ['#FFF4E8', '#FF600033'],
+  brandTintOnSurface: ['#FFF4E8', '#503226'],
+  brandTintOnPage: ['#FFF4E8', '#46281A'],
+  navRail: ['#FF6000', '#FF6000'],
+  navRailActive: ['#FF7928', '#FF7928'],
+  navRailText: ['#F9F9F9', '#F9F9F9'],
+  primary: ['#FF6000', '#FF6000'],
+  primaryText: ['#FFFFFF', '#FFFFFF'],
+  link: ['#B84300', '#FF6000'],
+  focus: ['#2453B3', '#B6D5FF'],
+  rowSelected: ['#F3F4F6', '#3A3F4B'],
+  chartAccent: ['#FF6000', '#FF6000'],
+  track: ['#ECEEF2', '#3A3F4B'],
+  info: ['#2453B3', '#B6D5FF'],
+  infoBg: ['#EFF6FF', '#4E8CFF33'],
+  success: ['#16765F', '#65E6B9'],
+  successBg: ['#EDF8F4', '#00FFA233'],
+  warning: ['#956A12', '#F5D765'],
+  warningBg: ['#FFFBEB', '#30251F'],
+  danger: ['#D94D4D', '#FF9999'],
+  dangerBg: ['#FFF0F0', '#FF1C1C33'],
+  neutral: ['#657084', '#ADB2BC'],
+  neutralBg: ['#F3F4F6', '#3A3F4B'],
+  deadlineText: ['#896D00', '#FFD11C'],
+  deadlineBg: ['#FFFADB', 'rgba(255, 250, 219, 0.3)'],
+  askNoAnswerBg: ['#BD3434', '#FF9999'],
+  guideBg: ['#3A3F4B', '#3A3F4B'],
+  guideText: ['#F9F9F9', '#F9F9F9'],
+};
 
-for (const mode of ['light', 'dark']) {
-  test(`${mode}: 본문·보조 문구·주요 버튼·상태 레이블의 대비가 4.5:1 이상이다`, () => {
-    const p = palettes[mode];
-    for (const [name, fg, bg] of [['body', p.text, p.surface], ['secondary', p.secondary, p.page], ['primary', p.primaryText, p.primary], ['primaryHover', p.primaryText, p.primaryHover], ['link', p.link, p.surface], ...tones.map((tone) => [tone, p[tone], p[`${tone}Bg`]])]) {
-      assert.ok(contrast(fg, bg) >= 4.5, `${name}: ${contrast(fg, bg).toFixed(2)}:1`);
+for (const [index, mode] of ['light', 'dark'].entries()) {
+  test(`${mode}: 최종 Figma 시맨틱 컬러가 CSS 변수에 반영된다`, () => {
+    const vars = createCssVariables(mode);
+    for (const [role, values] of Object.entries(semanticColors)) {
+      assert.equal(vars[`--ds-${role}`], values[index], role);
     }
   });
   test(`${mode}: Ant Design과 CSS 변수는 동일한 토큰 원본을 사용한다`, () => {

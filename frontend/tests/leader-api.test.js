@@ -1,7 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { authApi, clearCsrfToken } from '../src/features/auth/authApi.ts';
-import { leaderApi, toTaskView } from '../src/features/leader/leaderApi.ts';
+import { assigneeLabel, leaderApi, toTaskView } from '../src/features/leader/leaderApi.ts';
 import { apiLeaderData } from '../src/features/leader/leaderData.ts';
 import { mockLeaderData } from '../src/dev/leaderMockData.ts';
 import { transitionTask } from '../src/dev/taskTransitions.ts';
@@ -70,7 +70,17 @@ test('DTO adapter retains permission denial, task snapshot dates, review state a
   assert.equal(task.status, '승인 대기');
   assert.equal(task.permissions.canReview, false);
   assert.equal(task.rawDate, '2026-11-17');
+  assert.equal(task.shiftReason, '공휴일');
   assert.equal(task.logs, logs);
+});
+
+test('F05 shift reason codes are shown in Korean, never as raw codes', () => {
+  const view = codes => toTaskView({ task: { id: 't', status: 'TODO', deadlineState: 'NORMAL', shiftReasons: codes, permissions: {} }, logs: [] }).shiftReason;
+  assert.equal(view(['PUBLIC_HOLIDAY']), '공휴일');
+  assert.equal(view(['SATURDAY', 'SUNDAY']), '토요일 · 일요일');
+  assert.equal(view(['COMPANY_HOLIDAY']), '회사 휴무일');
+  assert.equal(view(['UNKNOWN_CODE']), '휴무일');
+  assert.equal(view([]), '');
 });
 
 test('mock review/cancel/recomplete retains history and exposes only the latest pending submission', async () => {
@@ -103,4 +113,28 @@ test('mock approval is visible on requery, duplicate handling is rejected and re
   await assert.rejects(source.reject(other.id, ' ', other.version));
   await source.reject(other.id, '예시 거절', other.version);
   assert.equal((await source.user(other.id, signal)).status, 'REJECTED');
+});
+
+test('#221 할 일 상세 담당자 칸: 리더·관리자는 USR02로 배정된 담당자 이름을 채우고 사람마다 한 번만 조회한다', async () => {
+  const calls = [];
+  const task = { id: 't1', title: '업무 1', courseName: '과정 1', areaId: 'a', assigneeIds: ['u1', 'u2'], shiftReasons: [], status: 'TODO', deadlineState: 'NORMAL', needsReview: false, reviewedAt: null, version: 2 };
+  globalThis.fetch = async url => {
+    calls.push(url);
+    if (url === '/api/users/u1') return json({ id: 'u1', name: '예시 담당자 1' });
+    if (url === '/api/users/u2') return json({ error: { code: 'FORBIDDEN' } }, 403);
+    return json({ task, logs: [] });
+  };
+  const source = apiLeaderData('b');
+  const first = await source.detail('t1', new AbortController().signal);
+  assert.equal(first.task.assigneeName, '예시 담당자 1 외 1명');
+  await source.detail('t1', new AbortController().signal);
+  assert.equal(calls.filter(url => url === '/api/users/u1').length, 1);
+});
+
+test('#221 담당자 칸 문구: 이름을 모르면 비워 두고, 배정이 없으면 미배정이다', () => {
+  const names = new Map([['u1', '예시 담당자 1']]);
+  assert.equal(assigneeLabel(['u1'], names), '예시 담당자 1');
+  assert.equal(assigneeLabel(['u9'], names), undefined);
+  assert.equal(assigneeLabel([], names), '미배정');
+  assert.equal(toTaskView({ task: { id: 't', shiftReasons: [], status: 'TODO' }, logs: [] }).assigneeName, undefined);
 });

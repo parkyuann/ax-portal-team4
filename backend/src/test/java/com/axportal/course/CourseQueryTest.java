@@ -160,9 +160,10 @@ class CourseQueryTest {
     }
 
     @Test
-    @DisplayName("영역 범위 리더는 소속 조직의 과정만 본다")
+    @DisplayName("영역 범위 리더는 다른 조직 과정 중 자기 영역 할 일이 없는 것은 보지 못한다")
     void 영역_리더는_소속_조직만_본다() throws Exception {
-        // 운영 측 답변 2026-10-30 1번. 노션 명세서의 "모든 조직 단위"보다 이 답이 우선한다.
+        // 질의응답 16번(11/4 최종). 소속 조직 과정은 보고, 다른 조직 과정은 자기 영역의
+        // 할 일이 있을 때만 본다(ScopeByAreaTest). 여기 과정에는 할 일이 없다.
         // t-arealead는 영역 1 리더이고 소속은 조직 1이다
         insertCourse("C-0001", "TORG1");
         insertCourse("C-0002", "TORG2");

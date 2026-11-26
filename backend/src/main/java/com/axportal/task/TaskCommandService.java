@@ -7,6 +7,9 @@ import com.axportal.course.CourseScopeResolver;
 import com.axportal.course.CourseRepository;
 import com.axportal.course.domain.Course;
 import com.axportal.holiday.HolidayRepository;
+import com.axportal.lookup.OrgUnitRepository;
+import com.axportal.lookup.domain.OrgUnit;
+import com.axportal.notification.NotificationService;
 import com.axportal.task.TaskGenerator.CourseSchedule;
 import com.axportal.task.TaskGenerator.DateRange;
 import com.axportal.task.domain.CompletionLog;
@@ -29,10 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
  * 처리 기록은 지우지 않고 쌓는다(명세 F06). 완료를 취소해도 앞선 완료 기록은
  * 남고 취소 기록이 한 줄 더 붙는다.
  *
- * 멱등성은 아직 붙이지 않았다. 명세가 세 API 모두에 Idempotency-Key 헤더를
- * 요구하지만 17절이 "단건 요청의 결과 보존·재시도 보장 적용 여부는 배포 API에서
- * 확인"으로 미확정이다. 지금은 version으로 동시 처리를 막는다. 같은 키로 두 번
- * 보내면 두 번째는 409가 되며, 최초 응답을 돌려주지는 않는다.
+ * 멱등성은 이 서비스가 아니라 IdempotentTaskCommand가 맡는다. 이 서비스는 호출마다
+ * 자기 트랜잭션을 열고, 멱등 저장소는 트랜잭션 밖에서 문장마다 바로 커밋되어야 하기
+ * 때문이다. 명세 17절이 단건 요청의 재시도 보장을 미확정으로 두었지만 일괄 확인(HOM04)과
+ * 같은 방식으로 적용했다. 동시 처리는 version으로 막는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -46,7 +49,9 @@ public class TaskCommandService {
     private final HolidayRepository holidayRepository;
     private final RoleRanker roleRanker;
     private final CourseScopeResolver scopeResolver;
+    private final OrgUnitRepository orgUnitRepository;
     private final TaskQueryService taskQueryService;
+    private final NotificationService notificationService;
 
     /**
      * TSK04. 미완료에서만 완료로 간다.
@@ -127,6 +132,7 @@ public class TaskCommandService {
 
         Task reviewed = find(taskId);
         log(reviewed, CompletionLog.Action.REVIEW, actorId, null);
+        notificationService.notifyApproved(reviewed, actorId);
         return taskQueryService.describe(actorId, reviewed);
     }
 
@@ -150,55 +156,51 @@ public class TaskCommandService {
     }
 
     /**
-     * 취소는 처리한 사람 본인이나 그보다 한 단계 위 역할이 한다
-     * (운영 측 답변 2026-10-30 2번). 위계는 ASSIGNEE < LEADER < ADMIN이다.
+     * 담당자가 처리한 완료는 리더와 관리자가, 리더가 처리한 완료는 관리자가, 관리자가
+     * 처리한 완료는 관리자가 취소한다. 처리한 사람 본인이라는 이유만으로는 취소하지
+     * 못한다(질의응답 22번 표). 판정은 RoleRanker.canCancelCompletion이다.
      *
-     * 명세 TSK05의 권한 칸은 "해당 담당자"로만 적혀 있어 운영 측 답변이 더 넓다.
-     * 담당자가 잘못 눌렀는데 자리에 없으면 아무도 못 푸는 상황을 막으려는 것으로 본다.
+     * 명세 TSK05의 권한 칸은 "해당 담당자"로만 적혀 있어 질의응답이 더 구체적이다.
      *
-     * 남의 완료를 푸는 경우에는 그 과정 조직의 리더여야 한다. 등급만 보면 다른 조직
-     * 리더도 통과해 버린다. 명세 TSK05가 "본인 담당 범위 내 취소"라고 둔 것이다.
+     * 취소하는 사람은 그 할 일이 처리 범위 안이어야 한다. 등급만 보면 다른
+     * 조직 리더도 통과해 버린다. 명세 TSK05가 "본인 담당 범위 내 취소"라고 둔 것이다.
      */
     private void requireCancelPermission(Long actorId, Task task) {
-        if (actorId.equals(task.getCompletedBy())) {
-            return;
-        }
-        requireOwnOrgUnit(actorId, task);
-
         int actor = roleRanker.rankOf(actorId, task.getBusinessId());
         int completer = roleRanker.rankOf(task.getCompletedBy(), task.getBusinessId());
-        if (actor <= completer) {
+        if (!RoleRanker.canCancelCompletion(actor, completer)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
+        requireActable(actorId, task);
     }
 
     /**
-     * 확인은 그 과정 조직의 리더나 관리자가 한다. 열람 전용은 조회만 한다.
-     *
-     * 폐쇄 조직의 과정은 다른 조직 리더에게 보이기는 해도 확인은 막는다
-     * (명세 TSK06 "전체 공개 조직은 타 리더 조회만 허용, 확인 금지").
-     * 운영 측 답변 2026-10-30 1번은 처리까지 허용한다고 읽히지만, 명세가 나중이라
-     * 좁은 쪽을 따른다. 운영 측 확인이 필요한 자리다.
+     * 확인은 처리 범위 안의 리더나 관리자가 한다. 열람 전용은 조회만 한다.
+     * 범위는 requireActable에 적었다(질의응답 15·16번).
      */
     private void requireReviewPermission(Long actorId, Task task) {
-        requireOwnOrgUnit(actorId, task);
+        requireActable(actorId, task);
     }
 
     /**
-     * 그 과정이 속한 조직에 처리를 걸 수 있어야 한다.
+     * 그 할 일에 처리를 걸 수 있어야 한다(CourseScope.canActOn).
      *
-     * 조회가 되는 조직과 처리가 되는 조직은 다르다. 조직 범위 열람 전용의 조직도
-     * CourseScope.orgUnitIds에는 들어가므로, 그것만 보면 열람 전용이 리더 확인까지
-     * 하게 된다. 리더인 조직만 담은 leaderOrgUnitIds로 가른다.
+     * 조회가 되는 범위와 처리가 되는 범위는 다르다. 조직 범위 열람 전용의 조직과 영역
+     * 리더의 소속 조직은 조회 범위에만 들어간다. 그것만 보면 열람 전용이 리더 확인을
+     * 하거나, 영역 리더가 같은 조직의 다른 영역을 확인하게 된다(질의응답 16번: 보기만).
      *
-     * 폐쇄 조직의 과정은 다른 조직 리더에게 보이기는 해도 여기서 걸린다. 조회와
-     * 처리를 가르는 선이다.
+     * 처리 범위는 조직 리더의 조직, 영역 리더의 영역(조직 무관), 리더의 폐쇄 조직이다.
+     * 폐쇄 조직은 다른 조직 리더도 확인한다(질의응답 15번). 명세 TSK06의 "확인 금지"보다
+     * 질의응답이 우선한다. TaskQueryService.permissions와 같은 판정이다.
      */
-    private void requireOwnOrgUnit(Long actorId, Task task) {
+    private void requireActable(Long actorId, Task task) {
         Course course = courseRepository.findById(task.getCourseId())
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        boolean closed = orgUnitRepository.findById(course.getOrgUnitId())
+                .map(OrgUnit::isPublic)
+                .orElse(false);
         CourseScope scope = scopeResolver.resolve(actorId, task.getBusinessId());
-        if (scope.canActOn(course.getOrgUnitId())) {
+        if (scope.canActOn(course.getOrgUnitId(), task.getAreaId(), closed)) {
             return;
         }
         throw new ApiException(ErrorCode.FORBIDDEN);

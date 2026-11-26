@@ -12,6 +12,10 @@ public enum ErrorCode {
     SESSION_EXPIRED(HttpStatus.UNAUTHORIZED, "세션이 만료되었습니다. 다시 로그인해 주세요."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 이름을 확인해 주세요."),
     EMPLOYEE_NOT_FOUND(HttpStatus.UNAUTHORIZED, "등록된 직원 정보를 찾을 수 없습니다."),
+    // 폐기한 서비스 토큰(명세 OPS08, 공통 테스트 P04). 토큰을 새로 발급받아야 한다
+    TOKEN_REVOKED(HttpStatus.UNAUTHORIZED, "폐기된 서비스 토큰입니다."),
+    // 연동 API에 사람 세션, 일반 API에 서비스 토큰을 쓴 경우(명세 1.2, 공통 테스트 P05)
+    WRONG_AUTH_TYPE(HttpStatus.UNAUTHORIZED, "이 경로에서 쓸 수 없는 인증 방식입니다."),
 
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     APPROVAL_REQUIRED(HttpStatus.FORBIDDEN, "승인 대기 중인 계정입니다."),
@@ -28,8 +32,12 @@ public enum ErrorCode {
     ALREADY_APPROVED(HttpStatus.CONFLICT, "이미 승인된 사용자입니다."),
     INVALID_APPLICATION_STATE(HttpStatus.CONFLICT, "현재 신청 상태에서는 처리할 수 없습니다."),
     INVALID_USER_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다."),
-    // 같은 사업 안에서 외부 키는 하나뿐이다. 가져오기는 이 키로 기존 과정을 찾아 고친다
+    // 외부 키는 시스템 전체에서 하나뿐이다. 가져오기는 같은 사업의 이 키로 기존 과정을 찾아 고친다
     EXTERNAL_KEY_EXISTS(HttpStatus.CONFLICT, "이미 등록된 외부 키입니다."),
+    // 가져오기 미리보기 뒤에 데이터나 설정이 바뀌어 그대로 적용할 수 없다. 미리보기를 다시 만든다
+    PREVIEW_STALE(HttpStatus.CONFLICT, "미리보기 이후 데이터가 바뀌었습니다. 다시 검증해 주세요."),
+    // 이미 적용·취소됐거나 만료된 가져오기 작업이다
+    INVALID_IMPORT_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없는 가져오기 작업입니다."),
     ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 완료된 할 일입니다."),
     ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 확인된 할 일입니다."),
     // 완료가 아닌 할 일을 취소하거나, 마감 없는 상시 업무를 완료하려는 경우다

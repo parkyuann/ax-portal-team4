@@ -70,7 +70,7 @@ class IndexJobs:
             self.jobs[job_id].update(result)
 
 
-def create_app(indexer):
+def create_app(indexer, searcher=None):
     @asynccontextmanager
     async def lifespan(app):
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pdf-index") as executor:
@@ -82,6 +82,29 @@ def create_app(indexer):
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request, _error):
         return JSONResponse(status_code=422, content={"detail": "INVALID_INDEX_REQUEST"})
+
+    from .ask_search_api import SearchRequest, PrepareRequest
+
+    @app.post("/internal/ask/prepare")
+    def prepare(request: PrepareRequest):
+        if searcher is None:
+            raise HTTPException(503, detail="SEARCH_UNAVAILABLE")
+        try:
+            return searcher.prepare(request)
+        except Exception:
+            raise HTTPException(503, detail="SEARCH_UNAVAILABLE") from None
+
+    @app.post("/internal/ask/search")
+    def search(request: SearchRequest):
+        if searcher is None:
+            raise HTTPException(503, detail="SEARCH_UNAVAILABLE")
+        try:
+            return searcher(request)
+        except HTTPException:
+            raise
+        except Exception:
+            # Do not log or expose question, DB URL, paths or exception details.
+            raise HTTPException(503, detail="SEARCH_UNAVAILABLE") from None
 
     @app.post("/internal/document-index/jobs", status_code=202)
     def accept(request: IndexRequest):
@@ -100,8 +123,15 @@ def create_app(indexer):
 
 
 def app_from_env():
-    return create_app(PdfIndexer(
+    indexer = PdfIndexer(
         os.environ["NLP_UPLOAD_ROOT"],
         os.environ["NLP_MODEL_CACHE"],
         os.environ["NLP_INDEX_DATABASE_URL"],
-    ))
+    )
+    from .ask_search_api import AskSearch
+    # 모델이 준비되기 전 포트를 열지 않는다. 첫 관리 등록이 차가운 모델 로딩으로 시간 초과하지 않게 한다.
+    _encoder = indexer.encoder
+    flag = os.environ.get("NLP_SUPPLIES_EXPANSION_ENABLED", "false").lower()
+    if flag not in ("true", "false"):
+        raise ValueError("Invalid NLP_SUPPLIES_EXPANSION_ENABLED")
+    return create_app(indexer, AskSearch(indexer, supplies_expansion_enabled=flag == "true"))

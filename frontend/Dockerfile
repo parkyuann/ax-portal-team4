@@ -15,7 +15,8 @@ RUN npm run build
 # 비root 사용자로 실행하고 8080 포트를 쓰는 nginx 공식 변형 이미지다
 # slim은 curl이 없다. 쓰지 않는 패키지의 취약점으로 CI가 막히지 않게 하기 위해
 # 단계 이름 runtime은 CI가 이 단계만 캐시 없이 빌드할 때 쓴다(#60)
-FROM nginxinc/nginx-unprivileged:1.30-alpine-slim AS runtime
+# apk upgrade는 Alpine 패키지만 갱신하므로 Trivy가 nginx 취약점으로 실패하면 아래 이미지 태그를 수정판으로 올린다.
+FROM nginx/nginx-unprivileged:1.30.7-alpine-slim AS runtime
 # 베이스 이미지가 늦게 다시 빌드되는 동안 이미 나온 OS 보안 수정판을 반영한다(백엔드 #43과 같은 이유)
 # 베이스 이미지는 nginx 사용자로 끝나므로 설치할 때만 root로 바꿨다가 되돌린다
 USER root

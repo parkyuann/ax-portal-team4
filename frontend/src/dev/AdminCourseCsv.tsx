@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Table, Tabs } from 'antd';
+import { Alert, Button, Checkbox, Table, Tabs } from 'antd';
 import { ApiError } from '../features/auth/authApi.ts';
 import { leaderApi } from '../features/leader/leaderApi.ts';
-import { ConfirmDialog, FeedbackState, StatusTag } from '../shared/design-system/index.ts';
+import { ConfirmDialog, StatusTag } from '../shared/design-system/index.ts';
 import { applyCourseCsv, cancelCourseCsv, previewCourseCsv } from './courseImportApi.ts';
 import type { ImportRow, ImportStatus } from './courseImportApi.ts';
-import './csv-import-preview.css';
+import { CourseCsvLayout, csvTableClass, csvTabsClass } from './CourseCsvLayout.tsx';
 
 type Review = Awaited<ReturnType<typeof previewCourseCsv>>;
 const labels: Record<ImportStatus, string> = { ADD: '추가', CHANGE: '변경', UNCHANGED: '그대로', ERROR: '오류', MISSING: '파일에 없음' };
@@ -21,56 +21,73 @@ function displayChange(value: unknown) {
   return text === 'LONG' ? '장기' : text === 'SHORT' ? '단기' : text;
 }
 
-function errorTitle(error: unknown, fallback: string) {
+function errorTitle(error: unknown, fallback: string, validationMessage = fallback) {
   if (!(error instanceof ApiError)) return fallback;
+  if (error.status >= 500) return `${fallback} 서버 오류 (HTTP ${error.status}).`;
   if (error.code === 'PREVIEW_STALE') return '검증 후 데이터가 변경되었습니다. Dry Run을 다시 실행해 주세요.';
   if (error.code === 'INVALID_IMPORT_STATE') return '검증 결과를 적용할 수 없습니다. Dry Run을 다시 실행해 주세요.';
-  return error.status === 422 ? fallback : error.message;
+  return error.status === 422 ? validationMessage : error.message;
 }
 
 export function AdminCourseCsv({ businessId, onBack }: { businessId: string; onBack: () => void }) {
-  const picker = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   const [file, setFile] = useState<File>();
   const [review, setReview] = useState<Review>();
   const [tab, setTab] = useState('all');
   const [approved, approve] = useState(false);
-  const [skipErrors, setSkipErrors] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [requestId, setRequestId] = useState<string>();
   const job = review?.job;
   const ready = job?.status === 'PREVIEW';
   const changed = job ? job.counts.added + job.counts.changed : 0;
-  const canApply = ready && changed > 0 && approved && (!job.counts.error || skipErrors) && !busy;
+  const canApply = ready && changed > 0 && job.counts.error === 0 && !busy;
 
   async function run(action: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
     setError('');
+    setRequestId(undefined);
     setBusy(true);
     try { await action(); }
     finally { lock.current = false; setBusy(false); }
+  }
+
+  function reportError(error: unknown, fallback: string, validationMessage?: string) {
+    setError(errorTitle(error, fallback, validationMessage));
+    setRequestId(error instanceof ApiError ? error.requestId : undefined);
   }
 
   function resetReview() {
     setReview(undefined);
     setTab('all');
     approve(false);
-    setSkipErrors(false);
   }
 
   async function replaceFile(next: File) {
+    if (lock.current) return '현재 검증이 진행 중입니다.';
+    let message: string | undefined;
+    const describe = (error: unknown, fallback: string, validationMessage?: string) => {
+      const detail = errorTitle(error, fallback, validationMessage);
+      return error instanceof ApiError && error.requestId ? `${detail} (요청 ID ${error.requestId})` : detail;
+    };
     await run(async () => {
+      if (ready) {
+        try { await cancelCourseCsv(job); }
+        catch (error) { message = describe(error, '이전 검증을 취소하지 못했습니다.'); return; }
+      }
+      resetReview();
+      setFile(undefined);
       try {
-        if (ready) await cancelCourseCsv(job);
-        resetReview();
-        setFile(undefined);
-        if (!/\.csv$/i.test(next.name) || !next.size || next.size > 10 * 1024 * 1024) {
-          setError('비어 있지 않은 10MB 이하의 CSV 파일을 선택해 주세요.');
-        } else setFile(next);
-      } catch (error) { setError(errorTitle(error, '이전 검증을 취소하지 못했습니다.')); }
+        const result = await previewCourseCsv(next);
+        setFile(next);
+        setReview(result);
+      } catch (error) {
+        message = describe(error, 'CSV 사전 검증에 실패했습니다.', 'CSV 형식과 필수 열을 확인해 주세요.');
+      }
     });
+    return message;
   }
 
   async function dryRun() {
@@ -80,7 +97,7 @@ export function AdminCourseCsv({ businessId, onBack }: { businessId: string; onB
         if (ready) await cancelCourseCsv(job);
         resetReview();
         setReview(await previewCourseCsv(file));
-      } catch (error) { setError(errorTitle(error, 'CSV 형식과 필수 열을 확인해 주세요.')); }
+      } catch (error) { reportError(error, 'CSV 사전 검증에 실패했습니다.', 'CSV 형식과 필수 열을 확인해 주세요.'); }
     });
   }
 
@@ -92,15 +109,15 @@ export function AdminCourseCsv({ businessId, onBack }: { businessId: string; onB
           if (review) setReview({ ...review, job: cancelled });
         }
         if (goBack) onBack();
-      } catch (error) { setError(errorTitle(error, '검증을 취소하지 못했습니다.')); }
+      } catch (error) { reportError(error, '검증을 취소하지 못했습니다.'); }
     });
   }
 
   async function apply() {
-    if (!canApply || !review) return;
+    if (!canApply || !review || !approved) return;
     await run(async () => {
-      try { setReview({ ...review, job: await applyCourseCsv(review.job, skipErrors) }); }
-      catch (error) { setError(errorTitle(error, '변경 내용을 적용하지 못했습니다.')); }
+      try { setReview({ ...review, job: await applyCourseCsv(review.job) }); }
+      catch (error) { reportError(error, '변경 내용을 적용하지 못했습니다.'); }
       finally { setConfirm(false); }
     });
   }
@@ -117,7 +134,7 @@ export function AdminCourseCsv({ businessId, onBack }: { businessId: string; onB
         link.download = 'courses_template.csv';
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (error) { setError(errorTitle(error, 'CSV 양식을 만들지 못했습니다.')); }
+      } catch (error) { reportError(error, 'CSV 양식을 만들지 못했습니다.'); }
     });
   }
 
@@ -125,39 +142,40 @@ export function AdminCourseCsv({ businessId, onBack }: { businessId: string; onB
   const counts = job ? { ADD: job.counts.added, CHANGE: job.counts.changed, UNCHANGED: job.counts.unchanged,
     ERROR: job.counts.error, MISSING: job.missingCoursesCount } : undefined;
 
-  return <div className="csv-import">
-    <Card title="파일 업로드" extra={<Button disabled={busy} onClick={() => void downloadTemplate()}>CSV 양식 다운로드</Button>}>
-      <div className="csv-import-file">
-        <div className="csv-import-drop">
-          <strong>{file?.name ?? '가져올 CSV 파일을 선택해 주세요.'}</strong>
-          <span className="ds-muted">UTF-8 · 최대 10MB</span>
-          <input ref={picker} type="file" aria-label="CSV 파일" accept=".csv,text/csv" hidden disabled={busy}
-            onChange={event => { const next = event.target.files?.[0]; event.target.value = ''; if (next) void replaceFile(next); }} />
-          <Button disabled={busy} onClick={() => picker.current?.click()}>{file ? '파일 다시 선택' : '파일 선택'}</Button>
-        </div>
-        <div className="csv-import-validation">
-          <strong>파일 사전 검증</strong>
-          <span className="ds-muted">필수값 · 날짜 · 외부 키 · 담당자 확인</span>
-          <Button type="primary" disabled={!file || busy} onClick={() => void dryRun()}>{review ? 'Dry Run 다시 실행' : 'Dry Run 실행'}</Button>
-        </div>
-      </div>
-    </Card>
-    {error && <Alert type="error" showIcon title={error} />}
-    {job?.status === 'APPLIED' && <Alert type="success" showIcon title={'모의 적용 완료 · ' + changed + '건'} description="이 탭의 과정 목록에 반영했습니다." />}
-    {job?.status === 'CANCELLED' && <Alert type="success" showIcon title="검증을 취소했습니다." />}
-    <Card title="라인별 미리보기" extra={job ? '경고 ' + job.counts.warning + '건' : undefined}>
-      {busy && !review ? <FeedbackState state="loading" title="CSV를 처리하고 있습니다." /> : !counts ? <FeedbackState state="empty" title="파일 선택 후 Dry Run을 실행해 주세요." /> : <>
-        <Tabs activeKey={tab} onChange={setTab} items={[
+  return <>
+    <CourseCsvLayout file={file} busy={busy} rowCount={review?.rows.length}
+      uploadedAt={job && new Date(job.createdAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short', hour12: false })}
+      onFile={replaceFile} onBack={() => void cancel(true)}
+      action={ready && <Button type="primary" disabled={!canApply} onClick={() => setConfirm(true)}
+        className="h-[38px]! rounded-md! text-[13px]! font-bold!">과정 적용하기</Button>}
+      feedback={error ? <Alert type="error" showIcon title={error} description={requestId && `요청 ID ${requestId}`}
+        action={!review && file && <Button disabled={busy} onClick={() => void dryRun()}>다시 검증</Button>} /> :
+        job?.status === 'APPLIED' ? <Alert type="success" showIcon title={'과정 적용 완료 · ' + changed + '건'} /> :
+        job?.status === 'CANCELLED' ? <Alert type="success" showIcon title="검증을 취소했습니다." /> :
+        ready && job.counts.error > 0 ? <Alert type="warning" showIcon title="오류가 있는 행을 모두 수정한 후 파일을 다시 검증해 주세요." /> : undefined}>
+      {counts && <>
+        <Tabs className={csvTabsClass} activeKey={tab} onChange={setTab} items={[
           { key: 'all', label: '전체 ' + review?.rows.length },
-          ...Object.entries(counts).map(([key, count]) => ({ key, label: labels[key as ImportStatus] + ' ' + count })),
+          ...(['ADD', 'CHANGE', 'ERROR', 'UNCHANGED', 'MISSING'] as const)
+            .filter(key => key !== 'UNCHANGED' && key !== 'MISSING' || counts[key] > 0)
+            .map(key => ({ key, label: labels[key] + ' ' + counts[key] })),
         ]} />
         <Table<ImportRow> rowKey={row => row.status + '-' + row.rowNumber} size="middle"
-          dataSource={rows} scroll={{ x: 680 }} pagination={{ pageSize: 10, showSizeChanger: false }}
-          className="[&_.ant-table-thead_th]:bg-(--ds-primaryBg)!"
+          dataSource={rows} scroll={{ x: 680 }} pagination={rows.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+          className={csvTableClass}
           columns={[
-            { title: '라인', render: (_, row) => row.status === 'MISSING' ? '—' : row.rowNumber },
-            { title: '판정', render: (_, row) => <StatusTag tone={row.status === 'ERROR' ? 'danger' : row.status === 'ADD' ? 'success' : row.status === 'CHANGE' ? 'warning' : 'info'}>{labels[row.status]}</StatusTag> },
-            { title: '외부 키', render: (_, row) => row.key ?? '—' },
+            { title: '라인', width: '10%', render: (_, row) => row.status === 'MISSING' ? '—' : row.rowNumber },
+            { title: '판정', width: '10%', render: (_, row) => <StatusTag tone={row.status === 'ERROR' ? 'danger' : row.status === 'ADD' ? 'success' : row.status === 'CHANGE' ? 'warning' : 'info'} lightProgress={row.status === 'CHANGE'}>{labels[row.status]}</StatusTag> },
+            { title: '과정명 / 외부키', width: '20%', render: (_, row) => <>
+              {row.changes.find(change => change.field === 'name')?.after != null && <div>{displayChange(row.changes.find(change => change.field === 'name')?.after)}</div>}
+              {row.key ?? '—'}
+            </> },
+            { title: '기간', width: '20%', render: (_, row) => {
+              const start = row.changes.find(change => change.field === 'startDate');
+              const end = row.changes.find(change => change.field === 'endDate');
+              return start || end ? displayChange(start?.after) + ' ~ ' + displayChange(end?.after) : '—';
+            } },
+            { title: '담당자', width: '20%', render: (_, row) => displayChange(row.changes.find(change => change.field === 'assignees')?.after) },
             { title: '검증 내용', render: (_, row) => {
               const issues = [...row.errors, ...row.warnings];
               if (row.status === 'MISSING') return '기존 과정 유지';
@@ -166,25 +184,28 @@ export function AdminCourseCsv({ businessId, onBack }: { businessId: string; onB
                 {row.status === 'CHANGE' && row.changes.map(change => <div key={change.field}>
                   {changes[change.field] ?? change.field} · {displayChange(change.before)} → {displayChange(change.after)}
                 </div>)}
-                {row.status === 'ADD' && <span>신규 과정 · {displayChange(row.changes.find(change => change.field === 'name')?.after)}</span>}
+                {row.status === 'ADD' && <span>필수값·외부키 확인 완료</span>}
                 {row.status === 'UNCHANGED' && <span>변경 사항 없음</span>}
               </div>;
             } },
           ]} />
       </>}
-    </Card>
-    {ready && <div className="grid gap-2">
-      {!!job.counts.error && <Checkbox checked={skipErrors} disabled={busy} onChange={event => { setSkipErrors(event.target.checked); approve(false); }}>오류 행을 제외하고 정상 행만 적용합니다.</Checkbox>}
-      <Checkbox checked={approved} disabled={!changed || busy || (!!job.counts.error && !skipErrors)} onChange={event => approve(event.target.checked)}>검증 결과와 변경 내용을 확인했습니다.</Checkbox>
-    </div>}
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button disabled={busy} onClick={() => void cancel(true)}>목록으로</Button>
-      {ready && <Button disabled={busy} onClick={() => void cancel(false)}>검증 취소</Button>}
-      <Button type="primary" disabled={!canApply} onClick={() => setConfirm(true)}>최종 적용 승인</Button>
+    </CourseCsvLayout>
+    <div className="mt-4 flex flex-wrap justify-end gap-2 min-[1280px]:mx-6">
+      {!!job?.counts.warning && <span className="self-center text-xs text-(--ds-secondary)">경고 {job.counts.warning}건</span>}
+      <Button disabled={busy} onClick={() => void downloadTemplate()}>CSV 양식 다운로드</Button>
+      {ready ? <Button disabled={busy} onClick={() => void cancel(false)}>검증 취소</Button> :
+        file && job && <Button disabled={busy} onClick={() => void dryRun()}>다시 검증</Button>}
     </div>
-    <ConfirmDialog open={confirm} title="검증한 과정을 적용할까요?" confirmLabel="적용 확인" onCancel={() => setConfirm(false)} onConfirm={apply}>
-      <p>추가 {job?.counts.added ?? 0}건 · 변경 {job?.counts.changed ?? 0}건을 이 개발 탭에 반영합니다.</p>
+    <ConfirmDialog open={confirm} title="검증한 과정을 적용할까요?" confirmLabel="적용 확인"
+      confirmDisabled={!canApply || !approved}
+      onCancel={() => { setConfirm(false); approve(false); }} onConfirm={apply}>
+      <p>추가 {job?.counts.added ?? 0}건 · 변경 {job?.counts.changed ?? 0}건을 적용합니다.</p>
       <p>파일에 없는 기존 과정은 유지됩니다.</p>
+      <div className="mt-3 grid gap-2">
+        <Checkbox checked={approved}
+          onChange={event => approve(event.target.checked)}>검증 결과와 변경 내용을 확인했습니다.</Checkbox>
+      </div>
     </ConfirmDialog>
-  </div>;
+  </>;
 }

@@ -76,6 +76,18 @@ public class RoleRanker {
         return ranks;
     }
 
+    /**
+     * 완료 취소 권한. 관리자는 모든 완료를, 리더는 리더 미만이 처리한 완료를 취소한다.
+     * 담당자는 본인이 처리한 완료도 취소하지 못한다. 관리자가 처리한 완료는 관리자만 푼다.
+     * TaskCommandService와 TaskQueryService가 같은 판정을 쓴다.
+     */
+    public static boolean canCancelCompletion(int actorRank, int completerRank) {
+        if (actorRank == ADMIN) {
+            return true;
+        }
+        return actorRank == LEADER && completerRank < LEADER;
+    }
+
     private static int rankOf(Role role) {
         return switch (role) {
             case ASSIGNEE -> ASSIGNEE;

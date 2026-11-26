@@ -1,5 +1,7 @@
 package com.axportal.knowledge;
 
+import java.util.List;
+
 /**
  * 지식(Q&A·의도·예시)을 NLP 검색 색인에 맞추는 창구.
  *
@@ -19,6 +21,19 @@ public interface NlpKnowledgeClient {
 
     /** 의도 예시 한 건을 색인에 넣거나 갱신한다. 비활성이면 검색에서 빠져야 한다. */
     void syncExample(ExampleIndexEntry entry);
+
+    /**
+     * 그 사업의 활성 예시 전체를 NLP에 준비시킨다(POST /internal/ask/prepare).
+     *
+     * 변경분이 아니라 전체 목록이어야 한다. NLP는 받은 목록으로 그 사업의 검색 대상을
+     * 통째로 바꾸므로, 한 건만 보내면 나머지가 검색에서 빠진다. active가 false인 항목은
+     * 구현이 걸러서 보내지 않는다. 저장과 같은 트랜잭션 안에서 부르고, 실패하면 호출한
+     * 쪽이 저장을 되돌린다.
+     *
+     * 기본 구현은 아무것도 하지 않는다. 기존 구현과 테스트용 가짜 구현이 깨지지 않게 하려는 것이다.
+     */
+    default void prepareExamples(Long businessId, List<ExampleIndexEntry> examples) {
+    }
 
     record QaIndexEntry(Long id, Long businessId, String key, String question, String answer,
                         Long documentId, Integer page, boolean active) {

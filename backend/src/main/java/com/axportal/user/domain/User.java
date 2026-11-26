@@ -43,7 +43,7 @@ public class User {
 
     @Version
     @Column(nullable = false)
-    private int version;
+    private int version = 1;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

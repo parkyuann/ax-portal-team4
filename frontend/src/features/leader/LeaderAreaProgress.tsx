@@ -23,7 +23,7 @@ export function LeaderAreaProgress({ organizationName, counts, areas }: { organi
     </ul> : <FeedbackState state="empty" title="표시할 영역이 없습니다." />}
     <div className="mt-3 flex flex-wrap gap-2">
       <StatusTag tone="success">리더 확인 완료 {counts.done - counts.awaitingReview}건</StatusTag>
-      <StatusTag tone="warning">리더 확인 대기 {counts.awaitingReview}건</StatusTag>
+      <StatusTag tone="warning" lightProgress>리더 확인 대기 {counts.awaitingReview}건</StatusTag>
     </div>
   </Card>;
 }

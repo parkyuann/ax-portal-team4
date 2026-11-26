@@ -45,6 +45,11 @@ public class Holiday {
         this.source = source;
     }
 
+    /** 이름만 바꾼다. 날짜와 출처는 그대로다. */
+    public void rename(String name) {
+        this.name = name;
+    }
+
     public Long getId() {
         return id;
     }

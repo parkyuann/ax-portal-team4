@@ -17,7 +17,7 @@ export type CsvRow = { line: number; fields: string[]; verdict: Verdict; detail:
 
 export class CsvValidationError extends Error {}
 
-export function readCsvTable(text: string) {
+export function readCsvTable(text: string, requiredColumns = headers.slice(0, 8)) {
   // Quoted fields can contain commas, escaped quotes and line breaks.
   const source = text.replace(/^\uFEFF/, '');
   const field = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r\n|\n|\r|$)/gy;
@@ -36,7 +36,7 @@ export function readCsvTable(text: string) {
   }
   if (row.length) records.push([...row, '']);
   const columns = records.shift() ?? [];
-  if (!columns.length || new Set(columns).size !== columns.length || headers.slice(0, 8).some(header => !columns.includes(header))) {
+  if (!columns.length || new Set(columns).size !== columns.length || requiredColumns.some(header => !columns.includes(header))) {
     throw new CsvValidationError('필수 열이 없거나 중복되었습니다. CSV 양식의 헤더를 확인해 주세요.');
   }
   for (const record of records) {

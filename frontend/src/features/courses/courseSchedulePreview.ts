@@ -5,6 +5,7 @@ import type { Page } from '../leader/leaderApi.ts';
 import { calculatePreviewDeadline } from '../../dev/courseRegistrationResult.ts';
 import type { Template } from '../../dev/templateVersions.ts';
 import type { CourseFields } from './courseWrite.ts';
+import { courseLengthOf, templateOffsetFor } from './courseLength.ts';
 
 export type ScheduleRow = {
   id: string; title: string; areaId: string; basis: string;
@@ -14,7 +15,10 @@ export type SchedulePreview = { total: number; changes: ScheduleRow[] };
 const dateFormat = 'YYYY-MM-DD';
 
 // 서버 DueDateCalculator·MonthlyCycleCalculator와 같은 규칙을 사용하므로 변경할 때 함께 수정한다.
+// 길이 구분은 입력값이 아니라 기간으로 정한다(서버 Course.lengthOf). 판정할 수 없는 기간은 미리보기를 만들지 않는다.
 export async function previewCourseSchedule(businessId: string, fields: CourseFields, signal: AbortSignal): Promise<SchedulePreview> {
+  const length = courseLengthOf(fields.startDate, fields.endDate);
+  if (!length) throw new Error('시작일과 종료일을 확인해 주세요.');
   const templates: Template[] = [];
   let totalPages = 1;
   for (let page = 1; page <= totalPages; page += 1) {
@@ -39,7 +43,7 @@ export async function previewCourseSchedule(businessId: string, fields: CourseFi
   const scheduled = templates.flatMap(template => {
     if (template.base === 'ALWAYS') return [];
     const bases = template.base === 'CYCLE_END' ? cycles : [template.base === 'START' ? fields.startDate : fields.endDate];
-    const offset = (fields.lengthType === 'LONG' ? template.offsetLong : template.offsetShort) ?? template.offset;
+    const offset = templateOffsetFor(template, length);
     return bases.map((base, index) => ({ template, base, index, offset, rawDate: dayjs(base).add(offset, 'day') }));
   });
   const total = scheduled.length + templates.filter(template => template.base === 'ALWAYS').length;

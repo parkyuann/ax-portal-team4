@@ -7,11 +7,14 @@ import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 확신이 낮을 때 사용자에게 보인 후보. 질문마다 최대 3개다.
@@ -40,13 +43,22 @@ public class QuestionLogCandidate {
     @Column(nullable = false, precision = 5, scale = 4)
     private BigDecimal score;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "passage_references", nullable = false, columnDefinition = "jsonb")
+    private List<PassageReference> passageReferences;
+
+    public record PassageReference(long documentId, long indexVersionId, int page, int chunkNo) {
+    }
+
     public static QuestionLogCandidate create(Long questionLogId, int rankNo,
-                                              Long intentId, BigDecimal score) {
+                                              Long intentId, BigDecimal score,
+                                              List<PassageReference> passageReferences) {
         QuestionLogCandidate candidate = new QuestionLogCandidate();
         candidate.questionLogId = questionLogId;
         candidate.rankNo = rankNo;
         candidate.intentId = intentId;
         candidate.score = score;
+        candidate.passageReferences = List.copyOf(passageReferences);
         return candidate;
     }
 

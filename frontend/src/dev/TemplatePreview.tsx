@@ -3,20 +3,40 @@ import { request } from '../features/auth/authApi.ts';
 import { leaderApi, queryString } from '../features/leader/leaderApi.ts';
 import type { Page } from '../features/leader/leaderApi.ts';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Form, Input, InputNumber, Modal, Select, Switch, Table, Tag } from 'antd';
-import { CalendarDatePicker, FeedbackState } from '../shared/design-system/index.ts';
+import { Alert, Button, Card, Descriptions, Form, Input, InputNumber, Modal, Pagination, Select, Switch } from 'antd';
+import { CalendarDatePicker, FeedbackState, StatusTag } from '../shared/design-system/index.ts';
 import { usePreviewLoadState } from './usePreviewLoadState.ts';
 import { baseLabels, type Template, type TemplateFields, templateRevisions } from './templateVersions.ts';
-import { reportCard, reportTable } from './ReportLayout.tsx';
+import { reportCard } from './ReportLayout.tsx';
 import { TemplateVersionPreview } from './TemplateVersionPreview.tsx';
-
+import { TemplateHistory } from './TemplateHistory.tsx';
+import searchIcon from './template-assets/search.svg';
+import historyIcon from './template-assets/history.svg';
+import uploadIcon from './template-assets/upload.svg';
+import downIcon from './template-assets/down.svg';
+import addIcon from './template-assets/add.svg';
+import editIcon from './template-assets/edit.svg';
+import previousIcon from './template-assets/previous.svg';
+import nextIcon from './template-assets/next.svg';
 const defaults: TemplateFields = {
   key: '', name: '', stage: '', areaId: '', base: 'START', offset: 0, needsReview: false, active: true,
 };
 const required = { required: true, whitespace: true, message: '값을 입력해 주세요.' };
 const offsetRule = { type: 'integer' as const, min: -3660, max: 3660, message: '-3660~3660 사이의 정수를 입력해 주세요.' };
 
-export function TemplatePreview({ businessId, live = false }: { businessId: string; live?: boolean }) {
+const pageSize = 10;
+const headings = ['코드/명칭', '명칭', '단계', '영역', '태그', '마감 기준(기본)', '길이별 보정', '수행', '시스템', '연결 문서', '리더확인', '관리'];
+const action = 'inline-flex h-[38px] items-center justify-center gap-1 rounded-md border px-3 text-[13px] font-semibold whitespace-nowrap';
+const secondaryAction = action + ' border-(--ds-border) bg-(--ds-workspaceSurface) text-(--ds-text) enabled:hover:bg-(--ds-subtle)';
+
+const previewBusinesses = [{ value: 'business-1', label: '사업 1' }, { value: 'business-2', label: '사업 2' }];
+
+export function TemplatePreview({ businessId, live = false, businesses = previewBusinesses, onBusinessChange }: {
+  businessId: string;
+  live?: boolean;
+  businesses?: { value: string; label: string }[];
+  onBusinessChange?: (id: string) => void;
+}) {
   const [initial] = useState(() => {
     if (live) return { rows: [] as Template[], areas: [] as { value: string; label: string }[], error: '' };
     try {
@@ -63,7 +83,8 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
     return () => controller.abort();
   }, [businessId, live, revision]);
 
-  const [screen, setScreen] = useState<'list' | 'detail' | 'create' | 'edit' | 'versions'>('list');
+  const [screen, setScreen] = useState<'list' | 'detail' | 'create' | 'edit' | 'history' | 'versions'>(() =>
+    new URLSearchParams(location.search).get('mode') === 'template-history' ? 'history' : 'list');
   const [selectedId, setSelectedId] = useState('');
   const [stageFilter, setStageFilter] = useState<string>();
   const [areaFilter, setAreaFilter] = useState<string>();
@@ -78,7 +99,7 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
   const [previewDate, setPreviewDate] = useState<Parameters<NonNullable<React.ComponentProps<typeof CalendarDatePicker>['onChange']>>[0]>(null);
   const selected = rows.find(row => row.id === selectedId);
   const editing = screen === 'edit';
-  const versionTarget = selected ?? rows[0];
+  const [page, setPage] = useState(1);
   useEffect(() => {
     if (screen === 'create' || screen === 'edit') form.resetFields();
   }, [screen, form, selectedId]);
@@ -86,6 +107,23 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
     (row.name + ' ' + row.key).toLowerCase().includes(query.trim().toLowerCase())
     && (!stageFilter || row.stage === stageFilter) && (!areaFilter || row.areaId === areaFilter)
     && (reviewFilter === undefined || row.needsReview === reviewFilter));
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(visible.length / pageSize)));
+  const tabs = <div aria-label="사업 선택" className="flex min-h-[49px] flex-wrap gap-6 border-b border-(--ds-border)">
+    {businesses.map(business => <button key={business.value} type="button" aria-pressed={businessId === business.value}
+      disabled={businessId !== business.value && !onBusinessChange}
+      className={'border-0 border-b-4 bg-transparent px-2 text-sm font-semibold text-(--ds-secondary) ' +
+        (businessId === business.value ? 'border-(--ds-brand) text-(--ds-text)!' : 'border-transparent')}
+      onClick={() => { if (businessId !== business.value) onBusinessChange?.(business.value); }}>{business.label}</button>)}
+  </div>;
+
+  function showHistory(open: boolean) {
+    const url = new URL(location.href);
+    url.searchParams.set('view', 'templates');
+    if (open) url.searchParams.set('mode', 'template-history');
+    else url.searchParams.delete('mode');
+    history.replaceState(history.state, '', url);
+    setScreen(open ? 'history' : 'list');
+  }
 
   function openForm(next: 'create' | 'edit') {
     setSaveError('');
@@ -162,20 +200,21 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
   const templateForm = screen === 'create' || editing ? <>
     {editing && <div className="mb-5 grid gap-3"><div><Button type="text" onClick={() => setScreen(editing ? 'detail' : 'list')} aria-label="이전 화면">←</Button></div><h2 className="m-0 text-xl font-bold">템플릿 수정</h2></div>}
     {saveError && <Alert className="mb-4" type="error" showIcon title={saveError} />}
-    <Form key={screen} form={form} layout="vertical" initialValues={editing ? selected : defaults} disabled={saving} onFinish={save}>
+    <Form key={screen} form={form} layout="vertical" initialValues={editing ? selected : defaults} disabled={saving} onFinish={save}
+      className={editing ? undefined : '[&>section+section]:border-t [&>section+section]:border-(--ds-border) [&>section+section]:pt-4'}>
       <section className="mb-4">
         <h3 className="mb-3 font-bold">1. 기본 식별 정보</h3>
-        <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={`grid gap-x-4 sm:grid-cols-2 ${editing ? 'lg:grid-cols-3' : ''}`}>
           <Form.Item name="key" label="템플릿 코드" rules={[required]}><Input disabled={editing} /></Form.Item>
           <Form.Item name="name" label="할 일 명칭" rules={[required]}><Input /></Form.Item>
           <Form.Item name="stage" label="진행 단계" rules={[required, { max: 100 }]}><Input maxLength={100} /></Form.Item>
           <Form.Item name="areaId" label="담당 영역" rules={[{ required: true, message: '담당 영역을 선택해 주세요.' }]}><Select options={areas} /></Form.Item>
-          <Form.Item name="tags" label="분류 태그" className="lg:col-span-2"><Select mode="tags" placeholder="태그 입력 후 Enter" /></Form.Item>
+          <Form.Item name="tags" label="분류 태그" className={editing ? 'lg:col-span-2' : 'sm:col-span-2'}><Select mode="tags" placeholder="태그 입력 후 Enter" /></Form.Item>
         </div>
       </section>
       <section className="mb-4">
         <h3 className="mb-3 font-bold">2. 마감일 연산 규칙</h3>
-        <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`grid gap-x-4 sm:grid-cols-2 ${editing ? 'lg:grid-cols-4' : ''}`}>
           <Form.Item name="base" label="연산 기준일" rules={[{ required: true }]}>
             <Select options={Object.entries(baseLabels).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
@@ -196,10 +235,10 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
       </section>
       <section className="mb-4">
         <h3 className="mb-3 font-bold">3. 수행 및 외부 연동</h3>
-        <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={`grid gap-x-4 sm:grid-cols-2 ${editing ? 'lg:grid-cols-3' : ''}`}>
           <Form.Item name="performer" label="수행 주체" rules={[{ max: 200 }]}><Input maxLength={200} /></Form.Item>
           <Form.Item name="system" label="연동 시스템" rules={[{ max: 200 }]}><Input maxLength={200} /></Form.Item>
-          {!live && <Form.Item name="documentId" label="연결 문서"><Select allowClear options={[{ value: 'document-1', label: '예시 문서 1' }]} /></Form.Item>}
+          {!live && <Form.Item name="documentId" label="연결 문서" className={editing ? undefined : 'sm:col-span-2'}><Select allowClear options={[{ value: 'document-1', label: '예시 문서 1' }]} /></Form.Item>}
         </div>
       </section>
       <section>
@@ -209,10 +248,12 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
           <Form.Item name="active" label="사용 중" valuePropName="checked"><Switch /></Form.Item>
         </div>
       </section>
-      <p className="rounded-md bg-(--ds-brandTint) px-3 py-2 text-xs">저장 내용은 신규 개설 과정부터 적용됩니다.</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button onClick={() => setScreen(editing ? 'detail' : 'list')}>취소</Button>
-        <Button type="primary" htmlType="submit" loading={saving}>저장</Button>
+      <div className={editing ? undefined : 'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'}>
+        <p className={`rounded-md bg-(--ds-brandTintOnSurface) px-3 py-2 text-xs ${editing ? '' : 'm-0'}`}>저장 내용은 신규 개설 과정부터 적용됩니다.</p>
+        <div className={`flex justify-end gap-2 ${editing ? 'mt-4' : ''}`}>
+          <Button onClick={() => setScreen(editing ? 'detail' : 'list')}>취소</Button>
+          <Button type="primary" htmlType="submit" loading={saving}>저장</Button>
+        </div>
       </div>
     </Form>
   </> : null;
@@ -221,7 +262,7 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
 
   if (screen === 'detail' && selected) return <div className="grid gap-4">
     {notice && <Alert type="success" showIcon title={notice} />}
-    <Card title={selected.name} extra={<div className="flex gap-2">
+    <Card title={selected.name} className="[&_.ant-card-head-wrapper]:flex-wrap [&_.ant-card-head-wrapper]:gap-2 [&_.ant-card-head-title]:whitespace-normal [&_.ant-card-extra]:ml-0!" extra={<div className="flex flex-wrap gap-2">
       <Button onClick={() => { setScreen('list'); setNotice(''); }}>목록으로</Button>
       <Button disabled={live} title={live ? '버전 이력 API 미제공' : undefined} onClick={() => setScreen('versions')}>버전 비교·일괄 반영</Button>
       <Button type="primary" onClick={() => openForm('edit')}>수정</Button>
@@ -249,44 +290,118 @@ export function TemplatePreview({ businessId, live = false }: { businessId: stri
     <FeedbackState state={scenario} title={scenario === 'error' ? '템플릿을 불러오지 못했습니다.' : undefined} onRetry={retry} />
   </Card>;
 
+  if (screen === 'history') return <TemplateHistory rows={scenario === 'empty' ? [] : rows} live={live} tabs={tabs} onBack={() => showHistory(false)} />;
+
+  const pageRows = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   return <>
   {notice && <Alert className="mb-4" type="success" showIcon title={notice} />}
-  <Card title="목록" className={reportCard}>
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input.Search className="max-w-64" placeholder="할 일 명칭 또는 코드 검색" aria-label="할 일 명칭 또는 코드 검색"
-          allowClear value={query} onChange={event => setQuery(event.target.value)} />
-        <Select aria-label="진행 단계" className="min-w-26" placeholder="단계 전체" allowClear value={stageFilter}
-          options={[...new Set(rows.map(row => row.stage))].map(value => ({ value, label: value }))} onChange={setStageFilter} />
-        <Select aria-label="영역" className="min-w-26" placeholder="영역 전체" allowClear value={areaFilter} options={areas} onChange={setAreaFilter} />
-        <Select aria-label="리더 확인" className="min-w-26" placeholder="리더확인" allowClear value={reviewFilter}
-          options={[{ value: true, label: '필요' }, { value: false, label: '불필요' }]} onChange={setReviewFilter} />
+  <header className="mb-[11px] flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 className="m-0 font-(family-name:--ds-font-heading) text-[28px] leading-[42px] font-extrabold">할 일 템플릿 관리</h1>
+      <p className="m-0 text-[13px] leading-5 text-(--ds-secondary)">기준일·오프셋·리더 확인과 월 반복 규칙을 템플릿으로 관리합니다.</p>
+    </div>
+    <button type="button" className={secondaryAction} onClick={() => showHistory(true)}>
+      <img className="size-4 dark:invert" src={historyIcon} alt="" />버전 이력 관리
+    </button>
+  </header>
+  <section className="ds-workspace-surface @container min-w-0 rounded-xl border border-(--ds-border) px-[21px] pt-[19px] pb-3 max-sm:px-3" aria-label="템플릿 목록">
+    <h2 className="m-0 mb-2! font-(family-name:--ds-font-heading) text-xl leading-[30px] font-extrabold">목록</h2>
+    {tabs}
+    <div className="my-4 grid min-w-0 gap-3 @min-[950px]:flex @min-[950px]:flex-wrap @min-[950px]:items-center @min-[950px]:justify-between">
+      <div className="grid min-w-0 grid-cols-2 gap-2 @min-[365px]:grid-cols-3 @min-[570px]:grid-cols-[minmax(0,1fr)_108px_108px_104px] @min-[950px]:flex @min-[950px]:items-center">
+        <Input className="col-span-full h-[42px] min-w-0 w-full! rounded-md! @min-[570px]:col-span-1 @min-[950px]:w-[226px]! bg-(--ds-workspaceSurface)! text-sm! [&_input::placeholder]:text-(--ds-secondary)"
+          prefix={<img className="dark:invert" src={searchIcon} alt="" />} placeholder="할 일 명칭 또는 코드 검색" aria-label="할 일 명칭 또는 코드 검색"
+          allowClear value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} />
+        <Select aria-label="진행 단계" className="h-[42px]! min-w-0 w-full @min-[950px]:w-[108px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="단계 전체" allowClear value={stageFilter}
+          suffixIcon={<img className="dark:invert" src={downIcon} alt="" />}
+          options={[...new Set(rows.map(row => row.stage))].map(value => ({ value, label: value }))}
+          onChange={value => { setStageFilter(value); setPage(1); }} />
+        <Select aria-label="영역" className="h-[42px]! min-w-0 w-full @min-[950px]:w-[108px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="영역 전체" allowClear value={areaFilter}
+          suffixIcon={<img className="dark:invert" src={downIcon} alt="" />} options={areas} onChange={value => { setAreaFilter(value); setPage(1); }} />
+        <Select aria-label="리더 확인" className="h-[42px]! min-w-0 w-full @min-[950px]:w-[104px] rounded-md! bg-(--ds-workspaceSurface)! [&_.ant-select-placeholder]:text-(--ds-text)!" placeholder="리더확인" allowClear value={reviewFilter}
+          suffixIcon={<img className="dark:invert" src={downIcon} alt="" />}
+          options={[{ value: true, label: '필요' }, { value: false, label: '불필요' }]}
+          onChange={value => { setReviewFilter(value); setPage(1); }} />
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={live || !versionTarget} title={live ? '버전 이력 API가 제공되지 않습니다.' : undefined} onClick={() => { if (versionTarget) { setSelectedId(versionTarget.id); setScreen('versions'); } }}>버전 이력 관리</Button>
-        <Button type="primary" onClick={() => openForm('create')}>＋ 템플릿 추가</Button>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={secondaryAction} disabled title="템플릿 CSV 업로드 API가 제공되지 않습니다.">
+          <img className="size-4 dark:invert" src={uploadIcon} alt="" />CSV 일괄 업로드
+        </button>
+        <button type="button" className={action + ' gap-[7px] border-(--ds-primary) bg-(--ds-primary) px-3.5 font-bold text-(--ds-primaryText) hover:bg-(--ds-primaryHover)'} onClick={() => openForm('create')}>
+          <img src={addIcon} alt="" />템플릿 추가
+        </button>
       </div>
     </div>
-    <Table className={reportTable} size="small" rowKey="id" dataSource={visible} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1250 }}
-      locale={{ emptyText: <FeedbackState state="empty" title="표시할 템플릿이 없습니다." /> }}
-      columns={[
-        { title: '코드', dataIndex: 'key', render: code => <strong>{code}</strong> },
-        { title: '명칭', render: (_, row) => <button type="button" className="border-0 bg-transparent p-0 text-left text-(--ds-text) hover:underline" onClick={() => { setSelectedId(row.id); setScreen('detail'); }}>{row.name}</button> },
-        { title: '단계', render: (_, row) => <Tag>{row.stage}</Tag> },
-        { title: '영역', render: (_, row) => areas.find(area => area.value === row.areaId)?.label ?? '—' },
-        { title: '태그', render: (_, row) => row.tags?.map(tag => <Tag key={tag}>{tag}</Tag>) ?? '—' },
-        { title: '마감 기준(기본)', render: (_, row) => baseLabels[row.base] + (row.base === 'ALWAYS' ? '' : ' ' + (row.offset >= 0 ? '+' : '') + row.offset + '일') },
-        { title: '길이별 보정', render: (_, row) => [row.offsetLong != null ? '장기 ' + row.offsetLong + '일' : '', row.offsetShort != null ? '단기 ' + row.offsetShort + '일' : ''].filter(Boolean).join(' · ') || '—' },
-        { title: '수행', dataIndex: 'performer', render: value => value || '—' },
-        { title: '시스템', dataIndex: 'system', render: value => value || '—' },
-        { title: '연결 문서', render: (_, row) => row.documentId || '—' },
-        { title: '리더확인', render: (_, row) => row.needsReview ? 'Y' : 'N' },
-        { title: '관리', render: (_, row) => <div className="flex flex-wrap items-center"><Button type="link" onClick={() => { setSelectedId(row.id); openForm('edit'); }}>편집 ›</Button>{!live && <Button type="link" onClick={() => { setSelectedId(row.id); setScreen('versions'); }}>버전 비교·일괄 반영</Button>}</div> },
-      ]} />
-  </Card>
-  <Modal title="템플릿 추가" open={screen === 'create'} centered width={1000} footer={null} destroyOnHidden
+    <div className="@min-[1230px]:hidden">
+      {pageRows.length ? <ul className="m-0 list-none divide-y divide-(--ds-border) rounded-lg border border-(--ds-border) p-0">
+        {pageRows.map(row => <li key={row.id} className="grid min-w-0 gap-3 px-3 py-3 @min-[460px]:px-4 @min-[540px]:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.5fr)_auto] @min-[540px]:items-center @min-[540px]:gap-x-4 @min-[540px]:py-2.5">
+          <div className="flex min-w-0 items-center justify-between gap-2 @min-[540px]:contents">
+            <button type="button" className="min-h-11 min-w-0 flex-1 @min-[540px]:col-start-1 @min-[540px]:row-start-1 border-0 bg-transparent p-0 text-left text-(--ds-text) hover:underline"
+              onClick={() => { setSelectedId(row.id); setScreen('detail'); }}>
+              <span className="block text-xs font-semibold tabular-nums text-(--ds-secondary)">{row.key}</span>
+              <strong className="block wrap-anywhere text-[15px] leading-5">{row.name}</strong>
+            </button>
+            <span className="shrink-0 @min-[540px]:col-start-2 @min-[540px]:row-start-1"><StatusTag tone={row.stage === '진행' ? 'progress' : 'neutral'}>{row.stage}</StatusTag></span>
+            <button type="button" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border @min-[540px]:col-start-4 @min-[540px]:row-start-1 border-(--ds-border) bg-transparent px-2 text-xs font-bold text-(--ds-link)"
+              aria-label={row.name + ' 편집'} onClick={() => { setSelectedId(row.id); openForm('edit'); }}>편집<img src={editIcon} alt="" /></button>
+          </div>
+          <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-xs @min-[460px]:grid-cols-3 @min-[540px]:col-start-3 @min-[540px]:row-start-1 @min-[540px]:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,0.8fr)] [&_dd]:text-[13px] [&_dd]:leading-5">
+            <div><dt className="text-(--ds-secondary)">영역</dt><dd className="mt-1 wrap-anywhere">{areas.find(area => area.value === row.areaId)?.label ?? '—'}</dd></div>
+            <div><dt className="text-(--ds-secondary)">마감 기준</dt><dd className="mt-1 break-keep">{baseLabels[row.base]}{row.base !== 'ALWAYS' && (row.offset >= 0 ? ' +' : ' ') + row.offset + '일'}</dd></div>
+            <div><dt className="text-(--ds-secondary)">리더 확인</dt><dd className="mt-1">{row.needsReview ? '필요' : '선택 안 함'}</dd></div>
+          </dl>
+          {!live && <button type="button" className="col-span-full w-fit min-h-11 border-0 bg-transparent p-0 text-xs text-(--ds-secondary) hover:underline"
+            onClick={() => { setSelectedId(row.id); setScreen('versions'); }}>버전 비교·일괄 반영</button>}
+        </li>)}
+      </ul> : <FeedbackState state="empty" title="표시할 템플릿이 없습니다." />}
+    </div>
+    <div className="hidden overflow-x-auto rounded-lg border border-(--ds-border) @min-[1230px]:block">
+      <table className="w-full min-w-[1230px] table-fixed border-collapse text-left text-[13px] wrap-anywhere [&_td]:px-3 [&_th]:px-3">
+        <colgroup><col className="w-24 max-xl:w-16" /><col className="w-[207px] max-xl:w-32" /><col span={10} /></colgroup>
+        <thead className="h-[42px] bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary)">
+          <tr>{headings.map(heading => <th key={heading} scope="col" className="max-xl:break-keep xl:whitespace-nowrap last:text-center">{heading}</th>)}</tr>
+        </thead>
+        <tbody>
+          {pageRows.map(row => <tr key={row.id} className="h-[55px] border-t border-(--ds-border)">
+            <td className="text-center font-bold">{row.key}</td>
+            <td><button type="button" className="border-0 bg-transparent p-0 text-left text-(--ds-text) hover:underline"
+              onClick={() => { setSelectedId(row.id); setScreen('detail'); }}>{row.name}</button></td>
+            <td><StatusTag tone={row.stage === '진행' ? 'progress' : 'neutral'}>{row.stage}</StatusTag></td>
+            <td>{areas.find(area => area.value === row.areaId)?.label ?? '—'}</td>
+            <td><div className="flex flex-wrap gap-1">{row.tags?.length ? row.tags.map(tag => <span key={tag} className="rounded-sm border border-(--ds-border) bg-(--ds-subtle) px-1 py-0.5 text-xs">#{tag.replace(/^#/, '')}</span>) : '—'}</div></td>
+            <td>{baseLabels[row.base]}{row.base !== 'ALWAYS' && ` ${row.offset >= 0 ? '+' : ''}${row.offset}일`}</td>
+            <td>{[row.offsetLong != null ? `장기 ${row.offsetLong}일` : '', row.offsetShort != null ? `단기 ${row.offsetShort}일` : ''].filter(Boolean).join(' · ') || '—'}</td>
+            <td>{row.performer || '—'}</td>
+            <td>{row.system || '—'}</td>
+            <td className="max-w-36 wrap-anywhere">{row.documentId || '—'}</td>
+            <td className="text-center">{row.needsReview ? 'Y' : 'N'}</td>
+            <td className="text-center"><button type="button" className="inline-flex items-center gap-1 border-0 bg-transparent px-1 font-bold whitespace-nowrap text-(--ds-brand) hover:underline"
+              onClick={() => { setSelectedId(row.id); openForm('edit'); }}>편집<img src={editIcon} alt="" /></button>
+              {!live && <button type="button" className="block w-full border-0 bg-transparent text-xs text-(--ds-secondary) hover:underline"
+                onClick={() => { setSelectedId(row.id); setScreen('versions'); }}>버전 비교·일괄 반영</button>}
+            </td>
+          </tr>)}
+          {!visible.length && <tr><td colSpan={headings.length}><FeedbackState state="empty" title="표시할 템플릿이 없습니다." /></td></tr>}
+        </tbody>
+      </table>
+    </div>
+    {visible.length > 0 && <Pagination className="mt-2 flex min-h-12 items-center justify-center [&_.ant-pagination-item]:border-0! [&_.ant-pagination-item]:bg-transparent!"
+      current={currentPage} total={visible.length} pageSize={pageSize} showSizeChanger={false} onChange={setPage} size="small"
+      itemRender={(_, type, element) => type === 'prev' || type === 'next'
+        ? <button type="button" aria-label={type === 'prev' ? '이전 페이지' : '다음 페이지'} className="grid size-6 place-items-center border-0 bg-transparent p-0">
+          <img src={type === 'prev' ? previousIcon : nextIcon} alt="" className="dark:invert" />
+        </button> : element} />}
+  </section>
+  <Modal title="템플릿 추가" open={screen === 'create'} centered width={800} footer={null} destroyOnHidden
     closable={!saving} keyboard={!saving} mask={{ closable: !saving }}
-    styles={{ body: { maxHeight: '70dvh', overflowY: 'auto' } }}
+    classNames={{
+      header: 'px-4 sm:px-8',
+      body: 'max-h-[70dvh] overflow-y-auto scroll-py-4 px-4 py-4 sm:px-10 '
+        + '[&_input:focus-visible]:outline-hidden! '
+        + '[&_:is(.ant-input,.ant-input-number,.ant-select,.ant-picker):focus-within]:shadow-none! '
+        + '[&_:is(.ant-input,.ant-input-number,.ant-select,.ant-picker):focus-within]:[outline:2px_solid_var(--ds-secondary)]! '
+        + '[&_:is(.ant-input,.ant-input-number,.ant-select,.ant-picker):focus-within]:outline-offset-[-2px]!',
+    }}
     onCancel={() => { if (!saving) setScreen('list'); }}>
     {screen === 'create' && templateForm}
   </Modal>

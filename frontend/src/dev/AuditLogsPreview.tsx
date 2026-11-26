@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Alert, Button, Card, DatePicker, Descriptions, Input, Select, Table } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Input, Modal, Pagination, Select } from 'antd';
 import dayjs from 'dayjs';
+import { CalendarRangePicker, FeedbackState, useMediaQuery } from '../shared/design-system/index.ts';
 import userIcon from './admin-home-assets/report-user.svg';
-import { ReportLayout, reportCard, reportTable } from './ReportLayout.tsx';
+import { ReportLayout } from './ReportLayout.tsx';
 import type { Task } from '../features/tasks/types.ts';
-import { FeedbackState, StatusTag } from '../shared/design-system/index.ts';
+import { leaderApi } from '../features/leader/leaderApi.ts';
+import { useLeaderLoad } from '../features/leader/leaderView.tsx';
+import backIcon from '../features/courses/course-confirm-back.svg';
 import { usePreviewLoadState } from './usePreviewLoadState.ts';
 import { auditLogToRow, auditPageSize, listAuditLogs } from './auditApi.ts';
 import type { AuditRow } from './auditLogs.ts';
-import { auditExamples, auditLabels, auditActions, emptyAuditFilter, filterAudit, sortAudit, taskAudit, userAudit } from './auditLogs.ts';
-export function AuditLogsPreview({ businessId, auditBusinessId, tasks, onNavigate, useAuditApi }: { useAuditApi: boolean; businessId: string; auditBusinessId: string; tasks: Task[]; onNavigate: (menu: string) => void }) {
+import { auditExamples, auditLabels, auditActions, previewAuditActions, isGlobalAuditAction, emptyAuditFilter, filterAudit, sortAudit, taskAudit, userAudit } from './auditLogs.ts';
+export function AuditLogsPreview({ businessId, auditBusinessId, businessName, tasks, onNavigate, useAuditApi }: { useAuditApi: boolean; businessId: string; auditBusinessId: string; businessName: string; tasks: Task[]; onNavigate: (menu: string) => void }) {
   const { scenario, retry } = usePreviewLoadState('auditState');
   const [draft, setDraft] = useState(emptyAuditFilter), [filter, setFilter] = useState(emptyAuditFilter);
   const [page, setPage] = useState(1), [selected, setSelected] = useState<string>();
@@ -22,7 +25,7 @@ export function AuditLogsPreview({ businessId, auditBusinessId, tasks, onNavigat
     const controller = new AbortController();
     setRemote(undefined);
     setLoadError(false);
-    void listAuditLogs({ businessId: auditBusinessId, action: filter.action, from: filter.from, to: filter.to, page }, controller.signal)
+    void listAuditLogs({ businessId: isGlobalAuditAction(filter.action) ? undefined : auditBusinessId, action: filter.action, from: filter.from, to: filter.to, page }, controller.signal)
       .then(result => {
         if (!controller.signal.aborted) setRemote({ rows: result.items.map(auditLogToRow), total: result.totalElements });
       })
@@ -43,16 +46,24 @@ export function AuditLogsPreview({ businessId, auditBusinessId, tasks, onNavigat
   const total = useAuditApi ? remote?.total ?? 0 : rows.length;
   const currentPage = useAuditApi ? page : Math.min(page, Math.max(1, Math.ceil(total / auditPageSize)));
   const viewState = useAuditApi ? loadError ? 'error' : remote ? 'ready' : 'loading' : scenario;
-  const detail = rows.find(r => r.id === selected);
+  const visibleRows = useAuditApi ? rows : rows.slice((currentPage - 1) * auditPageSize, currentPage * auditPageSize);
+  const detail = visibleRows.find(row => row.id === selected);
+  // 옆 패널을 둘 폭(1536px 이상)이 없으면 목록 아래로 밀리지 않게 이벤트 상세를 팝업으로 연다.
+  const sidePanel = useMediaQuery('(min-width: 1536px)');
+  const opener = useRef<HTMLButtonElement>(null);
+  function changePage(next: number) {
+    setSelected(undefined);
+    setPage(next);
+  }
   const invalid = !!draft.from && !!draft.to && draft.from > draft.to;
-  const time = (v: string) => new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false }) + ' KST';
+
   return <ReportLayout active="audit" onNavigate={onNavigate} title="감사 로그"
-    description="일정·권한·삭제와 완료 취소·승인 해제의 변경 이력을 추적합니다.">
-    <div className="flex flex-wrap items-center gap-3">
-      <DatePicker.RangePicker aria-label="감사 기간" placeholder={['시작일', '종료일']}
+    description={useAuditApi ? '사용자 권한, 과정, 가져오기 및 운영 설정의 변경 이력을 조회합니다.' : '일정·권한·삭제와 완료 취소·승인 해제의 변경 이력을 추적합니다.'}>
+    <div className="flex flex-wrap items-center gap-4 [&_.ant-btn]:h-[42px]! [&_.ant-input]:h-[42px]! [&_.ant-picker]:min-h-[42px] [&_.ant-select]:h-[42px] [&_.ant-select]:font-semibold [&_.ant-select]:bg-(--ds-workspaceSurface)!">
+      <CalendarRangePicker aria-label="감사 기간" className="w-[222px] max-w-full bg-(--ds-workspaceSurface)! [&_.ant-picker-suffix]:-order-1 [&_.ant-picker-suffix]:me-2 [&_.ant-picker-suffix]:ms-0 [&_input]:text-[13px]!" format="YYYY.MM.DD." separator="~" placeholder={['시작일', '종료일']}
         value={[draft.from ? dayjs(draft.from) : null, draft.to ? dayjs(draft.to) : null]}
-        allowEmpty={[true, true]} onChange={(_, dates) => setDraft({ ...draft, from: dates[0], to: dates[1] })} />
-      <Select aria-label="이벤트" className="min-w-28" value={draft.action} onChange={action => setDraft({ ...draft, action })} options={[{ value: '', label: '이벤트 전체' }, ...auditActions.map(value => ({ value, label: auditLabels[value] }))]} />
+        allowEmpty={[true, true]} onChange={dates => setDraft(previous => ({ ...previous, from: dates?.[0]?.format('YYYY-MM-DD') ?? '', to: dates?.[1]?.format('YYYY-MM-DD') ?? '' }))} />
+      <Select aria-label="이벤트" className="min-w-28" value={draft.action} onChange={action => setDraft({ ...draft, action })} options={[{ value: '', label: '이벤트 전체' }, ...(useAuditApi ? auditActions : previewAuditActions).map(value => ({ value, label: auditLabels[value] }))]} />
       {!useAuditApi && <>
       <Select aria-label="조직" className="min-w-28" value={draft.org} onChange={org => setDraft({ ...draft, org })} options={[{ value: '', label: '조직 전체' }, ...[...new Set(all.map(r => r.org))].map(value => ({ value, label: value }))]} />
       {(['area', 'course'] as const).map((key, index) => {
@@ -63,27 +74,106 @@ export function AuditLogsPreview({ businessId, auditBusinessId, tasks, onNavigat
       })}
       <Input aria-label="실행자 검색" placeholder="실행자 ID / 시스템" className="max-w-40" value={draft.actor} onChange={e => setDraft({ ...draft, actor: e.target.value })} />
       </>}
-      <Button type="primary" disabled={invalid} onClick={() => { setFilter(draft); setPage(1); refresh(v => v + 1); }}>조회하기</Button>{Object.values(draft).some(Boolean) && <Button onClick={() => { setFilter(emptyAuditFilter); setDraft(emptyAuditFilter); setPage(1); }}>초기화</Button>}
+      <Button type="primary" disabled={invalid} onClick={() => { setFilter(draft); changePage(1); refresh(v => v + 1); }}>조회하기</Button>{Object.values(draft).some(Boolean) && <Button onClick={() => { setFilter(emptyAuditFilter); setDraft(emptyAuditFilter); changePage(1); }}>초기화</Button>}
     </div>
     {invalid && <p role="alert">종료일은 시작일 이후여야 합니다.</p>}
     {legacy && <Alert type="warning" title="시각이 누락된 이전 기록은 목록에서 제외했습니다." />}
-    <div className={detail ? 'grid min-w-0 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(280px,30%)]' : 'grid min-w-0 gap-5'}>
-    {viewState === 'loading' || viewState === 'error' || failed ? <FeedbackState state={failed ? 'error' : viewState as 'loading' | 'error'} onRetry={() => { retry(); refresh(v => v + 1); }} /> : <Card title="감사 이벤트 목록" extra={`전체 ${total}건`} className={reportCard}><Table className={reportTable} rowClassName={row => row.id === selected ? "[&>td]:bg-(--ds-subtle)!" : ""} size="small" rowKey="id" dataSource={rows} scroll={{ x: 750 }} pagination={{ current: currentPage, pageSize: auditPageSize, total, showSizeChanger: false, onChange: setPage }} locale={{ emptyText: <FeedbackState state="empty" title={(all.length || filter.from || filter.to || filter.action) ? '검색 결과가 없습니다.' : '전체 감사 기록이 없습니다.'} /> }} columns={[
-      { title: '시각', render: (_, row) => <strong>{time(row.createdAt)}</strong> },
-      { title: '이벤트', render: (_, row) => row.action === 'SCHEDULE'
-        ? <span className="rounded bg-(--ds-primaryBg) px-2 py-1 text-xs font-semibold text-(--ds-brand)">{auditLabels[row.action]}</span>
-        : <StatusTag tone={row.action === 'DELETE' ? 'danger' : row.action === 'CANCEL' ? 'warning' : 'info'}>{auditLabels[row.action] ?? row.action}</StatusTag> },
-      { title: '담당자', render: (_, row) => row.actorId
-        ? <span className="flex items-center gap-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-(--ds-subtle)"><img src={userIcon} alt="" /></span>{row.actorId}</span>
-        : '시스템' },
-      { title: '대상 / 적용 범위', render: (_, row) => <>{row.targetType} · {row.targetId}<span className="block text-xs text-(--ds-secondary)">{row.org}</span></> },
-      { title: '결과', render: (_, row) => <Button size="small" onClick={() => setSelected(row.id)}>기록 보기</Button> },
-    ]} /></Card>}
-    {detail && <Card className={reportCard} title="이벤트 상세" extra={<Button size="small" onClick={() => setSelected(undefined)}>닫기</Button>}>
-      <Descriptions column={1} items={[
-        { key: 'id', label: '식별값', children: detail.id }, { key: 'actor', label: 'actor', children: detail.actorId ?? (detail.source.startsWith('기존 사용자') ? '실행자 미기록' : '시스템') }, { key: 'time', label: 'time', children: time(detail.createdAt) }, { key: 'business', label: '사업', children: businessId }, { key: 'scope', label: '적용 범위', children: [detail.org, detail.area].filter(Boolean).join(' / ') }, { key: 'target', label: '대상 업무 / 과정', children: `${detail.targetType} / ${detail.targetId}${detail.course ? ' · ' + detail.course : ''}` }, { key: 'source', label: '출처', children: detail.source }, { key: 'reason', label: '사유', children: detail.reason }, { key: 'related', label: '연관 기록', children: detail.related ?? '미기록' },
-      ]} /><div className="mt-4 rounded-lg bg-(--ds-primaryBg) p-3"><h4>변경 전 → 변경 후</h4>{detail.changes.length ? detail.changes.map(c => <p key={c.field}>{c.field}: {c.before} → {c.after}</p>) : <p>변경 전후 값 미기록</p>}</div>
-    </Card>}
+    <div className={detail && sidePanel ? 'grid min-w-0 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_min(34%,460px)]' : 'grid min-w-0 gap-5'}>
+      {viewState === 'loading' || viewState === 'error' || failed ? <FeedbackState state={failed ? 'error' : viewState as 'loading' | 'error'} onRetry={() => { retry(); refresh(v => v + 1); }} /> :
+        <section aria-labelledby="audit-list-title" className={`${card} gap-5 pt-[22px] pb-6 ${detail ? 'px-5' : 'px-4 lg:px-[31px]'}`}>
+          <header className="flex items-center justify-between gap-3">
+            <h2 id="audit-list-title" className={heading}>감사 이벤트 목록</h2>
+            <span className="shrink-0 text-xs text-(--ds-secondary)">전체 {total}건</span>
+          </header>
+          <div className="overflow-x-auto rounded-lg border border-solid border-(--ds-border)" tabIndex={0} role="region" aria-label="감사 이벤트 표">
+            <table className="w-full min-w-[550px] table-fixed border-collapse text-left text-[13px] leading-[1.5]">
+              <colgroup>{(detail ? [17, 15, 11, 42, 15] : [18, 16, 12, 39, 15]).map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup>
+              <thead className="bg-(--ds-brandTintOnSurface) text-xs text-(--ds-secondary)">
+                <tr>{['시각', '이벤트', '담당자', '대상 / 적용 범위', '결과'].map(label => <th key={label} scope="col" className="h-[33px] px-2 font-bold xl:px-6">{label}</th>)}</tr>
+              </thead>
+              <tbody>
+                {visibleRows.length === 0 && <tr><td colSpan={5}><FeedbackState state="empty" title={Object.values(filter).some(Boolean) ? '검색 결과가 없습니다.' : '전체 감사 기록이 없습니다.'} /></td></tr>}
+                {visibleRows.map(row => <tr key={row.id} className={`h-[57px] border-t border-(--ds-border) [&>td]:px-2 xl:[&>td]:px-6 ${row.id === detail?.id ? 'bg-(--ds-rowSelected)' : ''}`}>
+                  <td className="font-bold"><time dateTime={row.createdAt} title={auditTime.format(new Date(row.createdAt))}>{listTime.format(new Date(row.createdAt)).replace(/\.\s*/g, '.').replace(/\.(?=\d{2}:)/, ' ')}</time></td>
+                  <td><AuditBadge action={row.action} /></td>
+                  <td className="pr-1!"><span className="flex min-w-0 items-center gap-1.5">{row.actorId && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-(--ds-border)"><img src={userIcon} alt="" /></span>}<span className="truncate" title={row.actorId ?? undefined}>{row.actorId ?? '시스템'}</span></span></td>
+                  <td className="wrap-anywhere"><span className="block">{auditTarget(row)}</span><span className="mt-1 block">{auditScope(row)}</span></td>
+                  <td><button type="button" className="min-h-6 rounded-md border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) px-2 font-bold whitespace-nowrap hover:bg-(--ds-subtle)" aria-expanded={row.id === detail?.id}
+                    onClick={event => { opener.current = event.currentTarget; setSelected(row.id); }}>기록 보기</button></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+          {total > auditPageSize && <Pagination aria-label="감사 이벤트 페이지" className="m-0! justify-center gap-0! [&>li]:h-[23px]! [&>li]:leading-[23px]! [&>li]:min-w-5! [&_.ant-pagination-item]:bg-transparent! [&_.ant-pagination-item_a]:text-(--ds-muted)! [&_.ant-pagination-item]:min-w-5! [&_.ant-pagination-item-active]:border-transparent! [&_.ant-pagination-item-active_a]:font-bold! [&_.ant-pagination-item-active_a]:text-(--ds-text)!" size="small" current={currentPage} pageSize={auditPageSize} total={total} showSizeChanger={false} onChange={changePage} />}
+        </section>}
+      {detail && sidePanel && <AuditDetail key={detail.id} row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
     </div>
+    <Modal open={Boolean(detail) && !sidePanel} destroyOnHidden width={480} centered footer={null} closable={false} title={<span className="sr-only">이벤트 상세</span>}
+      classNames={{ container: "p-0! rounded-xl! overflow-hidden", header: "hidden!" }} onCancel={() => { setSelected(undefined); opener.current?.focus(); }}>
+      {detail && !sidePanel && <AuditDetail key={detail.id} row={detail} businessName={businessName} onClose={() => { setSelected(undefined); opener.current?.focus(); }} />}
+    </Modal>
   </ReportLayout>;
+}
+
+const card = 'grid min-w-0 rounded-xl border border-solid border-(--ds-border) bg-(--ds-workspaceSurface) text-(--ds-text)';
+const heading = 'm-0 font-(family-name:--ds-font-heading) text-lg leading-[27px] font-extrabold';
+const listTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const auditTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const auditTarget = (row: AuditRow) => `${row.targetType} · ${row.targetId}`;
+const auditScope = (row: AuditRow) => [row.org, row.area].filter(Boolean).join(' / ');
+
+function AuditBadge({ action }: { action: string }) {
+  const colors = {
+    SCHEDULE: 'ds-status-progress',
+    DELETE: 'bg-(--ds-dangerBg) text-(--ds-danger)',
+    CANCEL: 'bg-(--ds-deadlineBg) text-(--ds-deadlineText)',
+    UNREVIEW: 'bg-(--ds-neutralBg) text-(--ds-neutral)',
+  } as Record<string, string>;
+  return <span className={`ds-status inline-block max-w-full wrap-anywhere whitespace-normal! rounded px-2 py-[3px] text-xs font-bold ${colors[action] ?? 'bg-(--ds-infoBg) text-(--ds-info)'}`}>{auditLabels[action] ?? action}</span>;
+}
+
+function AuditDetail({ row, businessName, onClose }: { row: AuditRow; businessName: string; onClose: () => void }) {
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => { back.current?.focus(); }, [row.id]);
+  const actorId = row.source === '감사 로그 API' ? row.actorId : null;
+  const actor = useLeaderLoad(async signal => actorId ? (await leaderApi.user(actorId, signal)).name : null, [actorId]);
+  const actorLabel = actorId
+    ? actor.data || (actor.loading ? '이름 조회 중' : `이름 확인 불가 (사용자 ${actorId})`)
+    : row.actorId ?? '시스템';
+  const fields = [
+    ['실행자', actorLabel],
+    ['발생 시각', auditTime.format(new Date(row.createdAt)) + ' KST'],
+    ['적용 범위', auditScope(row)],
+    ['사업', row.businessId ? businessName || row.businessId : '—'],
+  ];
+  return <aside id="audit-detail" aria-labelledby="audit-detail-title" className={`${card} gap-3 p-6 leading-[1.5] wrap-anywhere`} onKeyDown={event => {
+    if (event.key === 'Escape') onClose();
+  }}>
+    <button ref={back} type="button" aria-label="이벤트 상세 닫기" onClick={onClose} className="w-fit rounded border-0 bg-transparent p-0 hover:bg-(--ds-subtle) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--ds-focus)">
+      <img src={backIcon} alt="" className="block [[data-theme=dark]_&]:invert" />
+    </button>
+    <h2 id="audit-detail-title" className={heading}>이벤트 상세</h2>
+    <div><AuditBadge action={row.action} /></div>
+    <p className="m-0 text-lg font-bold">{auditTarget(row)}</p>
+    {row.course && <p className="m-0 text-[13px] text-(--ds-secondary)">{row.course}</p>}
+    <dl className="m-0 grid gap-3">
+      {fields.map(([label, value]) => <div key={label} className="grid gap-2">
+        <dt className="text-[13px] font-bold">{label}</dt>
+        <dd className="m-0 min-h-[42px] rounded-md border border-solid border-(--ds-border) px-3 py-[11px] text-sm">{value}</dd>
+      </div>)}
+    </dl>
+    <section className="grid gap-2.5 rounded-lg bg-(--ds-brandTintOnSurface) p-3 text-[13px]">
+      <h3 className="m-0 text-[13px] font-bold">변경 전 → 변경 후</h3>
+      {row.changes.length ? row.changes.map((change, index) => <div key={index} className="grid gap-1">
+        <p className="m-0 text-(--ds-secondary)">{change.field}</p>
+        <p className="m-0">{change.valuesUnrecorded ? '변경 전후 값 미기록' : `${change.before} → ${change.after}`}</p>
+      </div>) : <p className="m-0">변경 전후 값 미기록</p>}
+      {row.reason !== '사유 필드 없음' && <div className="grid gap-1"><p className="m-0 text-(--ds-secondary)">변경 사유</p><p className="m-0">{row.reason}</p></div>}
+    </section>
+    <footer className="grid gap-1 text-xs text-(--ds-secondary)">
+      <span>기록 식별 · {row.id}</span>
+      {row.source !== '감사 로그 API' && <span>출처 · {row.source}</span>}
+      {row.related && <span>연관 기록 · {row.related}</span>}
+    </footer>
+  </aside>;
 }

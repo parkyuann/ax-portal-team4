@@ -319,12 +319,24 @@ class TaskCommandTest {
     // =====================================================
 
     @Test
-    @DisplayName("본인은 사유를 적고 취소한다. 완료 기록은 남는다")
-    void 본인이_취소한다() throws Exception {
+    @DisplayName("담당자는 본인이 처리한 완료도 취소할 수 없다")
+    void 담당자는_본인_완료를_취소할_수_없다() throws Exception {
         Long taskId = completedTask("C-0001");
 
         act(assignee(), taskId, "cancel", """
                 {"memo":"잘못 눌렀습니다","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isForbidden());
+
+        assertThat(logCount(taskId, "CANCEL")).isZero();
+    }
+
+    @Test
+    @DisplayName("리더는 담당자의 완료를 사유를 적고 취소한다. 완료 기록은 남는다")
+    void 리더는_담당자_완료를_취소한다() throws Exception {
+        Long taskId = completedTask("C-0001");
+
+        act(leader1(), taskId, "cancel", """
+                {"memo":"다시 확인이 필요합니다","version":%d}""".formatted(versionOf(taskId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("TODO"))
                 .andExpect(jsonPath("$.completedAt").doesNotExist());
@@ -335,17 +347,6 @@ class TaskCommandTest {
     }
 
     @Test
-    @DisplayName("리더는 담당자의 완료를 취소한다")
-    void 리더는_담당자_완료를_취소한다() throws Exception {
-        Long taskId = completedTask("C-0001");
-
-        act(leader1(), taskId, "cancel", """
-                {"memo":"다시 확인이 필요합니다","version":%d}""".formatted(versionOf(taskId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("TODO"));
-    }
-
-    @Test
     @DisplayName("다른 조직 리더는 취소할 수 없다")
     void 다른_조직_리더는_취소할_수_없다() throws Exception {
         Long taskId = completedTask("C-0001");
@@ -353,6 +354,47 @@ class TaskCommandTest {
         act(leader2(), taskId, "cancel", """
                 {"memo":"남의 조직입니다","version":%d}""".formatted(versionOf(taskId)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("리더도 본인이 처리한 완료는 취소할 수 없다")
+    void 리더는_본인_완료를_취소할_수_없다() throws Exception {
+        Long courseId = insertCourse("C-0001", "TORG1");
+        Long taskId = insertTask(courseId, "리더가 처리한 일", LocalDate.now().plusDays(3), false);
+        assignTask(taskId, "t-lead1@example.com");
+        act(leader1(), taskId, "complete", """
+                {"memo":"","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isOk());
+        reload();
+
+        act(leader1(), taskId, "cancel", """
+                {"memo":"본인이 풀어 보겠습니다","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isForbidden());
+
+        assertThat(logCount(taskId, "CANCEL")).isZero();
+    }
+
+    @Test
+    @DisplayName("관리자가 처리한 완료는 리더가 취소할 수 없고 관리자가 취소한다")
+    void 관리자_완료는_관리자만_취소한다() throws Exception {
+        Long courseId = insertCourse("C-0001", "TORG1");
+        Long taskId = insertTask(courseId, "관리자가 처리한 일", LocalDate.now().plusDays(3), false);
+        assignTask(taskId, "t-admin@example.com");
+        act(admin(), taskId, "complete", """
+                {"memo":"","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isOk());
+        reload();
+
+        act(leader1(), taskId, "cancel", """
+                {"memo":"풀어 보겠습니다","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isForbidden());
+        assertThat(logCount(taskId, "CANCEL")).isZero();
+
+        act(admin(), taskId, "cancel", """
+                {"memo":"관리자가 풉니다","version":%d}""".formatted(versionOf(taskId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("TODO"));
+        assertThat(logCount(taskId, "CANCEL")).isEqualTo(1);
     }
 
     @Test

@@ -4,7 +4,7 @@
 .template-version-heading h1 { font-size: 28px; margin: 0 0 6px; line-height: 1.5; }
 .template-version-heading p { margin: 0; font-size: 13px; }
 .template-version-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
-.template-version .ant-card { border-radius: 12px; background: var(--ds-overlay); }
+.template-version .ant-card { border-radius: 12px; background: var(--ds-workspaceSurface); }
 .template-version .ant-card-head { border-bottom: 0; padding: 0 24px; min-height: 64px; }
 .template-version .ant-card-body { padding: 0 24px 24px; }
 .template-version-pair label { display: block; font-weight: 600; margin-bottom: 8px; }

@@ -7,6 +7,7 @@ import com.axportal.common.error.ErrorCode;
 import com.axportal.common.security.AdminGuard;
 import com.axportal.course.domain.Course;
 import com.axportal.course.domain.CourseAssignee;
+import com.axportal.course.domain.CourseLength;
 import com.axportal.course.dto.CourseCreateResponse;
 import com.axportal.course.dto.CoursePatchRequest;
 import com.axportal.course.dto.CourseResponse;
@@ -19,6 +20,7 @@ import com.axportal.lookup.OrgUnitRepository;
 import com.axportal.lookup.domain.Area;
 import com.axportal.lookup.domain.Business;
 import com.axportal.lookup.domain.OrgUnit;
+import com.axportal.notification.NotificationService;
 import com.axportal.task.TaskAssigneeRepository;
 import com.axportal.task.TaskGenerator;
 import com.axportal.task.TaskGenerator.CourseSchedule;
@@ -44,6 +46,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -75,6 +79,7 @@ public class CourseAdminService {
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
     private final AuditLogRepository auditLogRepository;
+    private final NotificationService notificationService;
     private final AdminGuard adminGuard;
 
     /** CRS03. */
@@ -86,13 +91,12 @@ public class CourseAdminService {
         requirePeriod(request.startDate(), request.endDate());
 
         String externalKey = request.externalKey().trim();
-        requireUniqueExternalKey(businessId, externalKey);
+        requireUniqueExternalKey(externalKey);
 
         Map<Long, List<Long>> assignees = resolveAssignees(request.assignees(), businessId);
 
         Course course = Course.create(businessId, externalKey, request.name().trim(),
-                request.startDate(), request.endDate(), request.capacity(),
-                request.lengthType(), orgUnitId);
+                request.startDate(), request.endDate(), request.capacity(), orgUnitId);
         try {
             courseRepository.saveAndFlush(course);
         } catch (DataIntegrityViolationException e) {
@@ -101,9 +105,10 @@ public class CourseAdminService {
         }
 
         saveAssignees(course.getId(), assignees);
+        notificationService.notifyAssigned(course, userIdsOf(assignees), actorId);
         int generatedTaskCount = generateTasks(course, assignees);
 
-        audit("COURSE_CREATE", course.getId(), actorId);
+        audit("COURSE_CREATE", course.getBusinessId(), course.getId(), actorId);
         return new CourseCreateResponse(toResponse(course, assignees), generatedTaskCount);
     }
 
@@ -111,7 +116,8 @@ public class CourseAdminService {
      * CRS04 수정. 보내지 않은 필드는 그대로 둔다.
      *
      * 시작일이나 종료일이 바뀌면 미완료 할 일의 마감만 다시 계산하고 완료 건은
-     * 원 마감을 지킨다(명세 16절 일정 변경).
+     * 원 마감을 지킨다(명세 16절 일정 변경). 길이 구분(장기·단기)은 요청값이 아니라
+ * 기간으로 서버가 정하고, 구분이 바뀌면 미완료 할 일은 새 구분의 offset으로 잡는다.
      */
     public CourseUpdateResponse update(Long actorId, String courseId, CoursePatchRequest request) {
         adminGuard.require(actorId);
@@ -127,15 +133,13 @@ public class CourseAdminService {
                 || !endDate.equals(course.getEndDate());
         LocalDate previousStart = course.getStartDate();
         LocalDate previousEnd = course.getEndDate();
+        CourseLength previousLength = course.getLengthType();
 
         if (request.name() != null) {
             course.rename(request.name().trim());
         }
         if (request.capacity() != null) {
             course.changeCapacity(request.capacity());
-        }
-        if (request.lengthType() != null) {
-            course.changeLength(request.lengthType());
         }
         if (request.orgUnitId() != null) {
             course.changeOrgUnit(requireOrgUnitOfBusiness(request.orgUnitId(), course.getBusinessId()));
@@ -148,12 +152,17 @@ public class CourseAdminService {
         if (request.assignees() == null) {
             assignees = currentAssignees(course.getId());
         } else {
+            Set<Long> previous = userIdsOf(currentAssignees(course.getId()));
             assignees = resolveAssignees(request.assignees(), course.getBusinessId());
             replaceAssignees(course.getId(), assignees);
+            // 새로 담당이 된 사람에게만 알린다. 기존 담당자에게 다시 알리지 않는다
+            Set<Long> added = userIdsOf(assignees);
+            added.removeAll(previous);
+            notificationService.notifyAssigned(course, added, actorId);
         }
 
         TaskRescheduler.Result result = scheduleChanged
-                ? recalculate(course)
+                ? recalculate(course, course.getLengthType() != previousLength)
                 : new TaskRescheduler.Result(0, 0, 0);
 
         // 담당만 바뀌어도 courses 행을 건드려 낙관적 잠금이 걸리게 한다
@@ -163,22 +172,27 @@ public class CourseAdminService {
         if (scheduleChanged) {
             // 명세 CRS04가 일정 변경에 변경 이력을 요구한다. 나중에 "이 할 일 마감이
             // 왜 바뀌었냐"는 물음에 답하려면 이전 값과 재계산 건수가 있어야 한다
-            audit("COURSE_UPDATE", course.getId(), actorId, Map.of(
+            audit("COURSE_UPDATE", course.getBusinessId(), course.getId(), actorId, Map.of(
                     "startDateBefore", previousStart.toString(),
                     "startDateAfter", startDate.toString(),
                     "endDateBefore", previousEnd.toString(),
                     "endDateAfter", endDate.toString(),
+                    "lengthBefore", previousLength.name(),
+                    "lengthAfter", course.getLengthType().name(),
                     "recalculated", String.valueOf(result.recalculated()),
                     "preservedCompleted", String.valueOf(result.preservedCompleted())));
         } else {
-            audit("COURSE_UPDATE", course.getId(), actorId);
+            audit("COURSE_UPDATE", course.getBusinessId(), course.getId(), actorId);
         }
         return new CourseUpdateResponse(toResponse(course, assignees),
                 result.recalculated(), result.preservedCompleted());
     }
 
-    /** 기간이 바뀐 과정의 미완료 할 일 마감을 다시 잡는다. */
-    private TaskRescheduler.Result recalculate(Course course) {
+    /**
+     * 기간이 바뀐 과정의 미완료 할 일 마감을 다시 잡는다.
+     * 길이 구분이 바뀌었으면 offset도 새 구분 것으로 다시 고른다.
+     */
+    private TaskRescheduler.Result recalculate(Course course, boolean lengthChanged) {
         List<Task> tasks = taskRepository.findByCourseId(course.getId());
         if (tasks.isEmpty()) {
             return new TaskRescheduler.Result(0, 0, 0);
@@ -187,13 +201,32 @@ public class CourseAdminService {
         CourseSchedule schedule = new CourseSchedule(course.getBusinessId(), course.getId(),
                 course.getStartDate(), course.getEndDate(), course.isLongCourse());
 
-        DateRange window = TaskRescheduler.holidayWindow(tasks, schedule);
+        ToIntFunction<Task> offsetOf = lengthChanged
+                ? offsetsOfNewLength(tasks, course) : Task::getOffsetDays;
+
+        DateRange window = TaskRescheduler.holidayWindow(tasks, schedule, offsetOf);
         Holidays holidays = Holidays.from(
                 holidayRepository.findByDateBetween(window.from(), window.to()));
 
-        TaskRescheduler.Result result = TaskRescheduler.forSchedule(tasks, schedule, holidays);
+        TaskRescheduler.Result result = TaskRescheduler.forSchedule(tasks, schedule, holidays, offsetOf);
         taskRepository.saveAll(tasks);
         return result;
+    }
+
+    /** 할 일의 템플릿에서 새 길이 구분의 offset을 꺼낸다. 템플릿을 못 찾으면 기존 값을 쓴다. */
+    private ToIntFunction<Task> offsetsOfNewLength(List<Task> tasks, Course course) {
+        Set<Long> templateIds = tasks.stream()
+                .map(Task::getTemplateId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, TaskTemplate> templates = new HashMap<>();
+        templateRepository.findAllById(templateIds)
+                .forEach(template -> templates.put(template.getId(), template));
+        return task -> {
+            TaskTemplate template = templates.get(task.getTemplateId());
+            return template == null
+                    ? task.getOffsetDays() : template.offsetFor(course.isLongCourse());
+        };
     }
 
     /**
@@ -227,6 +260,12 @@ public class CourseAdminService {
             }
         }
         taskAssigneeRepository.saveAll(rows);
+    }
+
+    private static Set<Long> userIdsOf(Map<Long, List<Long>> assignees) {
+        Set<Long> ids = new LinkedHashSet<>();
+        assignees.values().forEach(ids::addAll);
+        return ids;
     }
 
     private Map<Long, List<Long>> currentAssignees(Long courseId) {
@@ -362,7 +401,7 @@ public class CourseAdminService {
      *
      * 사람마다 읽지 않도록 쿼리 세 번으로 끝낸다. 배정 인원이 늘어도 늘지 않는다.
      */
-    private Set<Long> reachBusiness(List<User> users, Long businessId) {
+    public Set<Long> reachBusiness(List<User> users, Long businessId) {
         Set<Long> reachable = new HashSet<>();
 
         List<Long> orgUnitIds = users.stream()
@@ -455,8 +494,8 @@ public class CourseAdminService {
      * 외부 키 중복을 저장 전에 본다.
      * DB가 잡게 두면 담당자 FK 위반과 구분할 수 없어, 먼저 걸러 둔다.
      */
-    private void requireUniqueExternalKey(Long businessId, String externalKey) {
-        if (courseRepository.existsByBusinessIdAndExternalKey(businessId, externalKey)) {
+    private void requireUniqueExternalKey(String externalKey) {
+        if (courseRepository.existsByExternalKey(externalKey)) {
             throw new ApiException(ErrorCode.EXTERNAL_KEY_EXISTS);
         }
     }
@@ -483,15 +522,16 @@ public class CourseAdminService {
                 course.getLastImportedAt());
     }
 
-    private void audit(String action, Long targetId, Long actorId) {
+    private void audit(String action, Long businessId, Long targetId, Long actorId) {
         auditLogRepository.save(
-                AuditLog.of(action, "COURSE", String.valueOf(targetId), actorId));
+                AuditLog.of(businessId, action, "COURSE", String.valueOf(targetId), actorId));
     }
 
     /** 일정 변경처럼 무엇이 어떻게 바뀌었는지 남겨야 하는 경우에 쓴다. */
-    private void audit(String action, Long targetId, Long actorId, Map<String, String> changes) {
+    private void audit(String action, Long businessId, Long targetId, Long actorId,
+                       Map<String, String> changes) {
         auditLogRepository.save(
-                AuditLog.of(action, "COURSE", String.valueOf(targetId), actorId, changes));
+                AuditLog.of(businessId, action, "COURSE", String.valueOf(targetId), actorId, changes));
     }
 
     /** 경로 변수는 400이다(명세 1.3). */

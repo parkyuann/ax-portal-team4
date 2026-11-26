@@ -107,6 +107,17 @@ public class IdempotencyStore {
                 """, userId, path, key);
     }
 
+    /**
+     * 만료된 행을 모두 지우고 지운 건수를 돌려준다. 같은 키가 다시 오지 않으면 begin이 지울
+     * 기회가 없어 행이 쌓이기 때문에 정리 작업이 호출한다.
+     * 만료 판정은 begin과 같다(expires_at이 지금 이하). 처리 중 행도 만료되면 begin이 없는
+     * 행으로 보므로 함께 지운다. 만료 전의 행은 처리 중이든 끝났든 건드리지 않는다.
+     */
+    public int deleteExpired() {
+        return jdbc.update("DELETE FROM idempotency_keys WHERE expires_at <= ?",
+                Timestamp.from(Instant.now(clock)));
+    }
+
     private Row find(Long userId, String path, String key) {
         List<Row> rows = jdbc.query("""
                 SELECT id, request_hash, response_status, response_body::text,

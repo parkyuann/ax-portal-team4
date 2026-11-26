@@ -109,6 +109,15 @@ class DocumentFileReplaceTest {
         mockMvc.perform(get("/api/documents/" + id + "/file").session(assignee()))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(OLD_PDF));
+
+        mockMvc.perform(get("/api/documents/" + id + "/file").session(assignee())
+                        .param("fileVersion", "1"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(OLD_PDF));
+        mockMvc.perform(get("/api/documents/" + id + "/file").session(assignee())
+                        .param("fileVersion", "2"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
     }
 
     @Test
