@@ -38,6 +38,8 @@ jobs:
     # 운영과 같은 시간대로 실행해 날짜 계산 차이를 막는다
     env:
       TZ: Asia/Seoul
+      # gradle 캐시 복원이 멈추면 기본 10분을 기다린다. 2분에 포기하고 캐시 없이 진행한다(2026-11-26 멈춤 발생)
+      SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
     defaults:
       run:
         working-directory: backend
@@ -90,9 +92,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           # package.json engines와 같은 버전을 쓴다
+          # npm 캐시(cache: npm)는 쓰지 않는다. 공용 러너에서 캐시 복원이 10분 멈춘 적이 있고(2026-11-26),
+          # 캐시 없이도 npm ci가 10초 안쪽이었다(러너에 남은 ~/.npm 사용)
           node-version: "24"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
       # lock 파일 그대로 설치해 팀원과 같은 의존성으로 빌드한다
       - run: npm ci
       - run: npm test
