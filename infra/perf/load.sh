@@ -36,7 +36,8 @@ leader="$(login lead01 '엄하늘')"
 admin="$(login admin01 '여도담')"
 
 # 상세 조회 대상: 담당자 목록의 첫 할 일
-task_id="$(curl -fsS -b "$assignee" "$api/tasks/my?businessId=$business&page=1&size=20" | grep -o '"id":"[0-9]*"' | head -1 | cut -d'"' -f4)"
+# head -1은 첫 줄만 읽고 끝나 앞 명령이 SIGPIPE로 실패하고, pipefail 때문에 스크립트가 표 없이 끝난다(macOS 확인). sed는 끝까지 읽는다
+task_id="$(curl -fsS -b "$assignee" "$api/tasks/my?businessId=$business&page=1&size=20" | grep -o '"id":"[0-9]*"' | sed -n '1{s/[^0-9]//g;p;}')"
 
 # 이름|쿠키|경로
 targets=(

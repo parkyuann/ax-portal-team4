@@ -41,8 +41,9 @@
 - 측정 방법: 로컬(Windows x86_64, Docker Desktop)에서 예시 데이터를 넣고, 로그인 세션 하나로 조회 API를 동시 20개씩 약 50초 동안 반복 호출하면서 `docker stats`로 1초마다 기록했습니다(2026-11-10). 권장값(512m·768m·64m)에서 `backend` 최대 398MiB, `db` 45MiB, `frontend` 17MiB였고, 더 낮춘 상한(`db` 256m, `backend` 512m)에서도 OOM(메모리 초과로 강제 종료)이나 재시작은 없었습니다.
 - 예전 `.env`(#69 이전 값 `DB_MEM_LIMIT=1g`, `FRONTEND_MEM_LIMIT=128m`)를 그대로 쓰면 그 값이 기본값보다 우선합니다. 운영 장비의 `.env`는 위 권장값으로 바꿉니다.
 - M5 리허설(arm64, 2026-11-22): 예시 데이터에서 조회 API 동시 20개 × 약 50초와 PDF 색인을 함께 돌리며 `docker stats`를 10초 간격으로 기록했습니다. 최대 `db` 106MiB, `backend` 568MiB(상한 768m의 74%), `frontend` 17MiB, `nlp` 938MiB(상한 1280m의 73%)였고, 요청은 모두 200, OOMKilled는 없었습니다. **`backend`가 상한의 74%까지 올라가므로 운영에서 지켜볼 값입니다.** JVM은 힙을 상한 가까이 채운 뒤 정리하므로, 올릴지는 사용률보다 아래의 `OOMKilled` 여부와 재시작 횟수로 판단합니다.
+- 물어보기를 켜고 동시 부하까지 건 상태(로컬 Windows x86_64, dev `4b1ed98`, 2026-11-26): 7.1절 대용량 예시 데이터(할 일 22,080건)에서 PDF 색인, 물어보기 질문 반복(573회), 조회 API 부하를 한꺼번에 돌리며 `docker stats`를 기록했습니다. 최대 `nlp` 1,044.5MiB(상한 1280m의 82%), `backend` 749.7MiB(상한 1g의 73%), `db` 100MiB, `frontend` 19.8MiB였고, 같은 순간 4개 합계 최대는 1,914MiB였습니다. OOMKilled와 재시작은 없었습니다. 실제 사용량이 상한 합계(약 2.9GB)보다 작아도 VM 크기는 상한 합계 기준으로 잡습니다. 상한은 각 서비스가 쓸 수 있는 최대치라 색인과 질문이 겹치는 순간 합계가 올라가기 때문입니다.
 - 물어보기를 켠 상태(`ASK_NLP_ENABLED=true`, 로컬 Windows x86_64, 2026-11-25): 예시 데이터에서 물어보기 질문을 차례로 보내 질문 검색·후보 선택을 돌리며 `docker stats`로 봤습니다. 최대 `nlp` 992MiB(상한 1280m의 78%), `backend` 625MiB(상한 768m의 81%)였습니다. 질문 하나의 응답은 0.1~0.6초였습니다. 동시 부하는 걸지 않았습니다. 이 결과와 힙 밖 여유를 보고 `backend` 기본 상한을 `1g`로 올렸습니다(위 표). 운영 Mac 값은 운영 측이 첫 설치(2.6절 2번) 때 물어보기를 켠 상태로 잽니다.
-- 한계: 운영 장비(M1, 8GB)에서 잰 값이 아니고, 데이터도 예시 규모입니다. 물어보기를 켠 상태는 동시 부하 없이 잰 값입니다. 운영 측 첫 설치와 성능 시험 때 `docker stats`로 다시 재서 이 표를 고칩니다.
+- 한계: 운영 장비(M1, 8GB)에서 잰 값이 아니고, 데이터도 예시 규모입니다. 물어보기를 켜고 동시 부하를 건 측정은 개발 PC(x86_64)에서만 했습니다. 운영 측 첫 설치와 성능 시험 때 `docker stats`로 다시 재서 이 표를 고칩니다.
 - 상한에 닿으면 컨테이너가 강제 종료되고 `restart` 정책으로 다시 뜹니다. `docker inspect -f '{{.State.OOMKilled}}' <컨테이너>`가 `true`면 그 서비스의 상한을 올립니다.
 
 ## 2. 처음 설치
@@ -62,7 +63,7 @@ docker info --format '{{.Architecture}}'   # aarch64 이면 Apple Silicon 네이
 - 메모리를 바꾸려면 `colima stop` 뒤 `colima start --memory <GB>`로 다시 시작합니다. 컨테이너는 Colima가 뜨면 다시 뜹니다(3절).
 
 - **`docker`는 반드시 Homebrew로 설치합니다.** Docker Desktop이 함께 깔린 장비에서 Docker Desktop의 `docker`를 쓰면, 재부팅 후 Colima 자동 시작(3절)이 `docker not found`로 실패합니다. 그 경로가 launchd 서비스의 PATH 밖에 있기 때문입니다(M5 리허설). `which docker`가 `/opt/homebrew/bin/docker`인지 확인합니다.
-- Docker Desktop이 함께 깔린 장비는 `docker`가 어느 쪽에 붙는지도 봅니다. `docker context ls`에서 `colima` 줄에 `*`가 있어야 합니다. 없으면 `docker context use colima`. Colima를 다시 시작한 뒤 context가 `desktop-linux`로 바뀌면 스택이 없는 것처럼 보이고, 다시 띄우려 하면 포트가 충돌합니다.
+- Docker Desktop이 함께 깔린 장비는 `docker`가 어느 쪽에 붙는지도 봅니다. `docker context ls`에서 `colima` 줄에 `*`가 있어야 합니다. 없으면 `docker context use colima`. Colima를 다시 시작한 뒤 context가 `desktop-linux`로 바뀌면 스택이 없는 것처럼 보이고, 다시 띄우려 하면 포트가 충돌합니다. 두 엔진에 같은 스택이 하나씩 떠 있으면 `127.0.0.1:3000`과 `localhost:3000`이 서로 다른 버전으로 연결될 수 있습니다(시연 녹화 때 옛 화면이 보인 원인, 2026-11-26). 한쪽 엔진의 스택은 내리고 Docker Desktop은 종료합니다.
 - M5 리허설: `colima`·`age` 설치와 Colima 시작까지 약 4분(Homebrew는 미리 있음).
 
 ### 2.2 저장소와 환경 변수
@@ -243,6 +244,13 @@ docker compose -f compose.yaml ps
   docker compose -f compose.yaml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT external_key, count(*) FROM courses GROUP BY external_key HAVING count(*) > 1"'
   ```
 - `BACKUP_COPY_DIR`을 설정했다면 백업 스크립트가 장비 밖 폴더로 암호화해 함께 복사합니다(4.3절).
+- v0.3.0에서 v0.3.1로 올릴 때:
+  - 스키마 변경 V6~V11(가져오기 원문 보관, 외부 키 전체 고유, 알림함, 물어보기 후보 구절·피드백, 문서 판 관리)이 한 번에 적용됩니다. V7 때문에 위의 외부 키 중복 확인을 먼저 합니다.
+  - `.env.example`에 새 항목이 생겼습니다. 기존 `.env`에 없는 값은 기본값으로 동작하지만, 아래는 직접 확인해 옮겨 적습니다.
+    - `ASK_NLP_ENABLED=true`(물어보기가 NLP를 부름). 예전 `NLP_MANUAL_TRIGGER`는 없어졌으니 지웁니다.
+    - `ASK_DIRECT_ANSWERS_ENABLED`, `ASK_ANSWER_THRESHOLD`, `ASK_CANDIDATE_THRESHOLD`, `ASK_PASSAGE_THRESHOLD`, `NLP_READ_TIMEOUT`(물어보기 기준값. 설명은 `.env.example` 주석)
+    - `BACKEND_MEM_LIMIT=1g`. 예전 `.env`에 `768m`이 적혀 있으면 그 값이 우선하므로 `1g`로 바꿉니다(1.1절).
+  - `diff <(grep -o '^[A-Z_]*=' .env.example | sort) <(grep -o '^[A-Z_]*=' .env | sort)`로 빠진 이름만 확인할 수 있습니다(값은 출력하지 않음).
 
 ### 4.2 되돌리기 (최소 복구 명령)
 
@@ -518,7 +526,7 @@ infra/perf/load.sh               # 주요 API 5개를 각 200회, 동시 10개�
 infra/perf/data.sh clear         # PERF- 과정과 딸린 행만 지운다. 예시 시드를 지우기 전에 먼저 실행
 ```
 
-- `data.sh load`는 시드 과정 20개를 15벌 복제합니다. 날짜는 벌마다 7일씩 밀어 요일(주말 당김 결과)이 그대로 맞고, 할 일은 과정마다 시드의 3배(템플릿 할 일 1벌 + 일회성 할 일 2벌)입니다. 제목·담당자·완료 상태는 시드 행을 복사합니다.
+- `data.sh load`는 그때 DB에 있는 과정(`PERF-` 제외, 예시 시드만 있으면 20개)을 15벌 복제합니다. 날짜는 벌마다 7일씩 밀어 요일(주말 당김 결과)이 그대로 맞고, 할 일은 과정마다 시드의 3배(템플릿 할 일 1벌 + 일회성 할 일 2벌)입니다. 제목·담당자·완료 상태는 시드 행을 복사합니다.
 - `load.sh`는 화면과 같은 경로(frontend → backend)로 부르고, 데모 로그인 계정(`user01`, `lead01`, `admin01`)을 씁니다. 주소를 바꾸려면 `infra/perf/load.sh https://<호스트><BASE_PATH>`, 횟수·동시 수는 `PERF_REQUESTS`, `PERF_CONCURRENCY`로 바꿉니다. 하나라도 기준을 넘거나 200이 아닌 응답이 있으면 종료 코드 1입니다.
 - 측정 결과(2026-11-26, 로컬 Windows x86_64 Docker, dev `ed15497`, 메모리 상한 기본값, 할 일 전체 22,080건, 각 200회):
 
@@ -531,7 +539,18 @@ infra/perf/data.sh clear         # PERF- 과정과 딸린 행만 지운다. 예�
   | 과정 목록 (`admin01`, 과정 176개 중 20개) | 0.008초 | 0.007초 | 0.032초 |
 
   모든 요청이 200이었고 5개 모두 0.5초 기준을 통과했습니다. 측정 직후 backend 메모리는 684MiB(상한 1GiB)였습니다.
-- 한계: 운영 장비(M1, 8GB)가 아닌 개발 PC 값이고, 요청을 보내는 쪽도 같은 PC입니다. Windows Git Bash는 프로세스를 띄우는 비용이 커서 실제 동시 수가 설정보다 낮을 수 있습니다. 운영 측은 첫 설치 뒤 측정 전용 DB에서 같은 명령으로 다시 잽니다.
+- 측정 결과(2026-11-26, 시연 장비 M5 Mac arm64·Colima, dev `3b0766c`, 동시 10개·각 200회): 시연 중 과정 6개를 더 등록한 상태라 과정 390개, 복제 할 일 29,295건이었습니다.
+
+  | API | 평균 | 95% | 최대 |
+  | --- | --- | --- | --- |
+  | 내 할 일 목록 | 0.034초 | 0.053초 | 0.083초 |
+  | 담당자 홈 | 0.052초 | 0.075초 | 0.136초 |
+  | 할 일 상세 | 0.009초 | 0.014초 | 0.024초 |
+  | 리더 홈 | 0.251초 | 0.360초 | 0.431초 |
+  | 과정 목록(관리자) | 0.011초 | 0.018초 | 0.025초 |
+
+  실패는 0건이고 5개 모두 0.5초 기준을 통과했습니다. 리더 홈이 가장 느려(95% 0.36초) 데이터가 더 늘면 먼저 볼 API입니다. 이 측정은 `load.sh`의 macOS 종료 문제를 고치기 전이라 `set -euo pipefail`을 `set -eu`로 바꿔 실행했습니다.
+- 한계: 운영 장비(M1, 8GB)가 아닌 개발 PC와 시연 장비(M5) 값이고, 요청을 보내는 쪽도 같은 장비입니다. Windows Git Bash는 프로세스를 띄우는 비용이 커서 실제 동시 수가 설정보다 낮을 수 있습니다. 운영 측은 첫 설치 뒤 측정 전용 DB에서 같은 명령으로 다시 잽니다.
 
 ## 8. 문제 해결
 
