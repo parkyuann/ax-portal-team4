@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Drawer, Progress, Select, Table, Tabs } from 'antd';
+import { Alert, Button, Card, Drawer, Progress, Select, Table, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import { CalendarRangePicker } from '../../../shared/design-system/index.ts';
 import downloadIcon from './assets/download.svg';
@@ -8,7 +8,6 @@ import { FeedbackState, StatusTag } from '../../../shared/design-system/index.ts
 import { isCompleted } from '../../tasks/taskStatus.ts';
 import { readPreviewCourses } from '../../courses/preview/coursePreviewStore.ts';
 import { usePreviewLoadState } from '../../courses/preview/usePreviewLoadState.ts';
-import { coursePreviewUrl } from '../../courses/preview/coursePreview.ts';
 import { emptyReportFilter, filterReport, isOverdue, kstDate, reportCounts, reportCsv, reportRows, reviewLabel, type ReportFilter, type ReportRow } from './complianceReport.ts';
 
 const panel = reportCard + " [&_.ant-card-head]:px-4! [&_.ant-card-body]:px-4! [&_.ant-card-body]:pt-2! [&_.ant-card-body]:pb-4! sm:[&_.ant-card-head]:px-6! sm:[&_.ant-card-body]:px-6! sm:[&_.ant-card-body]:pb-6!";
@@ -51,6 +50,9 @@ export function ComplianceReport({ businessId, onNavigate }: { businessId: strin
   return <ReportLayout active="compliance" onNavigate={onNavigate} title="이행 현황 리포트"
     description="기간과 조직·영역별 업무 진행 및 미완료 현황을 확인합니다."
     action={<Button type="primary" icon={<img src={downloadIcon} alt="" />} onClick={download} disabled={scenario !== 'ready' || failed || !rows.length}>CSV 다운로드</Button>}>
+    {/* 이행 현황 집계 API가 아직 없어 브라우저에 저장된 예시 과정으로 계산한다. API가 생기면 이 안내와 예시 저장소 연결을 함께 걷어낸다. */}
+    <Alert type="info" showIcon title="예시 데이터 표시 중"
+      description="이행 현황 서버 API가 아직 없어 예시 과정 데이터로 집계한 화면입니다. 실제 운영 데이터와 다릅니다." />
     <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-5 sm:items-center sm:gap-3 min-[900px]:flex min-[900px]:flex-wrap [&_.ant-btn]:min-h-10 [&_.ant-picker]:min-h-10 [&_.ant-select]:h-10">
       <CalendarRangePicker className="col-span-full w-full min-w-0 sm:w-60 [&_input]:text-xs!" aria-label="마감 기간" placeholder={['마감 시작일', '마감 종료일']}
         value={[draft.from ? dayjs(draft.from) : null, draft.to ? dayjs(draft.to) : null]}
@@ -97,7 +99,7 @@ export function ComplianceReport({ businessId, onNavigate }: { businessId: strin
       </Card>
     </>}
     <Drawer open={!!selected} onClose={() => setSelected(undefined)} title="관련 과정 / 할 일 상세" size="large">
-      {selected && <><h3>{selected.course}</h3><p>{selected.org} · {selected.area}</p><Button href={coursePreviewUrl(location.href, businessId, selected.courseId).href} target="_blank" rel="noopener noreferrer">과정 전체 상세 열기 (새 탭)</Button><h4>{selected.title}</h4><p>담당자: {selected.assigneeName ?? '미배정'}</p><p>마감일: {selected.dueDate ?? '마감 없음'}</p><p>업무 상태: {selected.status} · {reviewLabel(selected)}</p><p>{selected.description}</p><p>기준일: {selected.baseDate ?? '없음'} / 조정 전: {selected.rawDate ?? '없음'}</p><p>{selected.shiftReason}</p><Button onClick={() => setSelected(undefined)}>이행 목록으로 복귀 (필터·페이지 유지)</Button></>}
+      {selected && <><h3>{selected.course}</h3><p>{selected.org} · {selected.area}</p><h4>{selected.title}</h4><p>담당자: {selected.assigneeName ?? '미배정'}</p><p>마감일: {selected.dueDate ?? '마감 없음'}</p><p>업무 상태: {selected.status} · {reviewLabel(selected)}</p><p>{selected.description}</p><p>기준일: {selected.baseDate ?? '없음'} / 조정 전: {selected.rawDate ?? '없음'}</p><p>{selected.shiftReason}</p><Button onClick={() => setSelected(undefined)}>이행 목록으로 복귀 (필터·페이지 유지)</Button></>}
     </Drawer>
   </ReportLayout>;
 }
