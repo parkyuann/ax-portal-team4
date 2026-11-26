@@ -8,10 +8,8 @@ import sendIcon from './assets/send.svg';
 import { ApiError } from '../../features/auth/authApi.ts';
 import { chatApi, citationHref, selectedTurn, sourceKey } from './chatApi.ts';
 import type { ChatTurn } from './chatApi.ts';
-import micIcon from './assets/mic.svg';
 import copyIcon from './assets/copy.svg';
 import copyAnswerIcon from './assets/copy-answer.svg';
-import editIcon from './assets/edit.svg';
 import infoIcon from './assets/info.svg';
 import nextIcon from './assets/next.svg';
 import backIcon from './assets/back.svg';
@@ -21,10 +19,8 @@ import closeDarkIcon from './assets/close-dark.svg';
 import menuDarkIcon from './assets/menu-dark.svg';
 import expandDarkIcon from './assets/expand-dark.svg';
 import sendDarkIcon from './assets/send-dark.svg';
-import micDarkIcon from './assets/mic-dark.svg';
 import copyDarkIcon from './assets/copy-dark.svg';
 import copyAnswerDarkIcon from './assets/copy-answer-dark.svg';
-import editDarkIcon from './assets/edit-dark.svg';
 import infoDarkIcon from './assets/info-dark.svg';
 import nextDarkIcon from './assets/next-dark.svg';
 import backDarkIcon from './assets/back-dark.svg';
@@ -38,7 +34,6 @@ const darkPalette = {
   '--chat-warning-bg': 'rgb(255 153 153 / 20%)',
   '--chat-warning-border': 'var(--ds-danger)',
   '--chat-warning-label': 'var(--ds-danger)',
-  '--chat-icon-bg': 'var(--ds-track)',
 } as CSSProperties;
 
 const smallButton = 'inline-flex items-center gap-1 rounded-md border border-(--ds-border) bg-(--ds-overlay) px-3 py-2 text-xs! font-semibold! hover:bg-(--ds-brandTint)';
@@ -239,10 +234,16 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
                 const href = citationHref(source);
                 return (
                   <article key={sourceKey(source)} className="grid gap-2.5 rounded-2xl border border-[#ff6000] bg-[var(--chat-card,transparent)] p-6">
-                    <h3 className="m-0 text-base font-bold wrap-anywhere">{source.title}</h3>
-                    <p className="m-0 text-xs text-[color:var(--chat-muted,var(--ds-secondary))]">{source.page}쪽</p>
-                    {source.excerpt && <blockquote className="m-0 rounded-lg bg-(--ds-brandTint) p-3 text-sm leading-relaxed font-semibold whitespace-pre-wrap wrap-anywhere">{source.excerpt}</blockquote>}
-                    {href && <a className={`w-fit rounded-md px-4 py-2 text-sm font-semibold ${dark ? 'border border-[#ff6000] text-[#ff6000]!' : 'bg-[#cf5200]! text-white!'}`} href={href} target="_blank" rel="noopener noreferrer">원문 보기</a>}
+                    <header className="grid gap-1.5">
+                      <h3 className="m-0 text-base font-bold wrap-anywhere">{source.title}</h3>
+                      <p className="m-0 text-xs text-[color:var(--chat-muted,var(--ds-secondary))]">{source.page}쪽</p>
+                    </header>
+                    {source.excerpt ? (
+                      <blockquote className="m-0 rounded-lg bg-(--ds-brandTint) p-3 text-sm leading-relaxed font-semibold whitespace-pre-wrap wrap-anywhere">{source.excerpt}</blockquote>
+                    ) : (
+                      <p className="m-0 rounded-lg bg-(--ds-brandTint) p-3 text-sm text-[color:var(--chat-muted,var(--ds-secondary))]">표시할 인용문이 없습니다.</p>
+                    )}
+                    {href && <a className={`w-fit rounded-md px-4 py-2 text-sm font-semibold text-white! ${dark ? 'border border-(--ds-brand)' : 'bg-(--ds-brand)!'}`} href={href} target="_blank" rel="noopener noreferrer">원문 보기</a>}
                     <p className="m-0 text-xs text-[color:var(--chat-muted,var(--ds-secondary))]">{href ? 'PDF 뷰어에서 원문을 확인합니다.' : '인용한 파일의 세대를 확인할 수 없습니다.'}</p>
                   </article>
                 );
@@ -252,23 +253,20 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
             <section className="grid gap-3">
               <div className="grid justify-items-end gap-1.5">
                 <p className="m-0 max-w-full rounded-xl border border-[color:var(--chat-bubble-border,transparent)] bg-[var(--chat-bubble,#eceef2)] px-3 py-2.5 text-base whitespace-pre-wrap wrap-anywhere">{current.question}</p>
-                <div className="flex gap-1">
-                  <button type="button" aria-label="질문 복사" className={iconButton} onClick={() => void copy(current.question)}><img src={dark ? copyDarkIcon : copyIcon} alt="" /></button>
-                  <button type="button" aria-label="질문 편집" className={iconButton} disabled={busy} onClick={() => { setQuestion(current.question); input.current?.focus(); }}><img src={dark ? editDarkIcon : editIcon} alt="" /></button>
-                </div>
+                <button type="button" aria-label="질문 복사" className={iconButton} onClick={() => void copy(current.question)}><img src={dark ? copyDarkIcon : copyIcon} alt="" /></button>
               </div>
               <article className={`grid gap-4 rounded-xl border p-6 text-[color:var(--chat-ink,#1c1c1c)] ${needsEvidence ? 'border-[color:var(--chat-warning-border,#d94d4d)] bg-[var(--chat-warning-bg,#faeded)]' : 'border-[#ff6000] bg-[var(--chat-card,transparent)]'}`}>
                 {needsEvidence && <p className="m-0 flex items-center gap-2 text-xs font-bold text-[color:var(--chat-warning-label,#ab2929)]"><img src={dark ? infoDarkIcon : infoIcon} alt="" />{answer.text ? '확신도 낮음' : '답변 근거 부족'}</p>}
                 <h3 className="m-0 text-lg font-bold wrap-anywhere">{answerTitle}</h3>
                 {!!answerDetails.length && <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{answerDetails.join('\n').trim()}</p>}
                 {!answer.text && <p className="m-0 text-sm leading-relaxed">등록된 답변이나 문서에서 근거를 찾지 못했습니다.</p>}
+                {answer.text && !options.length && !answer.screenPath && <button type="button" className={`${iconButton} justify-self-end`} aria-label="답변 복사" onClick={() => void copy(answer.documentOnly && firstSource?.excerpt ? answer.text + '\n' + firstSource.excerpt : answer.text)}><img src={dark ? copyAnswerDarkIcon : copyAnswerIcon} alt="" /></button>}
                 {firstSource && <div className={`bg-(--ds-brandTint) p-3 text-sm wrap-anywhere ${dark ? 'rounded-xl' : 'border-l-2 border-[#1c1c1c]'}`}>
                   <strong>{firstSource.title}</strong><p className="m-0 text-xs text-[color:var(--chat-muted,var(--ds-secondary))]">{firstSource.page}쪽</p>
                   {answer.documentOnly && firstSource.excerpt && <p className="mb-0 whitespace-pre-wrap">{firstSource.excerpt}</p>}
                 </div>}
                 <div className="flex flex-wrap items-center gap-2 empty:hidden">
                   {firstSource && <button type="button" className={smallButton} onClick={() => setSourcesOpen(true)}>출처 보기</button>}
-                  {answer.text && !options.length && !answer.screenPath && <button type="button" className={iconButton} aria-label="답변 복사" onClick={() => void copy(answer.documentOnly && firstSource?.excerpt ? answer.text + '\n' + firstSource.excerpt : answer.text)}><img src={dark ? copyAnswerDarkIcon : copyAnswerIcon} alt="" /></button>}
                   {answer.screenPath && <button type="button" className={smallButton} onClick={() => {
                     if (!onOpenScreen?.(answer.screenPath)) setNotice('화면을 찾을 수 없습니다.');
                   }}>업무 화면 열기</button>}
@@ -313,10 +311,7 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
               className="block w-full resize-none rounded border-0 bg-transparent py-1 font-(family-name:--ds-font-body) text-base text-[color:var(--chat-ink,#1c1c1c)] placeholder:text-[color:var(--chat-muted,var(--ds-secondary))] focus:outline-none!" />
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm text-[color:var(--chat-muted,var(--ds-secondary))]">{question.length} / 1000</span>
-              <div className="flex gap-3">
-                <button type="button" disabled aria-label="음성 입력 준비 중" title="음성 입력 준비 중" className="flex size-11 items-center justify-center rounded-full border-0 bg-[var(--chat-icon-bg,#eceef2)] p-0"><img src={dark ? micDarkIcon : micIcon} alt="" /></button>
-                <button type="submit" disabled={!businessId || !question.trim() || busy || menuOpen} aria-label="질문 보내기" className={`flex size-11 items-center justify-center rounded-full p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ds-focus) ${dark ? 'border border-[#ff6000] bg-transparent hover:bg-(--ds-brandTint)' : 'border-0 bg-[#ff6000]'}`}><img src={dark ? sendDarkIcon : sendIcon} alt="" /></button>
-              </div>
+              <button type="submit" disabled={!businessId || !question.trim() || busy || menuOpen} aria-label="질문 보내기" className={`flex size-11 items-center justify-center rounded-full p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ds-focus) ${dark ? 'border border-[#ff6000] bg-transparent hover:bg-(--ds-brandTint)' : 'border-0 bg-[#ff6000]'}`}><img src={dark ? sendDarkIcon : sendIcon} alt="" /></button>
             </div>
           </form>
         </div>
