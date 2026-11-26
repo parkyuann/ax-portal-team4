@@ -4,6 +4,7 @@ import { paths, request } from '../features/auth/authApi.ts';
 import { previewCourseSchedule } from '../features/courses/courseSchedulePreview.ts';
 import { CourseForm } from '../features/courses/CourseForm.tsx';
 import { courseDurationDays, courseLengthLabel, courseLengthOf } from '../features/courses/courseLength.ts';
+import { courseReviewResultUrl, courseUpdateNotice } from '../features/courses/courseUpdateNotice.ts';
 import type { CourseFields } from '../features/courses/courseWrite.ts';
 import { leaderApi, queryString } from '../features/leader/leaderApi.ts';
 import type { Page } from '../features/leader/leaderApi.ts';
@@ -183,7 +184,7 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
   const secondary = control + ' border-(--ds-border) bg-(--ds-workspaceSurface) text-(--ds-text) hover:bg-(--ds-subtle)';
 
   const reviewHref = selected ? paths.workspace + '?' + queryString({ view: 'task-review', courseId: selected, business: businessId }) : listUrl.href;
-  // 업무 확인 화면에서 들어온 수정은 취소·저장 후 그 화면으로 돌아간다.
+  // 업무 확인 화면에서 들어온 수정은 취소 후 그 화면으로 돌아간다.
   const leaveForm = () => { if (entry.fromReview && mode === 'edit') location.assign(reviewHref); else setMode(undefined); };
 
   if (mode) {
@@ -198,10 +199,14 @@ export function AdminCourses({ businessId, onImport }: { businessId: string; onI
             const update = await request<{ course: Course; recalculatedCount: number; preservedCompletedCount: number }>(
               '/admin/courses/' + encodeURIComponent(activeCourse.id),
               { method: 'PATCH', body: { ...fields, version: activeCourse.version } });
-            setNotice('과정 수정 완료 · 마감 재계산 ' + update.recalculatedCount + '건 · 완료 유지 ' + update.preservedCompletedCount + '건');
-            reloadDetail(value => value + 1);
-            leaveForm();
-            reload(value => value + 1);
+            if (entry.fromReview) {
+              location.assign(courseReviewResultUrl(reviewHref, update));
+            } else {
+              setNotice(courseUpdateNotice(update));
+              reloadDetail(value => value + 1);
+              leaveForm();
+              reload(value => value + 1);
+            }
             return { status: 200, ...update };
           }
           const created = await request<{ course: Course; generatedTaskCount: number }>('/admin/courses', {

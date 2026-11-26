@@ -13,7 +13,7 @@ export interface AuditLog {
   action: string;
   targetType: string;
   targetId: string;
-  actorId: string;
+  actorId: string | null;
   createdAt: string;
   changes: { field: string; before: unknown; after: unknown }[];
 }
@@ -22,9 +22,25 @@ export function listAuditLogs(query: { businessId?: string; page: number; size?:
   return request<Page<AuditLog>>(auditPath + '?' + queryString({ size: auditPageSize, ...query }), { signal });
 }
 
-function displayValue(value: unknown) {
+const changeLabels: Record<string, string> = {
+  startDate: '시작일',
+  endDate: '종료일',
+  length: '과정 유형',
+  recalculated: '마감 재계산 건수',
+  preservedCompleted: '완료 유지 건수',
+};
+
+function displayValue(field: string, value: unknown) {
   if (value == null) return '—';
+  if (field === 'length' && value === 'SHORT') return '단기';
+  if (field === 'length' && value === 'LONG') return '장기';
   return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+function displayActive(value: unknown) {
+  if (value === true || value === 'true') return '활성';
+  if (value === false || value === 'false') return '비활성';
+  return displayValue('active', value);
 }
 
 export function auditLogToRow(log: AuditLog): AuditRow {
@@ -34,6 +50,20 @@ export function auditLogToRow(log: AuditLog): AuditRow {
     org: '조직 정보 없음',
     source: '감사 로그 API',
     reason: '사유 필드 없음',
-    changes: log.changes.map(change => ({ field: change.field, before: displayValue(change.before), after: displayValue(change.after) })),
+    changes: log.changes.map(({ field, before, after }) => {
+      if (log.action === 'QA_UPDATE' && field === 'active') {
+        return {
+          field: '활성 상태',
+          before: displayActive(before),
+          after: displayActive(after),
+          valuesUnrecorded: before == null && after == null,
+        };
+      }
+      return {
+        field: Object.hasOwn(changeLabels, field) ? changeLabels[field] : field,
+        before: displayValue(field, before),
+        after: displayValue(field, after),
+      };
+    }),
   };
 }

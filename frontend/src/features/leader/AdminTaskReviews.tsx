@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Alert } from 'antd';
 import { request } from '../auth/authApi.ts';
 import { LeaderReviews } from './LeaderReviewViews.tsx';
 import { CourseSummaryCard } from '../courses/CourseSummaryCard.tsx';
+import { readCourseReviewResult } from '../courses/courseUpdateNotice.ts';
 import { leaderApi, queryString } from './leaderApi.ts';
 import type { Page } from './leaderApi.ts';
 import { completionLogQuery } from './leaderData.ts';
@@ -12,11 +14,26 @@ type CourseOption = { id: string; name: string; orgUnitId?: string | null };
 
 export function AdminTaskReviews({ businessId, source, initialCourseId }: { businessId: string; source: LeaderDataSource; initialCourseId: string }) {
   const [course, setCourse] = useState(initialCourseId);
+  const [notice, setNotice] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('business') === businessId && initialCourseId && params.get('courseId') === initialCourseId
+      ? readCourseReviewResult(params)
+      : '';
+  });
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.has('recalculatedCount') || url.searchParams.has('preservedCompletedCount')) {
+      url.searchParams.delete('recalculatedCount');
+      url.searchParams.delete('preservedCompletedCount');
+      history.replaceState(history.state, '', url);
+    }
+  }, []);
   function changeCourse(id: string) {
     const url = new URL(location.href);
     if (id) url.searchParams.set('courseId', id);
     else url.searchParams.delete('courseId');
     history.replaceState(history.state, '', url);
+    setNotice('');
     setCourse(id);
   }
   const labels = useLeaderLoad(signal => source.labels(signal), [source]);
@@ -36,6 +53,7 @@ export function AdminTaskReviews({ businessId, source, initialCourseId }: { busi
   )), [businessId, course]);
 
   return <LabelContext.Provider value={labels.data ?? { areas: [], organizations: [] }}>
+    {notice && <Alert className="mb-4" showIcon type="success" title={notice} />}
     {courses.error && <LeaderLoadState {...courses} />}
     <LeaderReviews source={source} onChanged={counts.retry}
       admin={{ course, setCourse: changeCourse, courses: courses.data ?? [], counts: counts.data, cancel: leaderApi.cancel,

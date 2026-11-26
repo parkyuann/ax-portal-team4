@@ -1,5 +1,5 @@
 import type { Task } from '../features/tasks/types.ts';
-export type AuditRow = { id: string; businessId: string; action: string; targetType: string; targetId: string; actorId: string | null; createdAt: string; org: string; area?: string; course?: string; source: string; changes: { field: string; before: string; after: string }[]; related?: string; reason: string };
+export type AuditRow = { id: string; businessId: string; action: string; targetType: string; targetId: string; actorId: string | null; createdAt: string; org: string; area?: string; course?: string; source: string; changes: { field: string; before: string; after: string; valuesUnrecorded?: boolean }[]; related?: string; reason: string };
 const previewLabels = { COMPLETE: '완료 제출', CANCEL: '완료 취소', REVIEW: '리더 확인', UNREVIEW: '승인 해제', SCHEDULE: '일정 변경', ROLE: '권한 변경', DELETE: '삭제', APPROVE: '가입 승인', REJECT: '가입 거절' };
 const globalLabels = {
   USER_SIGNUP: '가입 신청', USER_APPROVE: '가입 승인', USER_REJECT: '가입 거절',
