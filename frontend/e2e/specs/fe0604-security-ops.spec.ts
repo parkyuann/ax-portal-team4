@@ -12,7 +12,7 @@ test.beforeAll(async () => {
   otherLeader = await login(accounts.otherLeader);
 });
 test.afterAll(async () => {
-  await Promise.all([admin, assignee, otherLeader].map(s => s?.dispose()));
+  await Promise.all([admin, assignee, otherLeader].map((s) => s?.dispose()));
 });
 
 // ORG1 소속 시드 과정 (seed/dev-seed.sql)
@@ -21,10 +21,21 @@ const org1CourseId = '3';
 test.describe('시연 8 서비스 토큰 @fe0604 @p0', () => {
   test('발급한 토큰으로 요약 API 200 → 폐기 후 같은 호출 401', async () => {
     const course = await json(await admin.get(`api/courses/${org1CourseId}`), 200, '과정 조회');
-    const issued = await json(await admin.send('POST', 'api/admin/api-clients', { name: `E2E 토큰 ${runId}`, scope: 'READ', businessIds: [seed.business.id] }), 201, '토큰 발급');
+    const issued = await json(
+      await admin.send('POST', 'api/admin/api-clients', {
+        name: `E2E 토큰 ${runId}`,
+        scope: 'READ',
+        businessIds: [seed.business.id],
+      }),
+      201,
+      '토큰 발급',
+    );
     expect(issued.token).toMatch(/^axp_/);
 
-    const external = await request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${issued.token}` } });
+    const external = await request.newContext({
+      baseURL,
+      extraHTTPHeaders: { Authorization: `Bearer ${issued.token}` },
+    });
     const path = `api/integration/courses/${encodeURIComponent(course.externalKey)}/summary?businessId=${seed.business.id}`;
     const summary = await json(await external.get(path), 200, '요약 API');
     expect(summary.externalKey).toBe(course.externalKey);
@@ -75,10 +86,19 @@ test.describe('세션·문서 인증 @fe0604 @p0', () => {
 
   test('로그인하지 않은 요청은 문서 PDF와 업무 API를 받을 수 없다', async () => {
     const anonymous = await request.newContext({ baseURL });
-    const documents = await json(await assignee.get(`api/documents?businessId=${seed.business.id}&size=50`), 200, '문서 목록');
+    const documents = await json(
+      await assignee.get(`api/documents?businessId=${seed.business.id}&size=50`),
+      200,
+      '문서 목록',
+    );
     const file = documents.items.find((d: any) => d.type === 'FILE' || d.hasFile || d.fileName) ?? documents.items[0];
     expect(file, '문서').toBeTruthy();
-    for (const path of [`api/documents/${file.id}/file`, `api/documents/${file.id}`, 'api/tasks/my?businessId=1', `api/courses/${org1CourseId}`]) {
+    for (const path of [
+      `api/documents/${file.id}/file`,
+      `api/documents/${file.id}`,
+      'api/tasks/my?businessId=1',
+      `api/courses/${org1CourseId}`,
+    ]) {
       const response = await anonymous.get(path);
       expect(response.status(), path).toBe(401);
     }
@@ -88,7 +108,10 @@ test.describe('세션·문서 인증 @fe0604 @p0', () => {
 
 test.describe('시연 11 물어보기 @fe0604 @needs-nlp', () => {
   test('질문하면 Q&A 답변·후보(최대 3개)·문서 구절(문서명·쪽) 중 하나로 답한다', async () => {
-    const response = await assignee.send('POST', 'api/ask', { businessId: seed.business.id, question: '과정 운영 중 출석 확인은 어떻게 하나요?' });
+    const response = await assignee.send('POST', 'api/ask', {
+      businessId: seed.business.id,
+      question: '과정 운영 중 출석 확인은 어떻게 하나요?',
+    });
     test.skip([502, 503].includes(response.status()), `NLP 서비스 응답 없음(${response.status()})`);
     const result = await json(response, 200, '물어보기');
     expect(['ANSWER', 'CANDIDATES', 'DOCUMENTS', 'SCREEN', 'NO_ANSWER']).toContain(result.resultType);
@@ -101,7 +124,10 @@ test.describe('시연 11 물어보기 @fe0604 @needs-nlp', () => {
   });
 
   test('개인정보가 들어간 질문은 422로 막힌다', async () => {
-    const response = await assignee.send('POST', 'api/ask', { businessId: seed.business.id, question: '010-1234-5678 번호로 연락해도 되나요?' });
+    const response = await assignee.send('POST', 'api/ask', {
+      businessId: seed.business.id,
+      question: '010-1234-5678 번호로 연락해도 되나요?',
+    });
     expect(response.status()).toBe(422);
     expect((await response.json()).error.code).toBe('PERSONAL_DATA_DETECTED');
   });
@@ -112,9 +138,13 @@ test.describe('설정 내보내기·가져오기 왕복 @fe0604', () => {
     const exported = await admin.get(`api/admin/export?kind=templates&businessId=${seed.business.id}`);
     expect(exported.status()).toBe(200);
     const body = await exported.body();
-    const job = await json(await admin.send('POST', 'api/admin/import?dryRun=true&kind=templates', undefined, {
-      multipart: { file: { name: 'templates-e2e.json', mimeType: 'application/json', buffer: body } },
-    }), 201, '설정 가져오기 미리보기');
+    const job = await json(
+      await admin.send('POST', 'api/admin/import?dryRun=true&kind=templates', undefined, {
+        multipart: { file: { name: 'templates-e2e.json', mimeType: 'application/json', buffer: body } },
+      }),
+      201,
+      '설정 가져오기 미리보기',
+    );
     expect(job.status).toBe('PREVIEW');
     expect(job.counts).toMatchObject({ added: 0, changed: 0, error: 0 });
     expect(job.counts.unchanged).toBeGreaterThan(0);

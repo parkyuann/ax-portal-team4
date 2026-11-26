@@ -17,8 +17,12 @@ const walk = (suite, titles = []) => {
     for (const t of spec.tests ?? []) {
       const result = t.results?.at(-1);
       if (t.status === 'unexpected' || t.status === 'flaky') {
-        const message = (result?.error?.message ?? '').replace(/\u001b\[[0-9;]*m/g, '').split('\n').find(Boolean) ?? '';
-        const trace = result?.attachments?.find(a => a.name === 'trace')?.path;
+        const message =
+          (result?.error?.message ?? '')
+            .replace(/\u001b\[[0-9;]*m/g, '')
+            .split('\n')
+            .find(Boolean) ?? '';
+        const trace = result?.attachments?.find((a) => a.name === 'trace')?.path;
         failures.push({ title: [...path, spec.title].join(' › '), status: t.status, message, trace });
       }
     }
@@ -28,8 +32,10 @@ const walk = (suite, titles = []) => {
 for (const suite of report.suites ?? []) walk(suite);
 
 const s = report.stats ?? {};
-const globalErrors = (report.errors ?? []).map(e => (e.message ?? '').split('\n').find(Boolean));
-console.log(`통과 ${s.expected ?? 0} · 실패 ${s.unexpected ?? 0} · 불안정 ${s.flaky ?? 0} · 건너뜀 ${s.skipped ?? 0} · ${Math.round((s.duration ?? 0) / 1000)}초`);
+const globalErrors = (report.errors ?? []).map((e) => (e.message ?? '').split('\n').find(Boolean));
+console.log(
+  `통과 ${s.expected ?? 0} · 실패 ${s.unexpected ?? 0} · 불안정 ${s.flaky ?? 0} · 건너뜀 ${s.skipped ?? 0} · ${Math.round((s.duration ?? 0) / 1000)}초`,
+);
 for (const message of globalErrors.slice(0, 3)) console.log(`전체 오류: ${message}`);
 for (const f of failures.slice(0, 8)) {
   console.log(`✗ ${f.title}`);

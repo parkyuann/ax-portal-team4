@@ -12,7 +12,9 @@ export default async function globalSetup(config: FullConfig) {
   for (const role of roles) {
     const api = await request.newContext({ baseURL });
     try {
-      const configResponse = await api.get('api/auth/config').catch(() => fail('프론트 서버에 연결할 수 없음. Docker Compose가 떠 있는지 확인'));
+      const configResponse = await api
+        .get('api/auth/config')
+        .catch(() => fail('프론트 서버에 연결할 수 없음. Docker Compose가 떠 있는지 확인'));
       if (!configResponse.ok()) fail(`GET /api/auth/config ${configResponse.status()}. 백엔드 상태 확인`);
       const { mode, csrfToken } = await configResponse.json();
       if (mode !== 'DEMO' || !csrfToken) fail(`인증 모드가 DEMO가 아님(mode=${mode})`);

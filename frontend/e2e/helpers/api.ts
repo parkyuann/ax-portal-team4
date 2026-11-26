@@ -9,7 +9,12 @@ export const runId = process.env.E2E_RUN_ID || new Date().toISOString().replace(
 export type Session = {
   api: APIRequestContext;
   get: (path: string) => Promise<APIResponse>;
-  send: (method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, data?: unknown, options?: { idempotent?: boolean; multipart?: Record<string, unknown> }) => Promise<APIResponse>;
+  send: (
+    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    data?: unknown,
+    options?: { idempotent?: boolean; multipart?: Record<string, unknown> },
+  ) => Promise<APIResponse>;
   dispose: () => Promise<void>;
 };
 
@@ -22,12 +27,13 @@ export async function login(account: { email: string; name: string }): Promise<S
   const token = await csrf();
   return {
     api,
-    get: path => api.get(path),
-    send: (method, path, data, options = {}) => api.fetch(path, {
-      method,
-      headers: { 'X-CSRF-Token': token, ...(options.idempotent ? { 'Idempotency-Key': randomUUID() } : {}) },
-      ...(options.multipart ? { multipart: options.multipart as never } : { data: data ?? {} }),
-    }),
+    get: (path) => api.get(path),
+    send: (method, path, data, options = {}) =>
+      api.fetch(path, {
+        method,
+        headers: { 'X-CSRF-Token': token, ...(options.idempotent ? { 'Idempotency-Key': randomUUID() } : {}) },
+        ...(options.multipart ? { multipart: options.multipart as never } : { data: data ?? {} }),
+      }),
     dispose: () => api.dispose(),
   };
 }
@@ -55,21 +61,32 @@ export function addDays(date: string, days: number) {
 export const todayKst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
 // 관리자로 사업 1·조직 단위 1에 user01을 영역 1 담당으로 배정한 과정을 만든다.
-export async function createCourse(admin: Session, { key, startDate, endDate, name }: { key: string; startDate: string; endDate: string; name?: string }) {
-  const created = await json<{ course: any; generatedTaskCount: number }>(await admin.send('POST', 'api/admin/courses', {
-    businessId: seed.business.id,
-    externalKey: key,
-    name: name ?? `E2E 과정 ${key}`,
-    startDate,
-    endDate,
-    capacity: 20,
-    orgUnitId: seed.org.org1.id,
-    assignees: [{ areaId: seed.area.area1.id, userIds: [seed.user.user01] }],
-  }), 201, '과정 등록');
+export async function createCourse(
+  admin: Session,
+  { key, startDate, endDate, name }: { key: string; startDate: string; endDate: string; name?: string },
+) {
+  const created = await json<{ course: any; generatedTaskCount: number }>(
+    await admin.send('POST', 'api/admin/courses', {
+      businessId: seed.business.id,
+      externalKey: key,
+      name: name ?? `E2E 과정 ${key}`,
+      startDate,
+      endDate,
+      capacity: 20,
+      orgUnitId: seed.org.org1.id,
+      assignees: [{ areaId: seed.area.area1.id, userIds: [seed.user.user01] }],
+    }),
+    201,
+    '과정 등록',
+  );
   return created;
 }
 
 export async function courseTasks(session: Session, courseId: string) {
-  const page = await json<{ items: any[]; totalElements: number }>(await session.get(`api/courses/${courseId}/tasks?size=100`), 200, '과정 할 일 조회');
+  const page = await json<{ items: any[]; totalElements: number }>(
+    await session.get(`api/courses/${courseId}/tasks?size=100`),
+    200,
+    '과정 할 일 조회',
+  );
   return page.items;
 }
