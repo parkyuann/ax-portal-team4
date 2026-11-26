@@ -21,8 +21,13 @@ export default tseslint.config(
   },
   {
     // 단위 테스트와 Vite 설정은 Node에서 실행된다.
-    files: ['tests/**/*.js', '*.config.js', 'e2e/**/*.ts', 'playwright.config.ts'],
+    files: ['tests/**/*.js', '*.config.js', 'e2e/**/*.{ts,mjs}', 'playwright.config.ts'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    // E2E는 서버 응답 JSON을 느슨하게 읽고 expect로 검증한다. tsc 대상도 아니어서 타입 대신 any를 허용한다.
+    files: ['e2e/**/*.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {
     rules: {
