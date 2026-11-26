@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { transitionTask } from '../src/dev/taskTransitions.ts';
+import { transitionTask } from './fixtures/taskTransitions.ts';
 import { isCompleted } from '../src/features/tasks/taskStatus.ts';
 
 test('일정이 바뀐 완료 업무를 취소하면 현재 마감만 갱신한다', () => {
   const previous = { baseDate: '2026-11-04', rawDate: '2026-11-02', dueDate: '2026-11-02' };
   const latest = { baseDate: '2026-11-05', rawDate: '2026-11-03', dueDate: '2026-11-03' };
   const submitted = transitionTask({ ...previous, status: '진행 중' }, 'COMPLETE', '기존 메모', { id: 'c' });
-  const cancelled = transitionTask({ ...submitted, scheduleChange: { latestDeadline: latest } }, 'CANCEL', '보완', { id: 'x' });
+  const cancelled = transitionTask({ ...submitted, scheduleChange: { latestDeadline: latest } }, 'CANCEL', '보완', {
+    id: 'x',
+  });
   assert.equal(submitted.dueDate, previous.dueDate);
   assert.equal(cancelled.dueDate, latest.dueDate);
   assert.equal(cancelled.baseDate, latest.baseDate);
@@ -31,14 +33,28 @@ test('리더 승인은 제출 스냅샷을 보존하고 중복·권한 없는 �
   assert.throws(() => transitionTask({ ...pending, permissions: { canReview: false } }, 'REVIEW', null, event));
 });
 
-const original = { id: '1', status: '완료 · 승인', dueDate: '2026-10-28', logs: [
-  { id: 'review', action: 'REVIEW', memo: null },
-  { id: 'complete', action: 'COMPLETE', memo: '기존 메모', dueDate: '2026-10-28', reviewedAt: '2026-10-29T00:00:00Z' },
-] };
+const original = {
+  id: '1',
+  status: '완료 · 승인',
+  dueDate: '2026-10-28',
+  logs: [
+    { id: 'review', action: 'REVIEW', memo: null },
+    {
+      id: 'complete',
+      action: 'COMPLETE',
+      memo: '기존 메모',
+      dueDate: '2026-10-28',
+      reviewedAt: '2026-10-29T00:00:00Z',
+    },
+  ],
+};
 test('완료 목록은 승인 대기를 포함하고 취소·재제출에 따라 갱신된다', () => {
   const pending = { id: '2', status: '승인 대기' };
   const active = { id: '3', status: '진행 중' };
-  assert.deepEqual([original, pending, active].filter(isCompleted).map(task => task.id), ['1', '2']);
+  assert.deepEqual(
+    [original, pending, active].filter(isCompleted).map((task) => task.id),
+    ['1', '2'],
+  );
   const cancelled = transitionTask(original, 'CANCEL', '보완', { id: 'cancel' });
   assert.equal(isCompleted(cancelled), false);
   const resubmitted = transitionTask(cancelled, 'COMPLETE', '보완 완료', { id: 'complete' });
@@ -62,10 +78,14 @@ test('취소 후 재제출과 재취소는 이력을 누적하고 중복 취소�
   assert.equal(complete.status, '승인 대기');
   assert.throws(() => transitionTask(complete, 'COMPLETE', '', {}));
   const again = transitionTask(complete, 'CANCEL', '추가 보완', { id: 'cancel-2' });
-  assert.deepEqual(again.logs.map(log => log.id), ['cancel-2', 'complete-2', 'cancel-1', 'review', 'complete']);
+  assert.deepEqual(
+    again.logs.map((log) => log.id),
+    ['cancel-2', 'complete-2', 'cancel-1', 'review', 'complete'],
+  );
 });
 test('취소 사유 필수 및 길이 경계', () => {
-  for (const memo of ['', '  \n ', '가'.repeat(1001)]) assert.throws(() => transitionTask(original, 'CANCEL', memo, {}));
+  for (const memo of ['', '  \n ', '가'.repeat(1001)])
+    assert.throws(() => transitionTask(original, 'CANCEL', memo, {}));
   assert.equal(transitionTask(original, 'CANCEL', '가'.repeat(1000), {}).logs[0].memo.length, 1000);
 });
 test('긴급 업무 취소 시 제출 전 상태 복원', () => {

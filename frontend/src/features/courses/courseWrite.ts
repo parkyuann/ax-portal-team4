@@ -18,8 +18,7 @@ export type CourseWrite = CourseFields & { businessId: string; externalKey: stri
 export type CoursePatch = Partial<CourseFields> & { version: number };
 
 export type CourseSaveSummary =
-  | { generatedTaskCount: number }
-  | { recalculatedCount: number; preservedCompletedCount: number };
+  { generatedTaskCount: number } | { recalculatedCount: number; preservedCompletedCount: number };
 
 export type CourseSaveError = {
   status: 403 | 404 | 409 | 422 | 500;
@@ -33,7 +32,6 @@ export type CourseSaveResult =
   | { status: 200; course: { id: string }; recalculatedCount: number; preservedCompletedCount: number }
   | CourseSaveError;
 
-export const organizations = [1, 2].map(n => ({ value: 'org-' + n, label: '조직 단위 ' + n }));
-export const areas = [1, 2].map(n => ({ value: 'area-' + n, label: '영역 ' + n }));
-export const users = [1, 2, 3].map(n => ({ value: 'user-' + n, label: '예시 담당자 ' + n }));
-
+export const organizations = [1, 2].map((n) => ({ value: 'org-' + n, label: '조직 단위 ' + n }));
+export const areas = [1, 2].map((n) => ({ value: 'area-' + n, label: '영역 ' + n }));
+export const users = [1, 2, 3].map((n) => ({ value: 'user-' + n, label: '예시 담당자 ' + n }));

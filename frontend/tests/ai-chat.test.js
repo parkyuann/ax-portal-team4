@@ -3,18 +3,36 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-let server, Panel, Layout, Provider, chatApi, authApi, presentAnswer, citationHref, selectedTurn, resolveChatScreen, parseSavedPosition, clampPosition, shouldOpenChatAbove;
+let server,
+  Panel,
+  Layout,
+  Provider,
+  chatApi,
+  authApi,
+  presentAnswer,
+  citationHref,
+  selectedTurn,
+  resolveChatScreen,
+  parseSavedPosition,
+  clampPosition,
+  shouldOpenChatAbove;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ AiChatPanel: Panel, shouldOpenChatAbove } = await server.ssrLoadModule('/src/shared/ai-chat/AiChatPanel.tsx'));
-  ({ chatApi, presentAnswer, citationHref, selectedTurn } = await server.ssrLoadModule('/src/shared/ai-chat/chatApi.ts'));
+  ({ chatApi, presentAnswer, citationHref, selectedTurn } = await server.ssrLoadModule(
+    '/src/shared/ai-chat/chatApi.ts',
+  ));
   ({ authApi } = await server.ssrLoadModule('/src/features/auth/authApi.ts'));
   ({ resolveChatScreen } = await server.ssrLoadModule('/src/features/workspace/WorkspacePage.tsx'));
   ({ parseSavedPosition, clampPosition } = await server.ssrLoadModule('/src/shared/layout/AiChatLauncher.tsx'));
   ({ WorkspaceLayout: Layout } = await server.ssrLoadModule('/src/shared/layout/WorkspaceLayout.tsx'));
-  ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
+  ({ DesignSystemProvider: Provider } = await server.ssrLoadModule(
+    '/src/shared/design-system/DesignSystemProvider.tsx',
+  ));
 });
-after(async () => { await server?.close(); });
+after(async () => {
+  await server?.close();
+});
 test('AI 초기 화면은 서버 계약과 동일한 1000자 제한과 로그인 안내를 제공한다', () => {
   const html = renderToStaticMarkup(createElement(Provider, null, createElement(Panel, { onClose() {} })));
   assert.match(html, /maxLength="1000"/i);
@@ -33,8 +51,10 @@ test('실제 계약의 응답 유형에 따라 표시할 필드를 고른다', (
   const base = { logId: '10', citations: [source], candidates: [], screenPath: null, answer: null };
   assert.equal(presentAnswer({ ...base, resultType: 'ANSWER', answer: { text: ' 답변 ' } }).text, '답변');
   assert.deepEqual(presentAnswer({ ...base, resultType: 'DOCUMENTS' }).citations, [source]);
-  assert.equal(presentAnswer({ ...base, resultType: 'DOCUMENTS', citations: [{ ...source, excerpt: '' }] }).text,
-    '관련 문서를 확인해 주세요.');
+  assert.equal(
+    presentAnswer({ ...base, resultType: 'DOCUMENTS', citations: [{ ...source, excerpt: '' }] }).text,
+    '관련 문서를 확인해 주세요.',
+  );
   assert.equal(presentAnswer({ ...base, resultType: 'DOCUMENTS', citations: [] }).text, '');
   assert.equal(presentAnswer({ ...base, resultType: 'SCREEN', screenPath: '/tasks' }).screenPath, '/tasks');
   assert.equal(presentAnswer({ ...base, resultType: 'SCREEN', screenPath: '/templates' }).screenPath, '/templates');
@@ -47,7 +67,10 @@ test('선택 후 받은 후보나 조건별 Q&A는 이어서 선택하고 최종
   const base = { logId: '10', resultType: 'CANDIDATES', intentId: '1' };
   const followup = presentAnswer({ ...base, candidates: [{ intentId: '2', name: '후보 2', score: 0.7 }] });
   assert.equal(selectedTurn('질문', followup).handled, undefined);
-  const qaChoices = [{ qaId: '20', question: '조건 1' }, { qaId: '21', question: '조건 2' }];
+  const qaChoices = [
+    { qaId: '20', question: '조건 1' },
+    { qaId: '21', question: '조건 2' },
+  ];
   const choices = presentAnswer({ ...base, qaChoices });
   assert.deepEqual(choices.qaChoices, qaChoices);
   assert.equal(choices.intentId, '1');
@@ -57,7 +80,7 @@ test('선택 후 받은 후보나 조건별 Q&A는 이어서 선택하고 최종
   assert.equal(selectedTurn('질문', answer).handled, 'selected');
 });
 
-test('ASK02는 같은 로그에 의도와 조건별 Q&A를 차례로 전송한다', async t => {
+test('ASK02는 같은 로그에 의도와 조건별 Q&A를 차례로 전송한다', async (t) => {
   const base = { logId: '10', intentId: '1' };
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -66,14 +89,20 @@ test('ASK02는 같은 로그에 의도와 조건별 Q&A를 차례로 전송한�
     assert.equal(options.method, 'POST');
     const body = JSON.parse(options.body);
     requests.push(body);
-    return Response.json(body.qaId
-      ? { ...base, resultType: 'ANSWER', answer: { text: '최종 답변' } }
-      : { ...base, resultType: 'CANDIDATES', qaChoices: [{ qaId: '20', question: '조건 1' }] });
+    return Response.json(
+      body.qaId
+        ? { ...base, resultType: 'ANSWER', answer: { text: '최종 답변' } }
+        : { ...base, resultType: 'CANDIDATES', qaChoices: [{ qaId: '20', question: '조건 1' }] },
+    );
   });
   await authApi.config();
   const signal = new AbortController().signal;
   const options = await chatApi.select('10', { intentId: '1' }, signal);
-  const result = await chatApi.select(options.logId, { intentId: options.intentId, qaId: options.qaChoices[0].qaId }, signal);
+  const result = await chatApi.select(
+    options.logId,
+    { intentId: options.intentId, qaId: options.qaChoices[0].qaId },
+    signal,
+  );
   assert.deepEqual(requests, [{ intentId: '1' }, { intentId: '1', qaId: '20' }]);
   assert.equal(result.text, '최종 답변');
 });
@@ -109,7 +138,10 @@ test('후보는 확신도 순으로 중복을 제거해 최대 세 개 표시한
     { intentId: '1', name: '중복', score: 0.45 },
     { intentId: '3', name: '셋째', score: 0.4 },
   ];
-  assert.deepEqual(presentAnswer({ resultType: 'CANDIDATES', candidates }).candidates.map(item => item.intentId), ['1', '2', '3']);
+  assert.deepEqual(
+    presentAnswer({ resultType: 'CANDIDATES', candidates }).candidates.map((item) => item.intentId),
+    ['1', '2', '3'],
+  );
 });
 
 test('저장된 AI 버튼 위치는 16px 이상의 유한한 숫자만 사용한다', () => {

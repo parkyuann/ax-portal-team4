@@ -8,7 +8,10 @@ export function useTaskToday() {
     const update = () => setToday(koreaDate());
     const timer = window.setInterval(update, 1000);
     window.addEventListener('focus', update);
-    return () => { clearInterval(timer); window.removeEventListener('focus', update); };
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', update);
+    };
   }, []);
   return today;
 }

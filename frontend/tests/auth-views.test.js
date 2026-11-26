@@ -19,12 +19,16 @@ before(async () => {
   ({ ApprovalPage } = await server.ssrLoadModule('/src/features/auth/ApprovalPage.tsx'));
   ({ LoginPage } = await server.ssrLoadModule('/src/features/auth/LoginPage.tsx'));
   ({ ViewerWorkspacePage } = await server.ssrLoadModule('/src/features/workspace/ViewerWorkspacePage.tsx'));
-  ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
+  ({ DesignSystemProvider: Provider } = await server.ssrLoadModule(
+    '/src/shared/design-system/DesignSystemProvider.tsx',
+  ));
   ({ default: App } = await server.ssrLoadModule('/src/App.tsx'));
   ({ ErrorPage } = await server.ssrLoadModule('/src/features/errors/ErrorPage.tsx'));
   ({ paths, shouldShowSessionExpired } = await server.ssrLoadModule('/src/features/auth/authApi.ts'));
 });
-after(async () => { await server?.close(); });
+after(async () => {
+  await server?.close();
+});
 
 function setLocation(t, pathname) {
   const original = globalThis.location;
@@ -45,7 +49,9 @@ test('사용 중 발생한 401은 재로그인만 제공하는 만료 화면으�
   assert.equal(shouldShowSessionExpired(true, 'UNAUTHENTICATED', paths.workspace), true);
   assert.equal(shouldShowSessionExpired(false, 'SESSION_EXPIRED', paths.workspace), true);
   setLocation(t, paths.workspace);
-  const html = renderToStaticMarkup(createElement(Provider, null, createElement(ErrorPage, { status: 401, occurredAt: new Date() })));
+  const html = renderToStaticMarkup(
+    createElement(Provider, null, createElement(ErrorPage, { status: 401, occurredAt: new Date() })),
+  );
   assert.ok(html.includes('로그인이 만료되었어요'));
   assert.ok(html.includes(`href="${paths.login}"`));
   assert.ok(html.includes('다시 로그인'));
@@ -63,8 +69,21 @@ test('열람 전용 업무 화면은 관리자 메뉴와 변경 동작을 제공
   const originalLocation = globalThis.location;
   globalThis.location = new URL('http://localhost/workspace');
   try {
-    const context = { ...previewContext('active'), user: { ...previewContext('active').user, roles: [{ id: 'viewer', role: 'VIEWER', scopeType: 'ORG_UNIT', scopeId: '1', businessId: 'preview-business' }] }, activeRoleAssignmentId: 'viewer' };
-    const html = renderToStaticMarkup(createElement(Provider, null, createElement(ViewerWorkspacePage, { context, busy: false, onContextChange() {}, onLogout() {} })));
+    const context = {
+      ...previewContext('active'),
+      user: {
+        ...previewContext('active').user,
+        roles: [{ id: 'viewer', role: 'VIEWER', scopeType: 'ORG_UNIT', scopeId: '1', businessId: 'preview-business' }],
+      },
+      activeRoleAssignmentId: 'viewer',
+    };
+    const html = renderToStaticMarkup(
+      createElement(
+        Provider,
+        null,
+        createElement(ViewerWorkspacePage, { context, busy: false, onContextChange() {}, onLogout() {} }),
+      ),
+    );
     assert.match(html, /열람 전용/);
     assert.match(html, /예시 업무 1/);
     assert.match(html, /프로필 메뉴/);

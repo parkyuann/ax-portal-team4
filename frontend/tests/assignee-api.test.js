@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assigneeApi } from '../src/features/assignee/assigneeApi.ts';
-import { authApi, clearCsrfToken } from '../src/features/auth/authApi.ts';
+import { authApi } from '../src/features/auth/authApi.ts';
+import { clearCsrfToken } from '../src/shared/api/http.ts';
 
 test('담당자 API는 사업별 업무를 페이지 단위로 요청한다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
@@ -42,8 +43,24 @@ test('담당자 완료·취소 요청은 CSRF와 버전을 전달하고 서버 �
 
 test('#221 담당자 할 일 상세는 배정 목록의 본인 이름을 담당자 칸에 표시한다', async () => {
   const { assigneeTaskView } = await import('../src/features/assignee/assigneeApi.ts');
-  const task = { id: 't1', title: '업무 1', courseName: '과정 1', courseId: 'c1', areaId: 'a1', assigneeIds: ['me'], shiftReasons: [], status: 'TODO', deadlineState: 'NORMAL', dueDate: null, needsReview: false, reviewedAt: null };
-  const view = assigneeTaskView({ task, logs: [] }, '2026-11-26', new Map([['a1', '영역 1']]), { id: 'me', name: '예시 사용자' });
+  const task = {
+    id: 't1',
+    title: '업무 1',
+    courseName: '과정 1',
+    courseId: 'c1',
+    areaId: 'a1',
+    assigneeIds: ['me'],
+    shiftReasons: [],
+    status: 'TODO',
+    deadlineState: 'NORMAL',
+    dueDate: null,
+    needsReview: false,
+    reviewedAt: null,
+  };
+  const view = assigneeTaskView({ task, logs: [] }, '2026-11-26', new Map([['a1', '영역 1']]), {
+    id: 'me',
+    name: '예시 사용자',
+  });
   assert.equal(view.assigneeName, '예시 사용자');
   assert.equal(view.area, '영역 1');
 });

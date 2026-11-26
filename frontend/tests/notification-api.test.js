@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { authApi, clearCsrfToken } from '../src/features/auth/authApi.ts';
+import { authApi } from '../src/features/auth/authApi.ts';
 import { listNotifications, readNotifications } from '../src/shared/layout/notificationApi.ts';
+import { clearCsrfToken } from '../src/shared/api/http.ts';
 
 test('NTF01 sends the unread filter and page, and uses the server count across pages', async (t) => {
   const controller = new AbortController();
@@ -9,7 +10,16 @@ test('NTF01 sends the unread filter and page, and uses the server count across p
     assert.equal(path, '/api/me/notifications?page=2&unreadOnly=true');
     assert.equal(options.signal, controller.signal);
     return Response.json({
-      items: [{ id: '42', kind: 'APPROVED', title: '업무 확인', description: null, createdAt: '2026-11-26T02:00:00Z', read: false }],
+      items: [
+        {
+          id: '42',
+          kind: 'APPROVED',
+          title: '업무 확인',
+          description: null,
+          createdAt: '2026-11-26T02:00:00Z',
+          read: false,
+        },
+      ],
       totalPages: 2,
       unreadCount: 21,
     });
@@ -17,9 +27,10 @@ test('NTF01 sends the unread filter and page, and uses the server count across p
   const result = await listNotifications(2, true, controller.signal);
   assert.equal(result.unreadCount, 21);
   assert.equal(result.totalPages, 2);
-  assert.deepEqual(result.items.map(({ id, kind, title, description, read }) => ({ id, kind, title, description, read })), [
-    { id: '42', kind: 'approved', title: '업무 확인', description: undefined, read: false },
-  ]);
+  assert.deepEqual(
+    result.items.map(({ id, kind, title, description, read }) => ({ id, kind, title, description, read })),
+    [{ id: '42', kind: 'approved', title: '업무 확인', description: undefined, read: false }],
+  );
   assert.match(result.items[0].time, /11:00/);
 });
 

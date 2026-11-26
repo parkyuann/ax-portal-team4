@@ -9,8 +9,11 @@ test('업무 확인 복귀 안내는 재계산 0건을 정상 결과로 표시�
 
 test('복귀 주소의 결과가 누락되거나 올바른 건수가 아니면 안내를 생략한다', () => {
   for (const query of [
-    '', 'recalculatedCount=0', 'recalculatedCount=0&preservedCompletedCount=-1',
-    'recalculatedCount=1.5&preservedCompletedCount=21', 'recalculatedCount=9007199254740992&preservedCompletedCount=21',
+    '',
+    'recalculatedCount=0',
+    'recalculatedCount=0&preservedCompletedCount=-1',
+    'recalculatedCount=1.5&preservedCompletedCount=21',
+    'recalculatedCount=9007199254740992&preservedCompletedCount=21',
   ]) {
     assert.equal(readCourseReviewResult(new URLSearchParams(query)), '', query);
   }

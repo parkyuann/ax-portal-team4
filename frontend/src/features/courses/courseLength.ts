@@ -11,7 +11,9 @@ function toUtcDay(value?: string) {
   const [year, month, day] = match.slice(1).map(Number);
   const time = Date.UTC(year, month - 1, day);
   const date = new Date(time);
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? time : undefined;
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? time
+    : undefined;
 }
 
 /** 시작일과 종료일을 모두 포함한 달력 일수. 날짜가 비었거나 올바르지 않거나 역전되면 undefined다. */
@@ -28,12 +30,14 @@ export function courseLengthOf(startDate?: string, endDate?: string): CourseLeng
   return days === undefined ? undefined : days >= LONG_COURSE_DAYS ? 'LONG' : 'SHORT';
 }
 
-export const courseLengthLabel = (length: CourseLength) => length === 'LONG' ? '장기' : '단기';
+export const courseLengthLabel = (length: CourseLength) => (length === 'LONG' ? '장기' : '단기');
 
 /** 등록·수정 화면에 보일 'N일 · 장기' 문구. 판정할 수 없으면 undefined다. */
 export function courseDurationSummary(startDate?: string, endDate?: string) {
   const days = courseDurationDays(startDate, endDate);
-  return days === undefined ? undefined : days + '일 · ' + courseLengthLabel(days >= LONG_COURSE_DAYS ? 'LONG' : 'SHORT');
+  return days === undefined
+    ? undefined
+    : days + '일 · ' + courseLengthLabel(days >= LONG_COURSE_DAYS ? 'LONG' : 'SHORT');
 }
 
 /** 상세 화면용. 유형은 서버 응답값을 그대로 쓰고, 일수와 판정 기준은 참고로 덧붙인다. */

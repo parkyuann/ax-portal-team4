@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reportRows, reportCounts, filterReport, emptyReportFilter, kstDate, reportCsv, reviewLabel } from '../src/dev/complianceReport.ts';
-import { seedCourses } from '../src/dev/coursePreviewStore.ts';
-import { courseTasks } from '../src/dev/courseDetailTasks.ts';
+import {
+  reportRows,
+  reportCounts,
+  filterReport,
+  emptyReportFilter,
+  kstDate,
+  reportCsv,
+  reviewLabel,
+} from '../src/features/admin/reports/complianceReport.ts';
+import { seedCourses } from '../src/features/courses/preview/coursePreviewStore.ts';
+import { courseTasks } from '../src/features/courses/preview/courseDetailTasks.ts';
 
 test('사업 범위를 제한하고 실제 과정 업무 배열을 집계한다', () => {
   const rows = reportRows(seedCourses, 'business-1');
@@ -28,15 +36,28 @@ test('KST 경계와 완료/확인 분리, 당일/무기한 제외 규칙', () =>
 test('교차 필터와 CSV 대상 일치, UTF-8 및 수식/인용부호/개행 보호', () => {
   const all = reportRows(seedCourses, 'business-1');
   const first = all[0];
-  const f = { ...emptyReportFilter, org: first.org, area: first.area, course: first.courseId, assignee: first.assigneeName };
+  const f = {
+    ...emptyReportFilter,
+    org: first.org,
+    area: first.area,
+    course: first.courseId,
+    assignee: first.assigneeName,
+  };
   const rows = filterReport(all, f);
   assert.ok(rows.length);
-  assert.ok(rows.every(r => r.org === f.org && r.area === f.area && r.courseId === f.course && r.assigneeName === f.assignee));
+  assert.ok(
+    rows.every((r) => r.org === f.org && r.area === f.area && r.courseId === f.course && r.assigneeName === f.assignee),
+  );
   const csv = reportCsv(rows, f, '2026-11-11 KST', '사업 1');
   assert.equal(Buffer.from(csv, 'utf8').toString('utf8'), csv);
   assert.equal(csv.charCodeAt(0), 0xfeff);
   assert.equal(csv.split('\r\n').length - 3, rows.length);
-  const hostile = reportCsv([{ ...first, title: ' =SUM(1,2)', course: '+수식', assigneeName: '@함수', org: '-1', area: '한글"\n내용' }], f, '', '');
+  const hostile = reportCsv(
+    [{ ...first, title: ' =SUM(1,2)', course: '+수식', assigneeName: '@함수', org: '-1', area: '한글"\n내용' }],
+    f,
+    '',
+    '',
+  );
   for (const text of ["' =SUM", "'+수식", "'@함수", "'-1", '한글""\n내용']) assert.ok(hostile.includes(text));
   assert.equal(filterReport(all, { ...f, org: '없는 조직' }).length, 0);
 });

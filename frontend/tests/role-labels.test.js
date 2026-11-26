@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { roleName, roleAssignmentLabel } from '../src/features/auth/roleLabels.ts';
 
 test('역할 코드를 사용자용 한글 이름으로 표시한다', () => {
-  for (const [role, expected] of [['ASSIGNEE','담당자'],['LEADER','리더'],['ADMIN','관리자'],['VIEWER','열람 전용']]) {
+  for (const [role, expected] of [
+    ['ASSIGNEE', '담당자'],
+    ['LEADER', '리더'],
+    ['ADMIN', '관리자'],
+    ['VIEWER', '열람 전용'],
+  ]) {
     assert.equal(roleName(role), expected);
   }
 });

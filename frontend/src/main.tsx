@@ -12,6 +12,8 @@ if (!root) throw new Error('React 루트 요소를 찾을 수 없습니다.');
 
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
-    <DesignSystemProvider><App /></DesignSystemProvider>
+    <DesignSystemProvider>
+      <App />
+    </DesignSystemProvider>
   </React.StrictMode>,
 );

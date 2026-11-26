@@ -1,7 +1,6 @@
-import { ApiError, request } from '../auth/authApi.ts';
-import { queryString } from '../leader/leaderApi.ts';
-import type { Page } from '../leader/leaderApi.ts';
-import type { LeaderDocument } from '../leader/leaderDocuments.ts';
+import type { LeaderDocument } from '../documents/documentApi.ts';
+import { ApiError, request } from '../../shared/api/http.ts';
+import { queryString, type Page } from '../../shared/api/page.ts';
 
 // API 명세 v0.8.1 §12 NLP01–11, §15 Intent·IntentExample·QA·QuestionLog 모델.
 export type IntentTargetType = 'QA' | 'DOC' | 'SCREEN';
@@ -9,20 +8,88 @@ export type AskResultType = 'ANSWER' | 'CANDIDATES' | 'DOCUMENTS' | 'SCREEN' | '
 export type QuestionLogStatus = 'OPEN' | 'RESOLVED';
 export type QuestionFeedbackKind = 'NO_SUITABLE_CANDIDATE' | 'ANSWER_NOT_HELPFUL' | 'PRIVACY_REDACTED';
 
-export interface Intent { id: string; businessId: string; key: string; name: string; targetType: IntentTargetType; targetKey: string; active: boolean; version: number }
-export interface IntentExample { id: string; intentId: string; question: string; active: boolean; version: number }
-export interface QaItem { id: string; businessId: string; key: string; question: string; answer: string; documentId: string | null; page: number | null; active: boolean; version: number }
+export interface Intent {
+  id: string;
+  businessId: string;
+  key: string;
+  name: string;
+  targetType: IntentTargetType;
+  targetKey: string;
+  active: boolean;
+  version: number;
+}
+export interface IntentExample {
+  id: string;
+  intentId: string;
+  question: string;
+  active: boolean;
+  version: number;
+}
+export interface QaItem {
+  id: string;
+  businessId: string;
+  key: string;
+  question: string;
+  answer: string;
+  documentId: string | null;
+  page: number | null;
+  active: boolean;
+  version: number;
+}
 export interface QuestionLog {
-  id: string; businessId: string; question: string; resultType: AskResultType; intentId: string | null; noAnswer: boolean;
+  id: string;
+  businessId: string;
+  question: string;
+  resultType: AskResultType;
+  intentId: string | null;
+  noAnswer: boolean;
   feedbackKind?: QuestionFeedbackKind | null;
-  selectedIntentId: string | null; status: QuestionLogStatus; resolution: string | null; linkedIntentId: string | null; createdAt: string; version: number;
+  selectedIntentId: string | null;
+  status: QuestionLogStatus;
+  resolution: string | null;
+  linkedIntentId: string | null;
+  createdAt: string;
+  version: number;
 }
 
-export interface IntentWrite { businessId: string; key: string; name: string; targetType: IntentTargetType; targetKey: string; active?: boolean }
-export interface IntentPatch { name?: string; targetType?: IntentTargetType; targetKey?: string; active?: boolean; version: number }
-export interface QaWrite { businessId: string; key: string; question: string; answer: string; documentId?: string | null; page?: number | null; active?: boolean }
-export interface QaPatch { question?: string; answer?: string; documentId?: string | null; page?: number | null; active?: boolean; version: number }
-export interface QuestionLogPatch { status: QuestionLogStatus; resolution?: string | null; linkedIntentId?: string | null; version: number }
+export interface IntentWrite {
+  businessId: string;
+  key: string;
+  name: string;
+  targetType: IntentTargetType;
+  targetKey: string;
+  active?: boolean;
+}
+export interface IntentPatch {
+  name?: string;
+  targetType?: IntentTargetType;
+  targetKey?: string;
+  active?: boolean;
+  version: number;
+}
+export interface QaWrite {
+  businessId: string;
+  key: string;
+  question: string;
+  answer: string;
+  documentId?: string | null;
+  page?: number | null;
+  active?: boolean;
+}
+export interface QaPatch {
+  question?: string;
+  answer?: string;
+  documentId?: string | null;
+  page?: number | null;
+  active?: boolean;
+  version: number;
+}
+export interface QuestionLogPatch {
+  status: QuestionLogStatus;
+  resolution?: string | null;
+  linkedIntentId?: string | null;
+  version: number;
+}
 
 export const maxPageSize = 100;
 const id = encodeURIComponent;
@@ -31,19 +98,30 @@ export const knowledgeApi = {
   intents: (query: { businessId: string; q?: string; page?: number; size?: number }, signal?: AbortSignal) =>
     request<Page<Intent>>('/admin/intents?' + queryString(query), { signal }),
   createIntent: (body: IntentWrite) => request<Intent>('/admin/intents', { method: 'POST', body }),
-  updateIntent: (intentId: string, body: IntentPatch) => request<Intent>('/admin/intents/' + id(intentId), { method: 'PATCH', body }),
+  updateIntent: (intentId: string, body: IntentPatch) =>
+    request<Intent>('/admin/intents/' + id(intentId), { method: 'PATCH', body }),
   examples: (intentId: string, query: { page?: number; size?: number } = {}, signal?: AbortSignal) =>
     request<Page<IntentExample>>(`/admin/intents/${id(intentId)}/examples?` + queryString(query), { signal }),
   createExample: (intentId: string, question: string) =>
-    request<IntentExample>(`/admin/intents/${id(intentId)}/examples`, { method: 'POST', body: { question: question.trim() } }),
+    request<IntentExample>(`/admin/intents/${id(intentId)}/examples`, {
+      method: 'POST',
+      body: { question: question.trim() },
+    }),
   updateExample: (exampleId: string, body: { question?: string; active?: boolean; version: number }) =>
     request<IntentExample>('/admin/examples/' + id(exampleId), { method: 'PATCH', body }),
   qa: (query: { businessId: string; q?: string; page?: number; size?: number }, signal?: AbortSignal) =>
     request<Page<QaItem>>('/admin/qa?' + queryString(query), { signal }),
   createQa: (body: QaWrite) => request<QaItem>('/admin/qa', { method: 'POST', body }),
   updateQa: (qaId: string, body: QaPatch) => request<QaItem>('/admin/qa/' + id(qaId), { method: 'PATCH', body }),
-  questionLogs: (query: { businessId: string; noAnswer?: boolean; status?: QuestionLogStatus; page?: number; size?: number }, signal?: AbortSignal) =>
-    request<Page<QuestionLog>>('/admin/question-logs?' + queryString({ ...query, noAnswer: query.noAnswer === undefined ? undefined : String(query.noAnswer) }), { signal }),
+  questionLogs: (
+    query: { businessId: string; noAnswer?: boolean; status?: QuestionLogStatus; page?: number; size?: number },
+    signal?: AbortSignal,
+  ) =>
+    request<Page<QuestionLog>>(
+      '/admin/question-logs?' +
+        queryString({ ...query, noAnswer: query.noAnswer === undefined ? undefined : String(query.noAnswer) }),
+      { signal },
+    ),
   updateQuestionLog: (logId: string, body: QuestionLogPatch) =>
     request<QuestionLog>('/admin/question-logs/' + id(logId), { method: 'PATCH', body }),
   /** DOC01. Q&A 출처와 문서 대상 의도를 고를 때 쓴다. */
@@ -60,7 +138,8 @@ export async function allPages<T>(load: (page: number, size: number) => Promise<
   for (let page = 1; ; page += 1) {
     const result = await load(page, maxPageSize);
     items.push(...result.items);
-    if (page >= result.totalPages || !result.items.length) return { items, truncated: false, total: result.totalElements };
+    if (page >= result.totalPages || !result.items.length)
+      return { items, truncated: false, total: result.totalElements };
     if (page >= maxPages) return { items, truncated: true, total: result.totalElements };
   }
 }
@@ -79,8 +158,8 @@ export function knowledgeErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code === 'VALIDATION_ERROR' && error.status >= 400 && error.status < 500) {
       const details = error.fields
-        .filter(item => typeof item?.message === 'string' && item.message.trim())
-        .map(item => item.field ? `${item.field}: ${item.message?.trim()}` : item.message?.trim());
+        .filter((item) => typeof item?.message === 'string' && item.message.trim())
+        .map((item) => (item.field ? `${item.field}: ${item.message?.trim()}` : item.message?.trim()));
       if (details.length) return details.join(' · ');
     }
     return (error.code && errorMessages[error.code]) || error.message;
@@ -89,6 +168,10 @@ export function knowledgeErrorMessage(error: unknown) {
 }
 
 export const resultTypeLabels: Record<AskResultType, string> = {
-  ANSWER: '등록 답변', CANDIDATES: '후보 제시', DOCUMENTS: '문서 발췌', SCREEN: '화면 안내', NO_ANSWER: '답 없음',
+  ANSWER: '등록 답변',
+  CANDIDATES: '후보 제시',
+  DOCUMENTS: '문서 발췌',
+  SCREEN: '화면 안내',
+  NO_ANSWER: '답 없음',
 };
 export const targetTypeLabels: Record<IntentTargetType, string> = { QA: '등록 Q&A', DOC: '문서', SCREEN: '화면' };
