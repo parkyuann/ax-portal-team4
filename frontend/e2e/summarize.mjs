@@ -1,5 +1,6 @@
 // Playwright JSON 결과를 30줄 이하로 요약한다. 사용: node e2e/summarize.mjs [결과 파일]
 import { readFileSync } from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
 
 const file = process.argv[2] || 'e2e-results/results.json';
 let report;
@@ -18,8 +19,7 @@ const walk = (suite, titles = []) => {
       const result = t.results?.at(-1);
       if (t.status === 'unexpected' || t.status === 'flaky') {
         const message =
-          (result?.error?.message ?? '')
-            .replace(/\u001b\[[0-9;]*m/g, '')
+          stripVTControlCharacters(result?.error?.message ?? '')
             .split('\n')
             .find(Boolean) ?? '';
         const trace = result?.attachments?.find((a) => a.name === 'trace')?.path;
