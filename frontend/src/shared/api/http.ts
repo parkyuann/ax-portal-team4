@@ -8,6 +8,23 @@ export function setCsrfToken(token: string) {
 export function clearCsrfToken() {
   csrfToken = undefined;
 }
+export function hasCsrfToken() {
+  return Boolean(csrfToken);
+}
+
+// CSRF 토큰을 새로 받는 함수(인증 모듈이 등록). 변경 요청마다 /auth/config를 먼저 부르지 않아도 되게 한다.
+let csrfRefresher: (() => Promise<unknown>) | undefined;
+let csrfRefreshing: Promise<unknown> | undefined;
+export function setCsrfRefresher(refresher: (() => Promise<unknown>) | undefined) {
+  csrfRefresher = refresher;
+}
+function refreshCsrfToken() {
+  // 동시에 여러 변경 요청이 토큰을 기다려도 /auth/config는 한 번만 부른다.
+  csrfRefreshing ??= csrfRefresher!().finally(() => {
+    csrfRefreshing = undefined;
+  });
+  return csrfRefreshing;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -65,23 +82,35 @@ export function resolveErrorMessage(
   return DEFAULT_ERROR_MESSAGE;
 }
 
-export async function request<T = unknown>(
+type RequestOptions = {
+  method?: string;
+  body?: unknown;
+  signal?: AbortSignal;
+  idempotencyKey?: string;
+  responseType?: 'json' | 'pdf';
+  errorMessages?: Record<string, string>;
+};
+
+/**
+ * 변경 요청(GET 외)은 토큰이 없으면 먼저 받고, 세션이 바뀌어 CSRF_INVALID가 오면 토큰을 다시 받아 한 번만 재시도한다.
+ * CSRF 필터에서 거절된 요청은 서버에서 처리되지 않았으므로 재시도해도 중복 처리되지 않는다.
+ */
+export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
+  const mutating = (options.method ?? 'GET') !== 'GET';
+  if (mutating && !csrfToken && csrfRefresher) await refreshCsrfToken();
+  try {
+    return await send<T>(path, options);
+  } catch (err) {
+    if (!mutating || !csrfRefresher || !(err instanceof ApiError) || err.code !== 'CSRF_INVALID') throw err;
+    clearCsrfToken();
+    await refreshCsrfToken();
+    return send<T>(path, options);
+  }
+}
+
+async function send<T>(
   path: string,
-  {
-    method = 'GET',
-    body,
-    signal,
-    idempotencyKey,
-    responseType = 'json',
-    errorMessages,
-  }: {
-    method?: string;
-    body?: unknown;
-    signal?: AbortSignal;
-    idempotencyKey?: string;
-    responseType?: 'json' | 'pdf';
-    errorMessages?: Record<string, string>;
-  } = {},
+  { method = 'GET', body, signal, idempotencyKey, responseType = 'json', errorMessages }: RequestOptions,
 ): Promise<T> {
   const headers = new Headers({ Accept: responseType === 'pdf' ? 'application/pdf' : 'application/json' });
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);

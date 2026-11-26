@@ -90,7 +90,6 @@ export function AccountControls({
   const notificationButton = useRef<HTMLButtonElement>(null);
   const notificationDialog = useRef<HTMLElement>(null);
   const live = Boolean(notificationUserId);
-  const notificationsOpen = open === 'notifications';
   useEffect(() => {
     if (!live || marking) return;
     const controller = new AbortController();
@@ -105,7 +104,8 @@ export function AccountControls({
         if (!controller.signal.aborted) setInboxStatus('error');
       });
     return () => controller.abort();
-  }, [live, notificationsOpen, page, unreadOnly, refresh, marking]);
+    // 패널을 열 때(refresh 증가)만 다시 받는다. 닫을 때는 조회하지 않는다.
+  }, [live, page, unreadOnly, refresh, marking]);
   const items = live ? (inbox?.items ?? []) : (data?.notifications ?? notificationItems);
   const notificationsEmpty = items.length === 0;
   const unread = items.filter((item) => !item.read && !readIds.includes(item.id));
@@ -198,7 +198,10 @@ export function AccountControls({
         aria-description={`읽지 않은 알림 ${unreadCount}개`}
         aria-haspopup="dialog"
         aria-expanded={open === 'notifications'}
-        onClick={() => setOpen((value) => (value === 'notifications' ? null : 'notifications'))}
+        onClick={() => {
+          if (open !== 'notifications') setRefresh((value) => value + 1);
+          setOpen((value) => (value === 'notifications' ? null : 'notifications'));
+        }}
         className="inline-flex shrink-0 items-center border-0 bg-transparent p-0 max-sm:min-h-11"
       >
         <img src={bell} alt="" className="block shrink-0" />

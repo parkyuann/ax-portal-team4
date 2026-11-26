@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AuthContext } from '../../auth/types.ts';
-import settingsStickers from './assets/settings-stickers.png';
+import settingsStickers from './assets/settings-stickers.webp';
 import { AdminSettingsExport } from './AdminSettingsExport.tsx';
 import { AdminTokenList } from './AdminTokenList.tsx';
 import { FeedbackState } from '../../../shared/design-system/index.ts';

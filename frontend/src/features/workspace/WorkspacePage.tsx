@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Card } from 'antd';
 import type { AuthContext } from '../auth/types.ts';
 import { activeRole, rolesForBusiness } from '../auth/authApi.ts';
 import { roleAssignmentLabel } from '../auth/roleLabels.ts';
-import { AdminScreen } from '../admin/AdminScreen.tsx';
-import { LeaderWorkspace } from '../leader/LeaderWorkspace.tsx';
 import { apiLeaderData } from '../leader/leaderData.ts';
-import { LeaderDocuments } from '../leader/LeaderDocuments.tsx';
-import { AssigneeWorkspace } from '../assignee/AssigneeWorkspace.tsx';
 import { useTaskToday } from '../tasks/useTaskToday.ts';
 import { FeedbackState } from '../../shared/design-system/index.ts';
 import { WorkspaceLayout } from '../../shared/layout/WorkspaceLayout.tsx';
@@ -26,6 +22,19 @@ import {
   type WorkspaceSection,
 } from './navigation.ts';
 import { documentApi } from '../documents/documentApi.ts';
+import { lazyNamed, ScreenErrorBoundary, ScreenLoading } from '../../shared/lazy/lazyScreen.tsx';
+import {
+  loadAdminScreen,
+  loadAssigneeWorkspace,
+  loadLeaderDocuments,
+  loadLeaderWorkspace,
+} from './workspaceLoaders.ts';
+
+// 역할별 화면은 따로 받는다. 담당자가 관리자 화면 코드까지 받지 않게 한다.
+const AdminScreen = lazyNamed(loadAdminScreen, 'AdminScreen');
+const LeaderWorkspace = lazyNamed(loadLeaderWorkspace, 'LeaderWorkspace');
+const LeaderDocuments = lazyNamed(loadLeaderDocuments, 'LeaderDocuments');
+const AssigneeWorkspace = lazyNamed(loadAssigneeWorkspace, 'AssigneeWorkspace');
 
 export { resolveChatScreen } from './navigation.ts';
 
@@ -284,7 +293,9 @@ export default function WorkspacePage({
       scopeLines={[businessName ?? '', serverRole ? roleAssignmentLabel(serverRole) : '역할 미배정']}
       onLogout={logout}
     >
-      {content}
+      <ScreenErrorBoundary resetKey={`${section}:${menu}`}>
+        <Suspense fallback={<ScreenLoading />}>{content}</Suspense>
+      </ScreenErrorBoundary>
     </WorkspaceLayout>
   );
 }

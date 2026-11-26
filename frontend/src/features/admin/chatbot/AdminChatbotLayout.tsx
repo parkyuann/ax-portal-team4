@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { AdminSectionLanding } from '../AdminSectionLanding.tsx';
-import stickers from '../assets/shortcut-illustrations.png';
-import reportStickers from '../assets/report-stickers.png';
+import stickers from '../assets/shortcut-illustrations.webp';
+import reportStickers from '../assets/report-stickers.webp';
 
 const links = [
   {

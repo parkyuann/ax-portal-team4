@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { DesignSystemProvider } from './shared/design-system/index.ts';
+import { DesignSystemProvider } from './shared/design-system/DesignSystemProvider.tsx';
 import { foundations } from './shared/design-system/tokens.ts';
 import App from './App.tsx';
 import './styles.css';

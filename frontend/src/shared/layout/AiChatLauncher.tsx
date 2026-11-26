@@ -1,6 +1,6 @@
 import { useId, useImperativeHandle, useRef, useState } from 'react';
 import type { PointerEvent, ReactNode, Ref } from 'react';
-import dragCharacter from '../../assets/auth/final/a0fc6.png';
+import dragCharacter from '../../assets/auth/final/a0fc6-small.webp';
 import aiCharacter from './assets/ai-character.png';
 import introTail from './assets/ai-intro-tail.svg';
 import hintTail from './assets/ai-hint-tail.svg';

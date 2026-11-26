@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { AdminSectionLanding } from '../AdminSectionLanding.tsx';
-import reportSticker from '../assets/report-stickers.png';
-import auditSticker from '../assets/shortcut-illustrations.png';
+import reportSticker from '../assets/report-stickers.webp';
+import auditSticker from '../assets/shortcut-illustrations.webp';
 
 export const reportCard =
   'min-w-0 rounded-xl! bg-(--ds-workspaceSurface)! shadow-none! [&_.ant-card-head]:border-b-0! [&_.ant-card-head]:min-h-12! [&_.ant-card-extra]:text-xs [&_.ant-card-extra]:text-(--ds-secondary)';

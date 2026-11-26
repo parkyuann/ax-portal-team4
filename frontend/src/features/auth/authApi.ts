@@ -1,5 +1,5 @@
 import type { Application, AuthContext, LoginValues, RoleAssignment } from './types.ts';
-import { apiBase, ApiError, request, setCsrfToken } from '../../shared/api/http.ts';
+import { apiBase, ApiError, request, setCsrfRefresher, setCsrfToken } from '../../shared/api/http.ts';
 const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
 export const paths = {
   login: `${base}/login`,
@@ -7,6 +7,12 @@ export const paths = {
   workspace: `${base}/workspace`,
   api: apiBase,
 };
+
+/** 창으로 돌아올 때 로그인 상태를 다시 확인하는 최소 간격. 짧은 탭 전환마다 서버를 부르지 않는다. */
+export const sessionRecheckIntervalMs = 60_000;
+export function shouldRecheckSession(lastCheckedAt: number, now = Date.now()) {
+  return now - lastCheckedAt >= sessionRecheckIntervalMs;
+}
 
 export function shouldShowSessionExpired(hasContext: boolean, code: string | undefined, pathname: string) {
   return hasContext || (code === 'SESSION_EXPIRED' && pathname.replace(/\/$/, '') !== paths.login);
@@ -42,6 +48,9 @@ export const authApi = {
   reapply: (body: { version: number }) =>
     request('/me/application/reapply', { method: 'POST', body, errorMessages: signupErrorMessages }),
 };
+
+// 변경 요청에 토큰이 없거나 만료되면 공통 request가 이 함수로 다시 받는다.
+setCsrfRefresher(() => authApi.config());
 
 export function getDestination(context: AuthContext | null | undefined) {
   const user = context?.user;

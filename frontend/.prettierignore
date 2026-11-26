@@ -5,3 +5,4 @@ package-lock.json
 *.md
 index.html
 nginx.conf.template
+bundle-analysis

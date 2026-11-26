@@ -7,8 +7,8 @@ import type { LeaderDataSource } from './leaderData.ts';
 import { documentExternalUrl, editionLabels } from '../documents/documentApi.ts';
 import type { DocumentPreviewPage } from '../documents/documentApi.ts';
 import { leaderUi as ui } from './leaderUi.ts';
-import stickers from './assets/document-stickers.png';
-import stickersAlt from './assets/document-stickers-alt.png';
+import stickers from './assets/document-stickers.webp';
+import stickersAlt from './assets/document-stickers-alt.webp';
 import next from './assets/next.svg';
 import assigneeBack from './assets/assignee-document-back.svg';
 import assigneeDownload from './assets/assignee-document-download.svg';
@@ -31,6 +31,8 @@ function DocumentIcon({ index = 0, small = false }: { index?: number; small?: bo
       <span className={`relative overflow-hidden ${sizes[slot]}`}>
         <img
           alt=""
+          loading="lazy"
+          decoding="async"
           src={slot === 0 || slot === 4 ? stickers : stickersAlt}
           className={`absolute max-w-none ${crops[slot]}`}
         />

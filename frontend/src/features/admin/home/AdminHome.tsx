@@ -5,7 +5,7 @@ import type { AuditLog } from '../reports/auditApi.ts';
 import { auditLabels } from '../reports/auditLogs.ts';
 import { FeedbackState } from '../../../shared/design-system/index.ts';
 
-import shortcutIllustrations from '../assets/shortcut-illustrations.png';
+import shortcutIllustrations from '../assets/shortcut-illustrations.webp';
 import lionFace from '../../../shared/layout/assets/lion-face.png';
 import { type UserDto, userApi } from '../../users/userApi.ts';
 

@@ -1,22 +1,24 @@
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import type { AuthContext } from '../auth/types.ts';
 import type { LeaderDataSource } from '../leader/leaderData.ts';
-import { AdminTaskReviews } from './tasks/AdminTaskReviews.tsx';
-import { AdminKnowledge } from '../knowledge/AdminKnowledge.tsx';
-import { AdminQuestionLogs } from '../knowledge/AdminQuestionLogs.tsx';
-import { QuestionStatistics } from '../knowledge/QuestionStatistics.tsx';
 import { FeedbackState } from '../../shared/design-system/index.ts';
 import { AdminHome } from './home/AdminHome.tsx';
-import { AdminUsers } from './users/AdminUsers.tsx';
-import { AdminCourses } from './courses/AdminCourses.tsx';
-import { AdminCourseCsv } from './courses/AdminCourseCsv.tsx';
-import { AdminTemplates } from './templates/AdminTemplates.tsx';
-import { AdminDocuments } from './documents/AdminDocuments.tsx';
-import { AdminEnvironment } from './settings/AdminEnvironment.tsx';
-import { AuditLogs } from './reports/AuditLogs.tsx';
-import { ComplianceReport } from './reports/ComplianceReport.tsx';
 import { ReportLayout } from './reports/ReportLayout.tsx';
 import { AdminChatbotLayout } from './chatbot/AdminChatbotLayout.tsx';
+import { lazyNamed, ScreenLoading } from '../../shared/lazy/lazyScreen.tsx';
+// 관리자 메뉴 화면은 처음 열 때 받는다. 관리자 홈·보고서·챗봇 틀만 바로 포함한다.
+const AdminTaskReviews = lazyNamed(() => import('./tasks/AdminTaskReviews.tsx'), 'AdminTaskReviews');
+const AdminKnowledge = lazyNamed(() => import('../knowledge/AdminKnowledge.tsx'), 'AdminKnowledge');
+const AdminQuestionLogs = lazyNamed(() => import('../knowledge/AdminQuestionLogs.tsx'), 'AdminQuestionLogs');
+const QuestionStatistics = lazyNamed(() => import('../knowledge/QuestionStatistics.tsx'), 'QuestionStatistics');
+const AdminUsers = lazyNamed(() => import('./users/AdminUsers.tsx'), 'AdminUsers');
+const AdminCourses = lazyNamed(() => import('./courses/AdminCourses.tsx'), 'AdminCourses');
+const AdminCourseCsv = lazyNamed(() => import('./courses/AdminCourseCsv.tsx'), 'AdminCourseCsv');
+const AdminTemplates = lazyNamed(() => import('./templates/AdminTemplates.tsx'), 'AdminTemplates');
+const AdminDocuments = lazyNamed(() => import('./documents/AdminDocuments.tsx'), 'AdminDocuments');
+const AdminEnvironment = lazyNamed(() => import('./settings/AdminEnvironment.tsx'), 'AdminEnvironment');
+const AuditLogs = lazyNamed(() => import('./reports/AuditLogs.tsx'), 'AuditLogs');
+const ComplianceReport = lazyNamed(() => import('./reports/ComplianceReport.tsx'), 'ComplianceReport');
 
 // 이행 현황은 서버 API가 없어 과정 등록 예시 저장소의 사업 1 데이터를 표시한다.
 const complianceBusinessId = 'business-1';
@@ -46,7 +48,7 @@ export function AdminScreen({
   const businessName = businesses.find((business) => business.id === businessId)?.name;
   const chatbot = (content: ReactNode) => (
     <AdminChatbotLayout active={menu} onNavigate={onNavigate}>
-      {businessId ? content : noBusiness}
+      <Suspense fallback={<ScreenLoading />}>{businessId ? content : noBusiness}</Suspense>
     </AdminChatbotLayout>
   );
 

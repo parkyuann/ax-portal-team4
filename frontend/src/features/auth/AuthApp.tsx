@@ -1,6 +1,6 @@
 import type { Application, AuthContext, AuthDialog, LoginValues } from './types.ts';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, ConfigProvider, Modal, Select, Spin, theme } from 'antd';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, ConfigProvider, Modal, Spin, theme } from 'antd';
 import { AuthLayout } from './AuthLayout.tsx';
 import { LoginPage } from './LoginPage.tsx';
 import { ApprovalPage } from './ApprovalPage.tsx';
@@ -10,17 +10,21 @@ import {
   loginWithApplication,
   paths,
   activeRole,
-  rolesForBusiness,
   getAuthRedirect,
+  shouldRecheckSession,
   shouldShowSessionExpired,
 } from './authApi.ts';
 import { useDesignSystem } from '../../shared/design-system/DesignSystemProvider.tsx';
 import { foundations } from '../../shared/design-system/tokens.ts';
-import { ViewerWorkspacePage } from '../workspace/ViewerWorkspacePage.tsx';
 import { ErrorPage, type PageFailure } from '../errors/ErrorPage.tsx';
-import { ApiError, clearCsrfToken } from '../../shared/api/http.ts';
+import { ApiError, clearCsrfToken, hasCsrfToken } from '../../shared/api/http.ts';
+import { lazyNamed, preload, ScreenErrorBoundary, ScreenLoading } from '../../shared/lazy/lazyScreen.tsx';
+import { loadViewerWorkspace, loadWorkspacePage, preloadWorkspace } from '../workspace/workspaceLoaders.ts';
 
-const Workspace = lazy(() => import('../workspace/WorkspacePage.tsx'));
+// 로그인 화면에는 워크스페이스 코드를 넣지 않는다. 로그인·세션 확인 뒤 역할 화면을 받는다.
+const Workspace = lazyNamed(loadWorkspacePage, 'default');
+const ViewerWorkspacePage = lazyNamed(loadViewerWorkspace, 'ViewerWorkspacePage');
+const UnassignedBusinessSelect = lazyNamed(() => import('./UnassignedBusinessSelect.tsx'), 'UnassignedBusinessSelect');
 
 export function AuthApp() {
   const [context, setContext] = useState<AuthContext | null>(null);
@@ -30,6 +34,7 @@ export function AuthApp() {
   const mutationLock = useRef(false);
   const loadVersion = useRef(0);
   const restoreController = useRef<AbortController | null>(null);
+  const lastCheckedAt = useRef(0);
   const [busy, setBusy] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [pageFailure, setPageFailure] = useState<PageFailure | null>(null);
@@ -49,6 +54,7 @@ export function AuthApp() {
 
   const acceptContext = useCallback((next: AuthContext) => {
     getDestination(next);
+    if (next.user.status === 'ACTIVE') preloadWorkspace(activeRole(next)?.role);
     contextRef.current = next;
     setContext(next);
     const target = getAuthRedirect(next, location.pathname);
@@ -62,10 +68,12 @@ export function AuthApp() {
       restoreController.current = controller;
       const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
       const version = ++loadVersion.current;
+      lastCheckedAt.current = Date.now();
       setError('');
       setRestoreFailed(false);
       try {
-        await authApi.config(signal);
+        // 백그라운드 재확인은 이미 받은 CSRF 토큰을 그대로 쓴다. 만료되면 변경 요청 때 공통 request가 다시 받는다.
+        if (!background || !hasCsrfToken()) await authApi.config(signal);
         try {
           const next = await authApi.me(signal);
           getDestination(next);
@@ -117,7 +125,7 @@ export function AuthApp() {
       void load(controller.signal, true);
     };
     const focus = () => {
-      if (!mutationLock.current) restore();
+      if (!mutationLock.current && shouldRecheckSession(lastCheckedAt.current)) restore();
     };
     window.addEventListener('popstate', restore);
     window.addEventListener('focus', focus);
@@ -145,7 +153,6 @@ export function AuthApp() {
     setBusy(true);
     setError('');
     try {
-      await authApi.config();
       await authApi.logout();
       clearCsrfToken();
       contextRef.current = null;
@@ -174,6 +181,8 @@ export function AuthApp() {
     setBusy(true);
     setError('');
     try {
+      // 로그인 응답을 기다리는 동안 공통 워크스페이스 화면을 함께 받는다.
+      preload(loadWorkspacePage);
       const result = await loginWithApplication(values);
       setApplication(result.application);
       acceptContext(result.context);
@@ -192,7 +201,6 @@ export function AuthApp() {
     setBusy(true);
     setError('');
     try {
-      await authApi.config();
       acceptContext(await authApi.context({ businessId, roleAssignmentId }));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -221,25 +229,27 @@ export function AuthApp() {
             action={<Button onClick={() => void load(undefined, true)}>다시 시도</Button>}
           />
         )}
-        {activeRole(context)?.role === 'VIEWER' ? (
-          <ViewerWorkspacePage
-            key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`}
-            context={context}
-            busy={busy}
-            onContextChange={changeContext}
-            onLogout={logout}
-          />
-        ) : (
-          <Suspense fallback={<Spin />}>
-            <Workspace
-              key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`}
-              session={context}
-              busy={busy}
-              onContextChange={changeContext}
-              onLogout={logout}
-            />
+        <ScreenErrorBoundary fullPage>
+          <Suspense fallback={<ScreenLoading fullPage />}>
+            {activeRole(context)?.role === 'VIEWER' ? (
+              <ViewerWorkspacePage
+                key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`}
+                context={context}
+                busy={busy}
+                onContextChange={changeContext}
+                onLogout={logout}
+              />
+            ) : (
+              <Workspace
+                key={`${context.activeBusinessId}:${context.activeRoleAssignmentId}`}
+                session={context}
+                busy={busy}
+                onContextChange={changeContext}
+                onLogout={logout}
+              />
+            )}
           </Suspense>
-        )}
+        </ScreenErrorBoundary>
       </>
     );
   }
@@ -280,13 +290,9 @@ export function AuthApp() {
         {!loading && context?.user.status === 'ACTIVE' && !activeRole(context) && (
           <div className="p-6">
             <p>현재 사업에 배정된 역할이 없습니다. 다른 사업을 선택하거나 관리자에게 문의해 주세요.</p>
-            <Select
-              aria-label="사업 선택"
-              value={context.activeBusinessId ?? undefined}
-              disabled={busy}
-              options={context.availableBusinesses?.map((b) => ({ value: b.id, label: b.name }))}
-              onChange={(id) => changeContext(id, rolesForBusiness(context, id)[0]?.id ?? null)}
-            />
+            <Suspense fallback={null}>
+              <UnassignedBusinessSelect context={context} busy={busy} onContextChange={changeContext} />
+            </Suspense>
           </div>
         )}
         {restoreFailed ? (

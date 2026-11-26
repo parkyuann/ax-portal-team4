@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
-import character from '../../assets/auth/final/a0fc6.png';
+import character from '../../assets/auth/final/a0fc6-small.webp';
 import closeIcon from './assets/close.svg';
 import menuIcon from './assets/menu.svg';
 import expandIcon from './assets/expand.svg';
