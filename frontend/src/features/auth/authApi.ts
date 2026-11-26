@@ -1,7 +1,12 @@
 import type { Application, AuthContext, LoginValues, RoleAssignment } from './types.ts';
 import { apiBase, ApiError, request, setCsrfToken } from '../../shared/api/http.ts';
 const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
-export const paths = { login: `${base}/login`, approval: `${base}/approval`, workspace: `${base}/workspace`, api: apiBase };
+export const paths = {
+  login: `${base}/login`,
+  approval: `${base}/approval`,
+  workspace: `${base}/workspace`,
+  api: apiBase,
+};
 
 export function shouldShowSessionExpired(hasContext: boolean, code: string | undefined, pathname: string) {
   return hasContext || (code === 'SESSION_EXPIRED' && pathname.replace(/\/$/, '') !== paths.login);
@@ -26,12 +31,16 @@ export const authApi = {
     setCsrfToken(config.csrfToken);
     return config;
   },
-  context: (body: { businessId: string; roleAssignmentId: string | null }) => request<AuthContext>('/me/context', { method: 'PATCH', body }),
+  context: (body: { businessId: string; roleAssignmentId: string | null }) =>
+    request<AuthContext>('/me/context', { method: 'PATCH', body }),
   me: (signal?: AbortSignal) => request<AuthContext>('/me', { signal }),
   logout: () => request('/auth/logout', { method: 'POST', body: {} }),
-  login: (body: LoginValues) => request<AuthContext>('/auth/login', { method: 'POST', body, errorMessages: signupErrorMessages }),
-  application: (signal?: AbortSignal) => request<Application>('/me/application', { signal, errorMessages: signupErrorMessages }),
-  reapply: (body: { version: number }) => request('/me/application/reapply', { method: 'POST', body, errorMessages: signupErrorMessages }),
+  login: (body: LoginValues) =>
+    request<AuthContext>('/auth/login', { method: 'POST', body, errorMessages: signupErrorMessages }),
+  application: (signal?: AbortSignal) =>
+    request<Application>('/me/application', { signal, errorMessages: signupErrorMessages }),
+  reapply: (body: { version: number }) =>
+    request('/me/application/reapply', { method: 'POST', body, errorMessages: signupErrorMessages }),
 };
 
 export function getDestination(context: AuthContext | null | undefined) {
@@ -48,17 +57,22 @@ export async function loginWithApplication(values: LoginValues) {
   const context = await authApi.login(createAuthPayload(values));
   getDestination(context);
   await authApi.config();
-  const application = ['PENDING', 'REJECTED'].includes(context.user.status)
-    ? await authApi.application() : null;
+  const application = ['PENDING', 'REJECTED'].includes(context.user.status) ? await authApi.application() : null;
   return { context, application };
 }
 
 export function rolesForBusiness(context: AuthContext, businessId: string): RoleAssignment[] {
-  return (context.user.roles ?? []).filter(role => role.businessId === businessId || (role.scopeType === 'GLOBAL' && role.businessId === null));
+  return (context.user.roles ?? []).filter(
+    (role) => role.businessId === businessId || (role.scopeType === 'GLOBAL' && role.businessId === null),
+  );
 }
 export function activeRole(context: AuthContext) {
-  if (!context.activeBusinessId || !context.availableBusinesses?.some(b => b.id === context.activeBusinessId)) return undefined;
-  return rolesForBusiness(context, context.activeBusinessId).find(role => role.id === context.activeRoleAssignmentId && ['ASSIGNEE', 'LEADER', 'ADMIN', 'VIEWER'].includes(role.role));
+  if (!context.activeBusinessId || !context.availableBusinesses?.some((b) => b.id === context.activeBusinessId))
+    return undefined;
+  return rolesForBusiness(context, context.activeBusinessId).find(
+    (role) =>
+      role.id === context.activeRoleAssignmentId && ['ASSIGNEE', 'LEADER', 'ADMIN', 'VIEWER'].includes(role.role),
+  );
 }
 
 // 같은 인증 경로에서는 상세·등록·검색 쿼리를 유지한다.

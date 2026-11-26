@@ -18,26 +18,59 @@ const kinds = [
   { value: 'qa', label: 'Q&A 데이터' },
 ] as const;
 const allKinds = kinds.map(({ value }) => value);
-type Kind = typeof allKinds[number];
+type Kind = (typeof allKinds)[number];
 type ExportFile = { name: string; url: string };
 const scopeClass = 'h-12 w-full rounded-md! border-(--ds-border)! bg-(--ds-workspaceSurface)! font-normal';
 const stepClass = 'mb-5 text-[17px] font-bold';
 
-function ExportCheck({ checked, partial, disabled, onChange, children }: {
-  checked: boolean; partial?: boolean; disabled?: boolean; onChange?: (checked: boolean) => void; children: ReactNode;
+function ExportCheck({
+  checked,
+  partial,
+  disabled,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  partial?: boolean;
+  disabled?: boolean;
+  onChange?: (checked: boolean) => void;
+  children: ReactNode;
 }) {
-  return <label className="relative inline-flex min-h-5 items-center gap-2.5 text-[13px]">
-    <input type="checkbox" className="peer sr-only" checked={checked} aria-checked={partial ? 'mixed' : undefined}
-      ref={input => { if (input) input.indeterminate = Boolean(partial); }}
-      disabled={disabled} onChange={event => onChange?.(event.target.checked)} />
-    <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--ds-focus)">
-      {checked || partial ? <img src={disabled || partial ? fixedCheckIcon : checkedIcon} alt="" /> : <span className="size-5 rounded border border-(--ds-border)" />}
-    </span>
-    {children}
-  </label>;
+  return (
+    <label className="relative inline-flex min-h-5 items-center gap-2.5 text-[13px]">
+      <input
+        type="checkbox"
+        className="peer sr-only"
+        checked={checked}
+        aria-checked={partial ? 'mixed' : undefined}
+        ref={(input) => {
+          if (input) input.indeterminate = Boolean(partial);
+        }}
+        disabled={disabled}
+        onChange={(event) => onChange?.(event.target.checked)}
+      />
+      <span
+        aria-hidden="true"
+        className="grid size-5 shrink-0 place-items-center rounded peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--ds-focus)"
+      >
+        {checked || partial ? (
+          <img src={disabled || partial ? fixedCheckIcon : checkedIcon} alt="" />
+        ) : (
+          <span className="size-5 rounded border border-(--ds-border)" />
+        )}
+      </span>
+      {children}
+    </label>
+  );
 }
 
-export function AdminSettingsExport({ businessId, businesses }: { businessId: string; businesses: AuthContext['availableBusinesses'] }) {
+export function AdminSettingsExport({
+  businessId,
+  businesses,
+}: {
+  businessId: string;
+  businesses: AuthContext['availableBusinesses'];
+}) {
   const [target, setTarget] = useState(businessId);
   const [selected, setSelected] = useState<Kind[]>(['settings']);
   const [files, setFiles] = useState<ExportFile[]>([]);
@@ -51,12 +84,15 @@ export function AdminSettingsExport({ businessId, businesses }: { businessId: st
     setError('');
     setFiles([]);
     try {
-      const bundles = await Promise.all(selected.map(async kind => ({
-        name: 'settings-' + kind + '.json',
-        data: await request('/admin/export?' + queryString({ kind, businessId: target || undefined })),
-      })));
+      const bundles = await Promise.all(
+        selected.map(async (kind) => ({
+          name: 'settings-' + kind + '.json',
+          data: await request('/admin/export?' + queryString({ kind, businessId: target || undefined })),
+        })),
+      );
       const ready = bundles.map(({ name, data }) => ({
-        name, url: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })),
+        name,
+        url: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })),
       }));
       setFiles(ready);
       if (ready.length === 1) {
@@ -72,43 +108,90 @@ export function AdminSettingsExport({ businessId, businesses }: { businessId: st
     }
   }
 
-  return <div className="grid min-w-0 grid-cols-1 gap-5">
-    <AdminSettingsPanel title="설정 내보내기" className="[&_.ant-btn]:h-[38px]! [&_.ant-btn]:rounded-md! [&_.ant-btn]:px-3.5! [&_.ant-btn]:text-[13px]">
-      <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className={stepClass}>1. 내보낼 범위</legend>
-        <div className="grid min-w-0 max-w-sm gap-3 xl:px-6">
-          <label className="grid gap-2 text-[13px] font-bold">
-            대상 사업 *
-            <Select className={scopeClass} suffixIcon={<img src={chevronIcon} alt="" />} value={target}
-              onChange={value => { setTarget(value); setFiles([]); }} disabled={busy}
-              options={[{ value: '', label: '사업 전체' }, ...businesses.map(({ id, name }) => ({ value: id, label: name }))]} />
-          </label>
-        </div>
-      </fieldset>
-      <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className={stepClass}>2. 포함할 데이터 항목</legend>
-        <div className="grid justify-items-start gap-4 sm:px-6">
-          <ExportCheck checked={selected.length === kinds.length} partial={selected.length > 0 && selected.length < kinds.length} disabled={busy} onChange={checked => {
-            setSelected(checked ? allKinds : []);
-            setFiles([]);
-          }}>전체 선택</ExportCheck>
-          <div className="flex flex-wrap gap-x-6 gap-y-3 sm:px-6">
-            {kinds.map(({ value, label }) => <ExportCheck key={value} checked={selected.includes(value)} disabled={busy}
-              onChange={checked => {
-                setSelected(current => checked ? [...current, value] : current.filter(item => item !== value));
-                setFiles([]);
-              }}>{label}</ExportCheck>)}
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <AdminSettingsPanel
+        title="설정 내보내기"
+        className="[&_.ant-btn]:h-[38px]! [&_.ant-btn]:rounded-md! [&_.ant-btn]:px-3.5! [&_.ant-btn]:text-[13px]"
+      >
+        <fieldset className="m-0 min-w-0 border-0 p-0">
+          <legend className={stepClass}>1. 내보낼 범위</legend>
+          <div className="grid min-w-0 max-w-sm gap-3 xl:px-6">
+            <label className="grid gap-2 text-[13px] font-bold">
+              대상 사업 *
+              <Select
+                className={scopeClass}
+                suffixIcon={<img src={chevronIcon} alt="" />}
+                value={target}
+                onChange={(value) => {
+                  setTarget(value);
+                  setFiles([]);
+                }}
+                disabled={busy}
+                options={[
+                  { value: '', label: '사업 전체' },
+                  ...businesses.map(({ id, name }) => ({ value: id, label: name })),
+                ]}
+              />
+            </label>
           </div>
+        </fieldset>
+        <fieldset className="m-0 min-w-0 border-0 p-0">
+          <legend className={stepClass}>2. 포함할 데이터 항목</legend>
+          <div className="grid justify-items-start gap-4 sm:px-6">
+            <ExportCheck
+              checked={selected.length === kinds.length}
+              partial={selected.length > 0 && selected.length < kinds.length}
+              disabled={busy}
+              onChange={(checked) => {
+                setSelected(checked ? allKinds : []);
+                setFiles([]);
+              }}
+            >
+              전체 선택
+            </ExportCheck>
+            <div className="flex flex-wrap gap-x-6 gap-y-3 sm:px-6">
+              {kinds.map(({ value, label }) => (
+                <ExportCheck
+                  key={value}
+                  checked={selected.includes(value)}
+                  disabled={busy}
+                  onChange={(checked) => {
+                    setSelected((current) =>
+                      checked ? [...current, value] : current.filter((item) => item !== value),
+                    );
+                    setFiles([]);
+                  }}
+                >
+                  {label}
+                </ExportCheck>
+              ))}
+            </div>
+          </div>
+        </fieldset>
+        {error && <Alert type="error" showIcon title={error} />}
+        <div className="flex justify-end">
+          <Button
+            type="primary"
+            icon={<img src={downloadIcon} alt="" />}
+            disabled={!selected.length}
+            loading={busy}
+            onClick={() => void download()}
+          >
+            JSON 다운로드
+          </Button>
         </div>
-      </fieldset>
-      {error && <Alert type="error" showIcon title={error} />}
-      <div className="flex justify-end">
-        <Button type="primary" icon={<img src={downloadIcon} alt="" />} disabled={!selected.length} loading={busy} onClick={() => void download()}>JSON 다운로드</Button>
-      </div>
-      {files.length > 1 && <div className="flex min-w-0 flex-wrap justify-end gap-3 wrap-anywhere" aria-label="준비된 JSON 파일">
-        {files.map(({ name, url }) => <a key={name} href={url} download={name}>{name}</a>)}
-      </div>}
-    </AdminSettingsPanel>
-    <AdminSettingsRestore kinds={kinds} />
-  </div>;
+        {files.length > 1 && (
+          <div className="flex min-w-0 flex-wrap justify-end gap-3 wrap-anywhere" aria-label="준비된 JSON 파일">
+            {files.map(({ name, url }) => (
+              <a key={name} href={url} download={name}>
+                {name}
+              </a>
+            ))}
+          </div>
+        )}
+      </AdminSettingsPanel>
+      <AdminSettingsRestore kinds={kinds} />
+    </div>
+  );
 }

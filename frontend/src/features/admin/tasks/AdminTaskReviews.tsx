@@ -13,7 +13,15 @@ import { AsyncLoadState, useAsyncLoad } from '../../../shared/hooks/useAsyncLoad
 
 type CourseOption = { id: string; name: string; orgUnitId?: string | null };
 
-export function AdminTaskReviews({ businessId, source, initialCourseId }: { businessId: string; source: LeaderDataSource; initialCourseId: string }) {
+export function AdminTaskReviews({
+  businessId,
+  source,
+  initialCourseId,
+}: {
+  businessId: string;
+  source: LeaderDataSource;
+  initialCourseId: string;
+}) {
   const [course, setCourse] = useState(initialCourseId);
   const [notice, setNotice] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -37,27 +45,49 @@ export function AdminTaskReviews({ businessId, source, initialCourseId }: { busi
     setNotice('');
     setCourse(id);
   }
-  const labels = useAsyncLoad(signal => source.labels(signal), [source]);
-  const courses = useAsyncLoad(async signal => {
-    const options: CourseOption[] = [];
-    for (let page = 1; ; page += 1) {
-      const result = await request<Page<CourseOption>>('/courses?' + queryString({ businessId, page, size: 100 }), { signal });
-      options.push(...result.items);
-      if (page >= result.totalPages) return options;
-    }
-  }, [businessId]);
-  const counts = useAsyncLoad(async signal => Object.fromEntries(await Promise.all(
-    (['PENDING', 'REVIEWED', 'CANCEL'] as const).map(async tab => {
-      const data = await taskApi.logs(completionLogQuery(businessId, tab, 1, 1, course || undefined), signal);
-      return [tab, data.totalElements] as const;
-    }),
-  )), [businessId, course]);
+  const labels = useAsyncLoad((signal) => source.labels(signal), [source]);
+  const courses = useAsyncLoad(
+    async (signal) => {
+      const options: CourseOption[] = [];
+      for (let page = 1; ; page += 1) {
+        const result = await request<Page<CourseOption>>('/courses?' + queryString({ businessId, page, size: 100 }), {
+          signal,
+        });
+        options.push(...result.items);
+        if (page >= result.totalPages) return options;
+      }
+    },
+    [businessId],
+  );
+  const counts = useAsyncLoad(
+    async (signal) =>
+      Object.fromEntries(
+        await Promise.all(
+          (['PENDING', 'REVIEWED', 'CANCEL'] as const).map(async (tab) => {
+            const data = await taskApi.logs(completionLogQuery(businessId, tab, 1, 1, course || undefined), signal);
+            return [tab, data.totalElements] as const;
+          }),
+        ),
+      ),
+    [businessId, course],
+  );
 
-  return <LabelContext.Provider value={labels.data ?? { areas: [], organizations: [] }}>
-    {notice && <Alert className="mb-4" showIcon type="success" title={notice} />}
-    {courses.error && <AsyncLoadState {...courses} />}
-    <LeaderReviews source={source} onChanged={counts.retry}
-      admin={{ course, setCourse: changeCourse, courses: courses.data ?? [], counts: counts.data, cancel: taskApi.cancel,
-        summary: course ? <CourseSummaryCard key={course} businessId={businessId} courseId={course} /> : undefined }} />
-  </LabelContext.Provider>;
+  return (
+    <LabelContext.Provider value={labels.data ?? { areas: [], organizations: [] }}>
+      {notice && <Alert className="mb-4" showIcon type="success" title={notice} />}
+      {courses.error && <AsyncLoadState {...courses} />}
+      <LeaderReviews
+        source={source}
+        onChanged={counts.retry}
+        admin={{
+          course,
+          setCourse: changeCourse,
+          courses: courses.data ?? [],
+          counts: counts.data,
+          cancel: taskApi.cancel,
+          summary: course ? <CourseSummaryCard key={course} businessId={businessId} courseId={course} /> : undefined,
+        }}
+      />
+    </LabelContext.Provider>
+  );
 }

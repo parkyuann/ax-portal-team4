@@ -11,7 +11,9 @@ before(async () => {
   ({ StatusTag } = await server.ssrLoadModule('/src/shared/design-system/StatusTag.tsx'));
   ({ FeedbackState } = await server.ssrLoadModule('/src/shared/design-system/FeedbackState.tsx'));
 });
-after(async () => { await server?.close(); });
+after(async () => {
+  await server?.close();
+});
 test('상태는 색상과 함께 텍스트를 표시하고 잘못된 의미값은 거부한다', () => {
   const html = renderToStaticMarkup(createElement(StatusTag, { tone: 'warning' }, '마감 임박'));
   assert.ok(html.includes('마감 임박'));

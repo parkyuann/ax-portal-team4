@@ -97,6 +97,10 @@ jobs:
           node-version: "24"
       # lock 파일 그대로 설치해 팀원과 같은 의존성으로 빌드한다
       - run: npm ci
+      # Hook 규칙 위반·미사용 변수 등 타입 검사가 못 잡는 실수를 먼저 거른다. 경고는 실패로 보지 않는다
+      - run: npm run lint
+      # 서식이 Prettier 설정과 다르면 실패시킨다. 고칠 때는 frontend에서 npm run format
+      - run: npm run format:check
       - run: npm test
       - run: npm run build
       # 운영에 들어가는 의존성만 검사한다. HIGH 이상이면 실패시킨다

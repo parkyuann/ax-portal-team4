@@ -7,8 +7,17 @@ import { readFileSync } from 'node:fs';
 
 // 관리자 세션 응답 예시. 화면 진입은 서버 세션이 있을 때만 일어난다.
 const session = {
-  availableBusinesses: [{ id: 'business-1', name: '사업 1' }], activeBusinessId: 'business-1', activeRoleAssignmentId: 'role-admin', permissions: [],
-  user: { id: 'admin-1', name: '예시 관리자', email: 'admin@example.com', status: 'ACTIVE', roles: [{ id: 'role-admin', role: 'ADMIN', scopeType: 'GLOBAL', scopeId: null, businessId: 'business-1' }] },
+  availableBusinesses: [{ id: 'business-1', name: '사업 1' }],
+  activeBusinessId: 'business-1',
+  activeRoleAssignmentId: 'role-admin',
+  permissions: [],
+  user: {
+    id: 'admin-1',
+    name: '예시 관리자',
+    email: 'admin@example.com',
+    status: 'ACTIVE',
+    roles: [{ id: 'role-admin', role: 'ADMIN', scopeType: 'GLOBAL', scopeId: null, businessId: 'business-1' }],
+  },
   application: null,
 };
 
@@ -18,9 +27,15 @@ before(async () => {
   globalThis.sessionStorage = { getItem: () => null };
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   ({ default: Workspace } = await server.ssrLoadModule('/src/features/workspace/WorkspacePage.tsx'));
-  ({ DesignSystemProvider: Provider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
+  ({ DesignSystemProvider: Provider } = await server.ssrLoadModule(
+    '/src/shared/design-system/DesignSystemProvider.tsx',
+  ));
 });
-after(async () => { await server?.close(); delete globalThis.location; delete globalThis.sessionStorage; });
+after(async () => {
+  await server?.close();
+  delete globalThis.location;
+  delete globalThis.sessionStorage;
+});
 function render(view) {
   globalThis.location = new URL('http://localhost/workspace?view=' + view);
   return renderToStaticMarkup(createElement(Provider, null, createElement(Workspace, { session })));

@@ -2,15 +2,25 @@
 export const apiBase = `${(import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '')}/api`;
 let csrfToken: string | undefined;
 
-export function setCsrfToken(token: string) { csrfToken = token; }
-export function clearCsrfToken() { csrfToken = undefined; }
+export function setCsrfToken(token: string) {
+  csrfToken = token;
+}
+export function clearCsrfToken() {
+  csrfToken = undefined;
+}
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly requestId: string | undefined;
   readonly fields: ApiFieldError[];
-  constructor(status: number, code: string | undefined, message: string, requestId?: string, fields: ApiFieldError[] = []) {
+  constructor(
+    status: number,
+    code: string | undefined,
+    message: string,
+    requestId?: string,
+    fields: ApiFieldError[] = [],
+  ) {
     super(message);
     this.status = status;
     this.code = code;
@@ -42,14 +52,37 @@ const commonErrorMessages: Record<string, string> = {
  * 오류 문구 우선순위: 호출별 문구 → 공통 문구 → 서버 message(4xx만) → 기본 문구.
  * 5xx의 서버 message는 내부 정보가 섞일 수 있어 쓰지 않는다.
  */
-export function resolveErrorMessage(status: number, code: string | undefined, serverMessage: unknown, overrides: Record<string, string> = {}) {
+export function resolveErrorMessage(
+  status: number,
+  code: string | undefined,
+  serverMessage: unknown,
+  overrides: Record<string, string> = {},
+) {
   if (code && overrides[code]) return overrides[code];
   if (code && commonErrorMessages[code]) return commonErrorMessages[code];
-  if (status >= 400 && status < 500 && typeof serverMessage === 'string' && serverMessage.trim()) return serverMessage.trim();
+  if (status >= 400 && status < 500 && typeof serverMessage === 'string' && serverMessage.trim())
+    return serverMessage.trim();
   return DEFAULT_ERROR_MESSAGE;
 }
 
-export async function request<T = unknown>(path: string, { method = 'GET', body, signal, idempotencyKey, responseType = 'json', errorMessages }: { method?: string; body?: unknown; signal?: AbortSignal; idempotencyKey?: string; responseType?: 'json' | 'pdf'; errorMessages?: Record<string, string> } = {}): Promise<T> {
+export async function request<T = unknown>(
+  path: string,
+  {
+    method = 'GET',
+    body,
+    signal,
+    idempotencyKey,
+    responseType = 'json',
+    errorMessages,
+  }: {
+    method?: string;
+    body?: unknown;
+    signal?: AbortSignal;
+    idempotencyKey?: string;
+    responseType?: 'json' | 'pdf';
+    errorMessages?: Record<string, string>;
+  } = {},
+): Promise<T> {
   const headers = new Headers({ Accept: responseType === 'pdf' ? 'application/pdf' : 'application/json' });
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
   if (method !== 'GET') {
@@ -59,32 +92,59 @@ export async function request<T = unknown>(path: string, { method = 'GET', body,
   }
   let response;
   try {
-    response = await fetch(apiBase + path, { method, headers, credentials: 'same-origin', cache: 'no-store', signal,
-      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) });
+    response = await fetch(apiBase + path, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
+    });
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err;
-    throw new ApiError(0, 'NETWORK_ERROR', '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.');
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.',
+    );
   }
   if (response.status === 204) return undefined as T;
   if (response.ok && responseType === 'pdf') {
     if (!response.headers.get('Content-Type')?.toLowerCase().startsWith('application/pdf')) {
       throw new ApiError(response.status, 'INVALID_RESPONSE', '올바른 PDF 응답을 받지 못했습니다.');
     }
-    return await response.blob() as T;
+    return (await response.blob()) as T;
   }
   let result: unknown;
-  try { result = await response.json(); }
-  catch {
+  try {
+    result = await response.json();
+  } catch {
     if ([502, 503, 504].includes(response.status)) {
-      throw new ApiError(response.status, 'SERVICE_UNAVAILABLE', '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.');
+      throw new ApiError(
+        response.status,
+        'SERVICE_UNAVAILABLE',
+        '서비스에 연결할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 운영 담당자에게 문의해 주세요.',
+      );
     }
-    throw new ApiError(response.status, 'INVALID_RESPONSE', '인증 서버 연결을 확인해 주세요. 올바른 응답을 받지 못했습니다.');
+    throw new ApiError(
+      response.status,
+      'INVALID_RESPONSE',
+      '인증 서버 연결을 확인해 주세요. 올바른 응답을 받지 못했습니다.',
+    );
   }
   if (!response.ok) {
-    const error = (result as { error?: { code?: string; message?: unknown; fields?: unknown; requestId?: string } } | null)?.error;
+    const error = (
+      result as { error?: { code?: string; message?: unknown; fields?: unknown; requestId?: string } } | null
+    )?.error;
     const code = error?.code;
-    const fields = Array.isArray(error?.fields) ? error.fields as ApiFieldError[] : [];
-    throw new ApiError(response.status, code, resolveErrorMessage(response.status, code, error?.message, errorMessages), error?.requestId, fields);
+    const fields = Array.isArray(error?.fields) ? (error.fields as ApiFieldError[]) : [];
+    throw new ApiError(
+      response.status,
+      code,
+      resolveErrorMessage(response.status, code, error?.message, errorMessages),
+      error?.requestId,
+      fields,
+    );
   }
   return result as T;
 }
