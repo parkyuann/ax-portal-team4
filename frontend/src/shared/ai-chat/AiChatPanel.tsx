@@ -243,7 +243,7 @@ export function AiChatPanel({ onClose, floatingClose, businessId, history, onOpe
                     ) : (
                       <p className="m-0 rounded-lg bg-(--ds-brandTint) p-3 text-sm text-[color:var(--chat-muted,var(--ds-secondary))]">표시할 인용문이 없습니다.</p>
                     )}
-                    {href && <a className={`w-fit rounded-md px-4 py-2 text-sm font-semibold text-white! ${dark ? 'border border-(--ds-brand)' : 'bg-(--ds-brand)!'}`} href={href} target="_blank" rel="noopener noreferrer">원문 보기</a>}
+                    {href && <a className={`w-fit rounded-md px-4 py-2 text-sm font-semibold text-white! ${dark ? 'border border-(--ds-brand)' : 'bg-[#c44700]!'}`} href={href} target="_blank" rel="noopener noreferrer">원문 보기</a>}
                     <p className="m-0 text-xs text-[color:var(--chat-muted,var(--ds-secondary))]">{href ? 'PDF 뷰어에서 원문을 확인합니다.' : '인용한 파일의 세대를 확인할 수 없습니다.'}</p>
                   </article>
                 );
