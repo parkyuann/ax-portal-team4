@@ -11,11 +11,18 @@ before(async () => {
   ({ AsyncLoadState } = await server.ssrLoadModule('/src/shared/hooks/useAsyncLoad.tsx'));
   ({ DesignSystemProvider } = await server.ssrLoadModule('/src/shared/design-system/DesignSystemProvider.tsx'));
 });
-after(async () => { await server?.close(); });
-const render = (Component, props) => renderToStaticMarkup(createElement(DesignSystemProvider, null, createElement(Component, props)));
+after(async () => {
+  await server?.close();
+});
+const render = (Component, props) =>
+  renderToStaticMarkup(createElement(DesignSystemProvider, null, createElement(Component, props)));
 
 test('leader reuses the portal header while preserving assignee/admin menu policies', () => {
-  const common = { userName: '예시 사용자', menuItems: [{ key: 'members', label: '팀 구성원' }], activeSection: 'organization' };
+  const common = {
+    userName: '예시 사용자',
+    menuItems: [{ key: 'members', label: '팀 구성원' }],
+    activeSection: 'organization',
+  };
   const leader = render(WorkspaceLayout, { ...common, leader: true });
   assert.ok(leader.includes('권한 관리'));
   assert.ok(leader.includes('예시 사용자 프로필 메뉴'));
@@ -30,7 +37,13 @@ test('leader reuses the portal header while preserving assignee/admin menu polic
 });
 
 test('leader loading hides record and mutation controls; API mode never claims example data', () => {
-  const html = render(LeaderWorkspace, { source: { mode: 'api' }, view: 'review', userName: '예시 리더', scope: '범위', onNavigate() {} });
+  const html = render(LeaderWorkspace, {
+    source: { mode: 'api' },
+    view: 'review',
+    userName: '예시 리더',
+    scope: '범위',
+    onNavigate() {},
+  });
   assert.ok(html.includes('불러오는 중입니다.'));
   assert.ok(!html.includes('예시 데이터 · 서버에 저장되지 않습니다.'));
   assert.ok(!html.includes('제출 상세 보기'));

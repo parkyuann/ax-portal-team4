@@ -22,7 +22,16 @@ import { AdminChatbotLayout } from './chatbot/AdminChatbotLayout.tsx';
 const complianceBusinessId = 'business-1';
 const noBusiness = <FeedbackState state="empty" title="선택된 사업이 없습니다." />;
 
-export function AdminScreen({ menu, session, leaderSource, initialReviewCourseId, onNavigate, onBusinessChange, onResetChat, onLogout }: {
+export function AdminScreen({
+  menu,
+  session,
+  leaderSource,
+  initialReviewCourseId,
+  onNavigate,
+  onBusinessChange,
+  onResetChat,
+  onLogout,
+}: {
   menu: string;
   session: AuthContext;
   leaderSource: LeaderDataSource;
@@ -34,29 +43,89 @@ export function AdminScreen({ menu, session, leaderSource, initialReviewCourseId
 }) {
   const businessId = session.activeBusinessId;
   const businesses = session.availableBusinesses ?? [];
-  const businessName = businesses.find(business => business.id === businessId)?.name;
-  const chatbot = (content: ReactNode) => <AdminChatbotLayout active={menu} onNavigate={onNavigate}>{businessId ? content : noBusiness}</AdminChatbotLayout>;
+  const businessName = businesses.find((business) => business.id === businessId)?.name;
+  const chatbot = (content: ReactNode) => (
+    <AdminChatbotLayout active={menu} onNavigate={onNavigate}>
+      {businessId ? content : noBusiness}
+    </AdminChatbotLayout>
+  );
 
   switch (menu) {
-    case 'home': return <AdminHome key={businessId} auditBusinessId={businessId ?? undefined} userName={session.user.name} onNavigate={onNavigate} />;
-    case 'reports': return <ReportLayout active="reports" onNavigate={onNavigate} />;
-    case 'chatbot': return <AdminChatbotLayout active="chatbot" onNavigate={onNavigate} />;
-    case 'compliance': return <ComplianceReport key={complianceBusinessId} businessId={complianceBusinessId} onNavigate={onNavigate} />;
-    case 'environment': return <AdminEnvironment key={businessId} session={session} onResetChat={onResetChat} onLogout={onLogout} />;
-    case 'guidelines': return <AdminDocuments key={businessId} source={leaderSource} businessId={businessId ?? undefined} onNavigate={onNavigate} />;
-    case 'knowledge': return chatbot(businessId && <AdminKnowledge key={businessId} businessId={businessId} onNavigate={onNavigate} />);
-    case 'question-logs': return chatbot(businessId && <AdminQuestionLogs key={businessId} businessId={businessId} onNavigate={onNavigate} />);
-    case 'statistics': return chatbot(businessId && <QuestionStatistics key={businessId} businessId={businessId} />);
+    case 'home':
+      return (
+        <AdminHome
+          key={businessId}
+          auditBusinessId={businessId ?? undefined}
+          userName={session.user.name}
+          onNavigate={onNavigate}
+        />
+      );
+    case 'reports':
+      return <ReportLayout active="reports" onNavigate={onNavigate} />;
+    case 'chatbot':
+      return <AdminChatbotLayout active="chatbot" onNavigate={onNavigate} />;
+    case 'compliance':
+      return <ComplianceReport key={complianceBusinessId} businessId={complianceBusinessId} onNavigate={onNavigate} />;
+    case 'environment':
+      return <AdminEnvironment key={businessId} session={session} onResetChat={onResetChat} onLogout={onLogout} />;
+    case 'guidelines':
+      return (
+        <AdminDocuments
+          key={businessId}
+          source={leaderSource}
+          businessId={businessId ?? undefined}
+          onNavigate={onNavigate}
+        />
+      );
+    case 'knowledge':
+      return chatbot(businessId && <AdminKnowledge key={businessId} businessId={businessId} onNavigate={onNavigate} />);
+    case 'question-logs':
+      return chatbot(
+        businessId && <AdminQuestionLogs key={businessId} businessId={businessId} onNavigate={onNavigate} />,
+      );
+    case 'statistics':
+      return chatbot(businessId && <QuestionStatistics key={businessId} businessId={businessId} />);
   }
   if (!businessId) return noBusiness;
   switch (menu) {
-    case 'task-review': return <AdminTaskReviews key={businessId} businessId={businessId} source={leaderSource} initialCourseId={initialReviewCourseId} />;
-    case 'audit': return <AuditLogs key={businessId} businessId={businessId} businessName={businessName ?? ''} onNavigate={onNavigate} />;
-    case 'csv-import': return <AdminCourseCsv key={businessId} businessId={businessId} onBack={() => onNavigate('courses')} />;
-    case 'courses': return <AdminCourses key={businessId} businessId={businessId} onImport={() => onNavigate('csv-import')} />;
+    case 'task-review':
+      return (
+        <AdminTaskReviews
+          key={businessId}
+          businessId={businessId}
+          source={leaderSource}
+          initialCourseId={initialReviewCourseId}
+        />
+      );
+    case 'audit':
+      return (
+        <AuditLogs key={businessId} businessId={businessId} businessName={businessName ?? ''} onNavigate={onNavigate} />
+      );
+    case 'csv-import':
+      return <AdminCourseCsv key={businessId} businessId={businessId} onBack={() => onNavigate('courses')} />;
+    case 'courses':
+      return <AdminCourses key={businessId} businessId={businessId} onImport={() => onNavigate('csv-import')} />;
     case 'users':
-    case 'approvals': return <AdminUsers key={businessId + menu} businessId={businessId} businessName={businessName ?? '—'} approvals={menu === 'approvals'} onNavigate={onNavigate} />;
-    case 'templates': return <AdminTemplates key={businessId} businessId={businessId} businesses={businesses.map(business => ({ value: business.id, label: business.name }))} onBusinessChange={onBusinessChange} />;
-    default: return noBusiness;
+    case 'approvals':
+      return (
+        <AdminUsers
+          key={businessId + menu}
+          businessId={businessId}
+          businessName={businessName ?? '—'}
+          approvals={menu === 'approvals'}
+          onNavigate={onNavigate}
+        />
+      );
+    case 'templates':
+      return (
+        <AdminTemplates
+          key={businessId}
+          businessId={businessId}
+          businesses={businesses.map((business) => ({ value: business.id, label: business.name }))}
+          onBusinessChange={onBusinessChange}
+        />
+      );
+    default:
+      return noBusiness;
   }
 }

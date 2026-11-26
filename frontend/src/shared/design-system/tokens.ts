@@ -142,7 +142,9 @@ export function getPalette(mode: 'light' | 'dark') {
 
 export function createCssVariables(mode: 'light' | 'dark') {
   const palette = getPalette(mode);
-  const variables: Record<string, string | number> = Object.fromEntries(Object.entries(palette).map(([key, value]) => [`--ds-${key}`, value]));
+  const variables: Record<string, string | number> = Object.fromEntries(
+    Object.entries(palette).map(([key, value]) => [`--ds-${key}`, value]),
+  );
   for (const [key, value] of Object.entries(foundations.space)) variables[`--ds-space-${key}`] = `${value}px`;
   for (const [key, value] of Object.entries(foundations.radius)) variables[`--ds-radius-${key}`] = `${value}px`;
   for (const [key, value] of Object.entries(foundations.font)) variables[`--ds-font-${key}`] = value;
@@ -155,5 +157,3 @@ export function createCssVariables(mode: 'light' | 'dark') {
   variables['--ds-header-height'] = `${foundations.layout.header}px`;
   return variables;
 }
-
-

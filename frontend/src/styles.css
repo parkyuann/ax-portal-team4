@@ -3,13 +3,42 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
-:root { font-synthesis: none; }
-* { box-sizing: border-box; }
+:root {
+  font-synthesis: none;
+}
+* {
+  box-sizing: border-box;
+}
 /* 한글 문장이 음절 중간에서 끊기지 않게 하고, 너무 긴 단어만 넘침 방지로 줄바꿈합니다. */
-body { margin: 0; word-break: keep-all; overflow-wrap: break-word; }
-button, input { font: inherit; }
-button { cursor: pointer; }
-h1, h2, p, dl, dd { margin: 0; }
-img { display: block; flex-shrink: 0; }
+body {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+h1,
+h2,
+p,
+dl,
+dd {
+  margin: 0;
+}
+img {
+  display: block;
+  flex-shrink: 0;
+}
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

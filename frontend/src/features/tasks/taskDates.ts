@@ -1,6 +1,10 @@
 import type { Task } from './types.ts';
 // 날짜 전용 값은 시간대로 변환하지 않는다. 마감 없는 업무는 정렬 방향과 무관하게 마지막이다.
-export function compareTaskDueDates(a: Pick<Task, 'id' | 'dueDate'>, b: Pick<Task, 'id' | 'dueDate'>, ascending = false) {
+export function compareTaskDueDates(
+  a: Pick<Task, 'id' | 'dueDate'>,
+  b: Pick<Task, 'id' | 'dueDate'>,
+  ascending = false,
+) {
   if (!a.dueDate && b.dueDate) return 1;
   if (a.dueDate && !b.dueDate) return -1;
   const dateOrder = (a.dueDate ?? '').localeCompare(b.dueDate ?? '');
@@ -17,8 +21,13 @@ export function formatTaskDate(value?: string | null, fallback = '마감 없음'
 }
 
 const taskTimestampFormat = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', weekday: 'short',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  timeZone: 'Asia/Seoul',
+  month: '2-digit',
+  day: '2-digit',
+  weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
 });
 
 export function formatTaskTimestamp(value: string) {

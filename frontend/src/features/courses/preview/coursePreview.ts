@@ -1,8 +1,12 @@
 import type { CourseListState } from './courseRecords.ts';
 
-export function resolveCourse<T extends { id: string; businessId?: string }>(rows: T[], businessId: string, courseId: string) {
+export function resolveCourse<T extends { id: string; businessId?: string }>(
+  rows: T[],
+  businessId: string,
+  courseId: string,
+) {
   if (courseId === 'course-forbidden') return { status: 403 } as const;
-  const course = rows.find(row => row.id === courseId);
+  const course = rows.find((row) => row.id === courseId);
   if (!course) return { status: 404 } as const;
   if (businessId !== (course.businessId ?? 'business-1')) return { status: 403 } as const;
   return { status: 200, course } as const;

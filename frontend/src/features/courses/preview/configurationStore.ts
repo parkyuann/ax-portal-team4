@@ -9,7 +9,17 @@ export function readConfiguration(storage?: ConfigurationStorage): Configuration
   const saved = storage?.getItem(configurationKey);
   if (saved) {
     const value = JSON.parse(saved) as Configuration;
-    if (!value || !Number.isSafeInteger(value.revision) || !value.templates || !value.lists || !Array.isArray(value.settings) || !value.intents || !value.qa || !Array.isArray(value.applied)) throw new Error('설정 저장소를 읽지 못했습니다.');
+    if (
+      !value ||
+      !Number.isSafeInteger(value.revision) ||
+      !value.templates ||
+      !value.lists ||
+      !Array.isArray(value.settings) ||
+      !value.intents ||
+      !value.qa ||
+      !Array.isArray(value.applied)
+    )
+      throw new Error('설정 저장소를 읽지 못했습니다.');
     return value;
   }
   const initial = seedConfiguration(structuredClone(seedHolidays));
@@ -24,7 +34,9 @@ export function readConfiguration(storage?: ConfigurationStorage): Configuration
 export function writeConfiguration(storage: ConfigurationStorage, next: Configuration) {
   storage.setItem(configurationKey, JSON.stringify({ ...next, revision: next.revision + 1 }));
 }
-export function readConfigurationTemplates(storage: ConfigurationStorage, businessId: string) { return readConfiguration(storage).templates[businessId] ?? []; }
+export function readConfigurationTemplates(storage: ConfigurationStorage, businessId: string) {
+  return readConfiguration(storage).templates[businessId] ?? [];
+}
 export function writeConfigurationTemplates(storage: ConfigurationStorage, businessId: string, rows: Template[]) {
   const state = readConfiguration(storage);
   state.templates[businessId] = rows;

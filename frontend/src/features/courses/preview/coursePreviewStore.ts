@@ -2,8 +2,14 @@ import { generateRegistrationTasks, type RegistrationTask } from '../courseRegis
 import type { CourseTask } from './courseDetailTasks.ts';
 import type { CourseDetailRecord } from './courseRecords.ts';
 import {
-  areas, organizations, users, type CourseFields, type CoursePatch, type CourseWrite,
-  type CourseSaveResult, type CourseSaveSummary,
+  areas,
+  organizations,
+  users,
+  type CourseFields,
+  type CoursePatch,
+  type CourseWrite,
+  type CourseSaveResult,
+  type CourseSaveSummary,
 } from '../courseWrite.ts';
 import { resolveCourse } from './coursePreview.ts';
 import { courseLengthOf } from '../courseLength.ts';
@@ -16,12 +22,19 @@ export interface PreviewCourse extends CourseDetailRecord {
   registrationTasks?: RegistrationTask[];
   oneOffTasks?: CourseTask[];
   templateTaskOverrides?: Record<string, CourseTask>;
-  templateApplications?: { commandId: string; templateId: string; fromVersion: number; toVersion: number; appliedAt: string; changes: { before: CourseTask; after: CourseTask }[] }[];
+  templateApplications?: {
+    commandId: string;
+    templateId: string;
+    fromVersion: number;
+    toVersion: number;
+    appliedAt: string;
+    changes: { before: CourseTask; after: CourseTask }[];
+  }[];
 }
 
 export const seedCourses: PreviewCourse[] = Array.from({ length: 8 }, (_, index) => {
   const number = index + 1;
-  const organization = index % 2 + 1;
+  const organization = (index % 2) + 1;
   const status = index < 3 ? 'ONGOING' : index < 6 ? 'UPCOMING' : 'ENDED';
   const assignees = index === 5 ? [] : [users[organization - 1].label];
   return {
@@ -57,9 +70,11 @@ type SaveRequest = { write: CourseWrite } | { businessId: string; courseId: stri
 
 function validate(fields: CourseWrite): CourseSaveResult | undefined {
   const invalid = (field: keyof CourseWrite, message: string) =>
-    ({ status: 422, code: 'VALIDATION_ERROR', field, message } as const);
-  const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+    ({ status: 422, code: 'VALIDATION_ERROR', field, message }) as const;
+  const validDate = (date: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date;
 
   if (!fields.name.trim()) return invalid('name', '과정명을 입력해 주세요.');
   if (!fields.externalKey.trim()) return invalid('externalKey', '외부 키를 입력해 주세요.');
@@ -68,12 +83,17 @@ function validate(fields: CourseWrite): CourseSaveResult | undefined {
     return invalid('endDate', '종료일은 시작일과 같거나 이후여야 합니다.');
   if (!Number.isSafeInteger(fields.capacity) || fields.capacity < 0)
     return invalid('capacity', '정원은 0 이상의 정수여야 합니다.');
-  if (!organizations.some(org => org.value === fields.orgUnitId))
+  if (!organizations.some((org) => org.value === fields.orgUnitId))
     return invalid('orgUnitId', '조직 단위를 선택해 주세요.');
-  const areaIds = new Set(fields.assignees.map(group => group.areaId));
-  if (areaIds.size !== fields.assignees.length || fields.assignees.some(group =>
-    !areas.some(area => area.value === group.areaId) ||
-    group.userIds.some(id => !users.some(user => user.value === id))))
+  const areaIds = new Set(fields.assignees.map((group) => group.areaId));
+  if (
+    areaIds.size !== fields.assignees.length ||
+    fields.assignees.some(
+      (group) =>
+        !areas.some((area) => area.value === group.areaId) ||
+        group.userIds.some((id) => !users.some((user) => user.value === id)),
+    )
+  )
     return invalid('assignees', '영역 또는 담당자 배정을 확인해 주세요.');
 }
 
@@ -89,7 +109,11 @@ export function savePreviewCourse(storage: Storage, request: SaveRequest): Cours
       previous = result.course;
       const { patch } = request;
       if (previous.version !== patch.version)
-        return { status: 409, code: 'VERSION_CONFLICT', message: '과정이 변경되었습니다. 상세에서 최신 정보를 확인해 주세요.' };
+        return {
+          status: 409,
+          code: 'VERSION_CONFLICT',
+          message: '과정이 변경되었습니다. 상세에서 최신 정보를 확인해 주세요.',
+        };
       fields = {
         businessId: previous.businessId,
         externalKey: previous.externalKey,
@@ -107,42 +131,64 @@ export function savePreviewCourse(storage: Storage, request: SaveRequest): Cours
     const validation = validate(fields);
     if (validation) return validation;
     // 실제 서버와 같이 길이 구분은 요청값을 무시하고 기간으로 정한다.
-    const { assignees: assignments, ...info } = { ...fields, lengthType: courseLengthOf(fields.startDate, fields.endDate)! };
+    const { assignees: assignments, ...info } = {
+      ...fields,
+      lengthType: courseLengthOf(fields.startDate, fields.endDate)!,
+    };
     const externalKey = info.externalKey.trim();
-    if (rows.some(row => row.id !== previous?.id && row.businessId === info.businessId && row.externalKey === externalKey))
-      return { status: 409, code: 'EXTERNAL_KEY_EXISTS', field: 'externalKey', message: '이 사업에 이미 등록된 외부 키입니다.' };
+    if (
+      rows.some(
+        (row) => row.id !== previous?.id && row.businessId === info.businessId && row.externalKey === externalKey,
+      )
+    )
+      return {
+        status: 409,
+        code: 'EXTERNAL_KEY_EXISTS',
+        field: 'externalKey',
+        message: '이 사업에 이미 등록된 외부 키입니다.',
+      };
 
-    const assignmentGroups = assignments.filter(group => group.userIds.length).map(group => ({
-      areaName: areas.find(area => area.value === group.areaId)!.label,
-      names: users.filter(user => group.userIds.includes(user.value)).map(user => user.label),
-    }));
+    const assignmentGroups = assignments
+      .filter((group) => group.userIds.length)
+      .map((group) => ({
+        areaName: areas.find((area) => area.value === group.areaId)!.label,
+        names: users.filter((user) => group.userIds.includes(user.value)).map((user) => user.label),
+      }));
     const completedTasks = previous?.completedTasks ?? 0;
     const registrationTasks = previous?.registrationTasks ?? (previous ? undefined : generateRegistrationTasks(fields));
     const totalTasks = previous?.totalTasks ?? registrationTasks!.length;
     const dateChanged = previous && (previous.startDate !== info.startDate || previous.endDate !== info.endDate);
-    const summary: CourseSaveSummary = previous ? {
-      recalculatedCount: dateChanged ? totalTasks - completedTasks : 0,
-      preservedCompletedCount: completedTasks,
-    } : { generatedTaskCount: totalTasks };
+    const summary: CourseSaveSummary = previous
+      ? {
+          recalculatedCount: dateChanged ? totalTasks - completedTasks : 0,
+          preservedCompletedCount: completedTasks,
+        }
+      : { generatedTaskCount: totalTasks };
 
     const course: PreviewCourse = {
-      ...info, externalKey, name: info.name.trim(),
+      ...info,
+      externalKey,
+      name: info.name.trim(),
       id: previous?.id ?? 'course-' + crypto.randomUUID(),
       version: (previous?.version ?? 0) + 1,
-      orgUnitName: organizations.find(org => org.value === info.orgUnitId)!.label,
+      orgUnitName: organizations.find((org) => org.value === info.orgUnitId)!.label,
       status: info.startDate > previewDate ? 'UPCOMING' : info.endDate < previewDate ? 'ENDED' : 'ONGOING',
-      assignments, assignmentGroups, completedTasks, totalTasks, summary, registrationTasks,
+      assignments,
+      assignmentGroups,
+      completedTasks,
+      totalTasks,
+      summary,
+      registrationTasks,
       oneOffTasks: previous?.oneOffTasks,
       templateTaskOverrides: previous?.templateTaskOverrides,
       templateApplications: previous?.templateApplications,
-      assignees: [...new Set(assignmentGroups.flatMap(group => group.names))],
+      assignees: [...new Set(assignmentGroups.flatMap((group) => group.names))],
     };
-    storage.setItem(storageKey, JSON.stringify(previous
-      ? rows.map(row => row.id === course.id ? course : row)
-      : [course, ...rows]));
-    return 'generatedTaskCount' in summary
-      ? { status: 201, course, ...summary }
-      : { status: 200, course, ...summary };
+    storage.setItem(
+      storageKey,
+      JSON.stringify(previous ? rows.map((row) => (row.id === course.id ? course : row)) : [course, ...rows]),
+    );
+    return 'generatedTaskCount' in summary ? { status: 201, course, ...summary } : { status: 200, course, ...summary };
   } catch {
     return { status: 500, code: 'INTERNAL_ERROR', message: '저장하지 못했습니다. 다시 시도해 주세요.' };
   }

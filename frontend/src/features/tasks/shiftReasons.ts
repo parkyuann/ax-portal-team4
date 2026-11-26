@@ -8,5 +8,5 @@ const shiftReasonLabels: Record<string, string> = {
 
 /** 당김 사유 코드를 한국어로 바꿔 ' · '로 잇습니다. 모르는 코드는 영어 그대로 보이지 않게 '휴무일'로 표시합니다. */
 export function shiftReasonLabel(codes: readonly string[] | null | undefined) {
-  return [...new Set((codes ?? []).map(code => shiftReasonLabels[code] ?? '휴무일'))].join(' · ');
+  return [...new Set((codes ?? []).map((code) => shiftReasonLabels[code] ?? '휴무일'))].join(' · ');
 }

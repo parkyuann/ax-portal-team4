@@ -20,16 +20,39 @@ export function DeadlineAdjustmentTooltip({ task }: { task: Task }) {
       ? `원래 기한 ${formatTaskDate(task.rawDate)} → 직전 영업일 ${formatTaskDate(task.dueDate)}로 ${daysEarlier}일 당김`
       : shifted;
 
-  return <Tooltip placement="bottom" trigger={['hover', 'focus']} arrow={false} getPopupContainer={getContainer}
-    styles={{ root: { maxWidth: 'min(338px, calc(100vw - 24px))' }, container: {
-      background: 'var(--ds-brandTint)', color: 'var(--ds-text)', borderRadius: 8, padding: 14, boxShadow: 'var(--ds-shadow)',
-    } }}
-    title={<div className="grid gap-1 text-xs leading-[18px]">
-      <div className="flex items-start gap-1 font-bold text-(--ds-link)"><img src={tooltipIcon} alt="" />{title}</div>
-      <p className="m-0">{description}</p>
-    </div>}>
-    <button type="button" aria-label={title} className="relative z-10 inline-flex shrink-0 items-center border-0 bg-transparent p-0">
-      <img src={adjustmentIcon} alt="" />
-    </button>
-  </Tooltip>;
+  return (
+    <Tooltip
+      placement="bottom"
+      trigger={['hover', 'focus']}
+      arrow={false}
+      getPopupContainer={getContainer}
+      styles={{
+        root: { maxWidth: 'min(338px, calc(100vw - 24px))' },
+        container: {
+          background: 'var(--ds-brandTint)',
+          color: 'var(--ds-text)',
+          borderRadius: 8,
+          padding: 14,
+          boxShadow: 'var(--ds-shadow)',
+        },
+      }}
+      title={
+        <div className="grid gap-1 text-xs leading-[18px]">
+          <div className="flex items-start gap-1 font-bold text-(--ds-link)">
+            <img src={tooltipIcon} alt="" />
+            {title}
+          </div>
+          <p className="m-0">{description}</p>
+        </div>
+      }
+    >
+      <button
+        type="button"
+        aria-label={title}
+        className="relative z-10 inline-flex shrink-0 items-center border-0 bg-transparent p-0"
+      >
+        <img src={adjustmentIcon} alt="" />
+      </button>
+    </Tooltip>
+  );
 }

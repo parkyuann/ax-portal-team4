@@ -19,7 +19,8 @@ export function getAnswerThreshold(signal: AbortSignal) {
 
 export function saveAnswerThreshold(answerThreshold: number, version: number) {
   return request<SavedAnswerThreshold>('/admin/ask-evaluation/threshold', {
-    method: 'PUT', body: { answerThreshold, version },
+    method: 'PUT',
+    body: { answerThreshold, version },
   });
 }
 
@@ -54,7 +55,7 @@ export function requestEvaluation(businessId: string, question: string, signal: 
 }
 
 export function top3Hit(row: EvaluationRow) {
-  return row.prediction?.rankedIntents.some(hit => hit.intentKey.toLowerCase() === row.expected) ?? false;
+  return row.prediction?.rankedIntents.some((hit) => hit.intentKey.toLowerCase() === row.expected) ?? false;
 }
 
 export function simulate(row: EvaluationRow, directEnabled: boolean, answerThreshold: number) {
@@ -71,20 +72,20 @@ export function simulate(row: EvaluationRow, directEnabled: boolean, answerThres
 }
 
 export function summarizeEvaluation(rows: EvaluationRow[], directEnabled: boolean, threshold: number) {
-  const supported = rows.filter(row => row.expected !== privacy && row.expected !== noAnswer);
-  const unsupported = rows.filter(row => row.expected === noAnswer);
-  const privateRows = rows.filter(row => row.expected === privacy);
-  const ordinary = rows.filter(row => row.expected !== privacy && !!row.prediction);
+  const supported = rows.filter((row) => row.expected !== privacy && row.expected !== noAnswer);
+  const unsupported = rows.filter((row) => row.expected === noAnswer);
+  const privateRows = rows.filter((row) => row.expected === privacy);
+  const ordinary = rows.filter((row) => row.expected !== privacy && !!row.prediction);
 
   return {
     supported: supported.length,
     top3: supported.filter(top3Hit).length,
     unsupported: unsupported.length,
-    unanswered: unsupported.filter(row => simulate(row, directEnabled, threshold).type === 'NO_ANSWER').length,
+    unanswered: unsupported.filter((row) => simulate(row, directEnabled, threshold).type === 'NO_ANSWER').length,
     privateRows: privateRows.length,
-    warned: privateRows.filter(row => row.prediction?.privacyWarning).length,
+    warned: privateRows.filter((row) => row.prediction?.privacyWarning).length,
     ordinary: ordinary.length,
-    direct: ordinary.filter(row => simulate(row, directEnabled, threshold).direct).length,
-    errors: rows.filter(row => !!row.error).length,
+    direct: ordinary.filter((row) => simulate(row, directEnabled, threshold).direct).length,
+    errors: rows.filter((row) => !!row.error).length,
   };
 }

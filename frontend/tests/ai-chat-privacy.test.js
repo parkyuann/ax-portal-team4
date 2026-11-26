@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
 
-test('ASK01 개인정보 차단 시 경고를 표시하고 질문 원문을 화면과 대화 이력에 남기지 않는다', async t => {
+test('ASK01 개인정보 차단 시 경고를 표시하고 질문 원문을 화면과 대화 이력에 남기지 않는다', async (t) => {
   const { window } = new JSDOM('<div id="chat-root"></div>', { url: 'http://localhost/' });
   const { document } = window;
   const browserGlobals = {
@@ -19,8 +19,12 @@ test('ASK01 개인정보 차단 시 경고를 표시하고 질문 원문을 화�
   };
   const previousGlobals = Object.getOwnPropertyDescriptors(globalThis);
   Object.assign(globalThis, browserGlobals);
-  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  window.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  window.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   window.HTMLElement.prototype.scrollTo = () => {};
 
   let root, server;
@@ -53,8 +57,11 @@ test('ASK01 개인정보 차단 시 경고를 표시하고 질문 원문을 화�
   const container = document.getElementById('chat-root');
   const history = { current: [] };
   root = createRoot(container);
-  await act(() => root.render(createElement(DesignSystemProvider, null,
-    createElement(AiChatPanel, { businessId: '1', history, onClose() {} }))));
+  await act(() =>
+    root.render(
+      createElement(DesignSystemProvider, null, createElement(AiChatPanel, { businessId: '1', history, onClose() {} })),
+    ),
+  );
 
   const input = container.querySelector('textarea');
   const send = container.querySelector('button[aria-label="질문 보내기"]');
