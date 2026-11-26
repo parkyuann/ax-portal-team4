@@ -396,6 +396,27 @@ class QaAdminTest {
     }
 
     @Test
+    @DisplayName("Q&A 활성 상태 수정은 감사 기록에 전후 상태를 남긴다")
+    void 활성_상태의_전후_값을_기록한다() throws Exception {
+        MockHttpSession session = admin();
+        Created created = create(session, "FAQ-1", "질문");
+
+        patchQa(session, created.id(), """
+                {"active":false,"version":%d}""".formatted(created.version()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        var changes = jdbc.queryForMap("""
+                SELECT changes->>'activeBefore' AS before_value,
+                       changes->>'activeAfter' AS after_value,
+                       changes->>'fields' AS other_fields
+                  FROM audit_logs WHERE action = 'QA_UPDATE' AND target_id = ?""", created.id());
+        assertThat(changes).containsEntry("before_value", "true")
+                .containsEntry("after_value", "false")
+                .containsEntry("other_fields", null);
+    }
+
+    @Test
     @DisplayName("문서와 쪽은 null을 보내면 해제한다")
     void 문서와_쪽을_해제한다() throws Exception {
         MockHttpSession session = admin();
